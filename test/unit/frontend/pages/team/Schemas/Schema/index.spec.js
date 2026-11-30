@@ -624,11 +624,6 @@ describe('Team Schema page', () => {
             route.name = 'team-schema-version'
         })
 
-        test('leaves out Edit details, which is about the schema and not the version', () => {
-            const { page } = mountPage(Roles.Member, { latestPublished: PUBLISHED })
-            expect(page.find('[data-action="edit-schema-details"]').exists()).toBe(false)
-        })
-
         test('starts a draft from the open version, not the newest, and opens the editor', async () => {
             const { page, schemas } = mountPage(Roles.Member, { latestPublished: PUBLISHED })
             schemas.createDraft.mockResolvedValue(true)
@@ -669,18 +664,18 @@ describe('Team Schema page', () => {
         const actions = (page) => page.findAll('[data-action]').map(button => button.attributes('data-action'))
 
         test('the Draft tab has the draft buttons', () => {
-            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['edit-schema-details', 'discard-draft', 'validate-message', 'save-draft', 'publish'])
+            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['discard-draft', 'validate-message', 'save-draft', 'publish'])
         })
 
         test('the Published tab has no draft buttons, even when there is a draft', () => {
             route.name = 'team-schema-published'
-            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['edit-schema-details', 'validate-message'])
+            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['validate-message'])
         })
 
         test('the Versions list has no draft buttons', () => {
             route.name = 'team-schema-versions'
-            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['edit-schema-details'])
-            expect(actions(mountPage(Roles.Member, { latestPublished: PUBLISHED }).page)).toEqual(['edit-schema-details', 'create-draft'])
+            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual([])
+            expect(actions(mountPage(Roles.Member, { latestPublished: PUBLISHED }).page)).toEqual(['create-draft'])
         })
 
         test('a version\'s page has the ones about that version', () => {
@@ -689,41 +684,11 @@ describe('Team Schema page', () => {
             expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['validate-message', 'create-draft'])
         })
 
-        test.each(['team-schema-compare', 'team-schema-validate'])('%s has none, and still shows the schema\'s status', (name) => {
+        test.each(['team-schema-compare', 'team-schema-validate', 'team-schema-settings'])('%s has none, and still shows the schema\'s status', (name) => {
             route.name = name
             const { page } = mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED })
             expect(actions(page)).toEqual([])
             expect(page.find('[data-el="schema-status"]').exists()).toBe(true)
-        })
-    })
-
-    describe('editing the details', () => {
-        test('opens the schema\'s details with the team\'s groups, and saves the changes', async () => {
-            const { page, schemas } = mountPage(Roles.Member, { draft: DRAFT })
-            schemas.fetchGroups.mockResolvedValue([{ id: 'g1', name: 'Energy' }])
-            schemas.updateSchema.mockResolvedValue({ name: 'Temp' })
-            await page.find('[data-action="edit-schema-details"]').trigger('click')
-            await flushPromises()
-            const [options, onConfirm] = Dialog.show.mock.calls.at(-1)
-            expect(options.header).toBe('Edit details')
-            expect(options.is.payload).toMatchObject({ schema: { id: 'abc', name: 'Temperature' }, groups: [{ id: 'g1', name: 'Energy' }] })
-            options.is.on.change({ name: 'Temp', description: '', groupId: 'g1' })
-            await onConfirm()
-            expect(schemas.updateSchema).toHaveBeenCalledWith(expect.objectContaining({ id: 'abc' }), { name: 'Temp', description: '', groupId: 'g1' })
-            expect(Alerts.emit).toHaveBeenCalledWith('Schema Temp updated.', 'confirmation')
-        })
-
-        test('says so, and opens nothing, when the groups can\'t be loaded', async () => {
-            const { page, schemas } = mountPage(Roles.Member, { draft: DRAFT })
-            schemas.fetchGroups.mockRejectedValue({ response: { data: { error: 'Not Found' } } })
-            await page.find('[data-action="edit-schema-details"]').trigger('click')
-            await flushPromises()
-            expect(Dialog.show).not.toHaveBeenCalled()
-            expect(Alerts.emit).toHaveBeenCalledWith('Not Found', 'warning')
-        })
-
-        test('is not offered to a Viewer', () => {
-            expect(mountPage(Roles.Viewer, { draft: DRAFT }).page.find('[data-action="edit-schema-details"]').exists()).toBe(false)
         })
     })
 })

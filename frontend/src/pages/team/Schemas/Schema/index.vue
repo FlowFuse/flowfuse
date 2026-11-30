@@ -14,12 +14,6 @@
                     <!-- each action shows only on the pages that have what it acts on -->
                     <div class="flex gap-2">
                         <ff-button
-                            v-if="canEdit && (onPublished || onDraft || onVersions)" kind="secondary" data-action="edit-schema-details"
-                            @click="editDetails"
-                        >
-                            Edit details
-                        </ff-button>
-                        <ff-button
                             v-if="editingDraft && onDraft" kind="secondary" data-action="discard-draft"
                             @click="confirmDiscard"
                         >
@@ -84,8 +78,6 @@ import { PlusIcon } from '@heroicons/vue/24/outline'
 import { storeToRefs } from 'pinia'
 import { computed, markRaw, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-
-import { showEditSchemaDialog } from '../composables/schemaDialogs'
 
 import { locateDraftProblems } from './components/draftProblems'
 import { isObject } from './components/pointer'
@@ -153,13 +145,6 @@ const onVersions = computed(() => route.name === 'team-schema-versions')
 const viewedVersion = computed(() => route.params.version as string | undefined)
 const draftSource = computed(() => viewedVersion.value ?? latestPublished.value?.version ?? undefined)
 
-async function editDetails () {
-    try {
-        showEditSchemaDialog(schema.value!, await schemasStore.fetchGroups())
-    } catch (err) {
-        Alerts.emit(err.response?.data?.error || 'Failed to load the groups.', 'warning')
-    }
-}
 const canPublish = computed(() => hasPermission('team:schema:publish'))
 const editingDraft = computed(() => !!draft.value && canEdit.value)
 
@@ -217,7 +202,8 @@ const badge = computed(() => {
 const tabs = [
     { label: 'Published', to: { name: 'team-schema-published' }, tag: 'team-schema-published' },
     { label: 'Draft', to: { name: 'team-schema-draft' }, tag: 'team-schema-draft' },
-    { label: 'Versions', to: { name: 'team-schema-versions' }, tag: 'team-schema-versions' }
+    { label: 'Versions', to: { name: 'team-schema-versions' }, tag: 'team-schema-versions' },
+    { label: 'Settings', to: { name: 'team-schema-settings' }, tag: 'team-schema-settings' }
 ]
 
 // Says why an action failed, and goes back to the list when the schema turned out to be gone.
@@ -369,6 +355,6 @@ async function confirmLeaving () {
 }
 onBeforeRouteLeave(confirmLeaving)
 // Going straight to another schema keeps this page, so it is not a leave, but the edits would be dropped all the same.
-// Switching between the schema's tabs is an update too, and loses nothing.
+// Switching between the schema's tabs is an update too, and keeps the draft's edits.
 onBeforeRouteUpdate((to, from) => to.params.schemaId === from.params.schemaId || confirmLeaving())
 </script>
