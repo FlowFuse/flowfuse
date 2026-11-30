@@ -40,12 +40,14 @@
                                 </ff-data-table-cell>
                             </ff-data-table-row>
                             <ff-data-table-row v-else :data-el="`builder-row-${entry.row.path}`" v-bind="reorderRow(entry)">
-                                <ff-data-table-cell v-if="!readOnly" class="schema-builder__drag-cell">
-                                    <ff-drag-handle v-if="entry.row.pointer && !entry.pending" data-action="builder-drag" v-bind="reorder.handle(entry.holder, entry.index)" />
-                                </ff-data-table-cell>
                                 <ff-data-table-cell class="schema-builder__field-cell">
                                     <div class="schema-builder__field" :style="{ '--depth': entry.row.depth }">
                                         <span v-for="level in entry.row.depth" :key="level" class="schema-builder__guide" />
+                                        <!-- the handle sits with the field it moves, indented like it. A field that can't be moved keeps its room. -->
+                                        <template v-if="!readOnly">
+                                            <ff-drag-handle v-if="entry.row.pointer && !entry.pending" data-action="builder-drag" v-bind="reorder.handle(entry.holder, entry.index)" />
+                                            <span v-else class="ff-icon-sm shrink-0" aria-hidden="true" />
+                                        </template>
                                         <button v-if="entry.row.drillIn" class="schema-builder__toggle" :aria-label="`Open ${entry.row.name}`" data-action="builder-drill-in" @click="open(entry.row.pointer)">
                                             <ArrowRightCircleIcon class="ff-icon-sm" />
                                         </button>
@@ -63,10 +65,11 @@
                                 <ff-data-table-cell v-if="entry.row.problem" class="schema-builder__error" data-el="builder-row-problem">{{ entry.row.problem }}</ff-data-table-cell>
                                 <ff-data-table-cell v-else class="schema-builder__muted" :class="{ 'font-mono': !entry.row.jsonOnly && entry.row.constraints !== 'None' }">{{ entry.row.constraints }}</ff-data-table-cell>
                                 <ff-data-table-cell>
-                                    <button v-if="entry.row.jsonOnly" class="schema-builder__link" data-action="builder-edit-in-json" @click="emit('edit-json')">Edit in JSON →</button>
+                                    <button v-if="entry.row.jsonOnly" class="schema-builder__link whitespace-nowrap" data-action="builder-edit-in-json" @click="emit('edit-json')">Edit in JSON →</button>
                                     <span v-else>{{ entry.row.description }}</span>
                                 </ff-data-table-cell>
-                                <ff-data-table-cell v-if="!readOnly">
+                                <!-- the menu button is taller than a line of text: with no padding around it, it does not make the row taller -->
+                                <ff-data-table-cell v-if="!readOnly" class="py-0!">
                                     <ff-kebab-menu v-if="entry.row.pointer && !entry.pending">
                                         <ff-kebab-item v-if="!entry.row.jsonOnly" label="Edit" @click="edit(entry.row.pointer)" />
                                         <ff-kebab-item label="Move up" :disabled="entry.first" @click="move(entry.row.pointer, -1)" />
@@ -116,9 +119,8 @@ const props = defineProps<{ schema: Schema | null, readOnly: boolean }>()
 const emit = defineEmits<{ 'edit-json': [], 'update:schemaText': [text: string] }>()
 
 const columns = computed(() => [
-    ...(props.readOnly ? [] : [{ label: '', key: 'drag', class: ['w-8'] }]),
-    // the names start after the chevron's slot and the gap next to it, so the heading does too
-    { label: 'Field', key: 'name', class: ['w-1/5'], tableLabelClass: 'pl-5.5' },
+    // the names start after the chevron's slot, and the drag handle's when there is one, so the heading does too
+    { label: 'Field', key: 'name', class: ['w-1/5'], tableLabelClass: props.readOnly ? 'pl-5.5' : 'pl-12' },
     { label: 'Type', key: 'type', class: ['w-40'] },
     { label: 'Required', key: 'required', class: ['w-28'] },
     { label: 'Constraints', key: 'constraints' },
@@ -376,10 +378,6 @@ function setOtherFields (allowed: boolean) {
         border-left: 1px solid var(--ff-color-border-strong);
         margin-left: 0.5rem;
         margin-right: -0.5rem;
-    }
-
-    &__drag-cell {
-        padding-right: 0;
     }
 
     &__toggle {
