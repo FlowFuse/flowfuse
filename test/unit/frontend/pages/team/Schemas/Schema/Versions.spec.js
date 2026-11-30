@@ -59,7 +59,7 @@ describe('Schema versions tab', () => {
     test('lists every version in the order the schema has them, the draft linking to the editor', () => {
         const { tab } = mountTab(Roles.Member)
         expect(tab.findAll('[data-el^="schema-version-"]').map(entry => entry.attributes('data-el'))).toEqual(['schema-version-draft', 'schema-version-1.2.0', 'schema-version-1.1.0'])
-        expect(row(tab, 'draft').find('a').attributes('data-to')).toBe('team-schema-editor')
+        expect(row(tab, 'draft').find('a').attributes('data-to')).toBe('team-schema-draft')
         expect(cell(tab, '1.2.0', 'number')).toBe('1.2.0')
     })
 
@@ -135,7 +135,7 @@ describe('Schema versions tab', () => {
         await row(tab, '1.1.0').find('[data-item="Create draft from 1.1.0"]').trigger('click')
         await flushPromises()
         expect(schemas.createDraft).toHaveBeenCalledWith('1.1.0')
-        expect(router.push).toHaveBeenCalledWith({ name: 'team-schema-editor' })
+        expect(router.push).toHaveBeenCalledWith({ name: 'team-schema-draft' })
         expect(Alerts.emit).not.toHaveBeenCalled()
     })
 

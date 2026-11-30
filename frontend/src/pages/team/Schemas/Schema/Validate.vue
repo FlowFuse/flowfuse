@@ -1,7 +1,7 @@
 <template>
     <div class="flex flex-col gap-6" data-el="schema-validate">
         <TabToolbar>
-            <ff-button kind="tertiary" data-action="back-to-editing" :to="{ name: 'team-schema-editor' }">
+            <ff-button kind="tertiary" data-action="back-to-editing" :to="{ name: 'team-schema-draft' }">
                 <template #icon-left><ChevronLeftIcon /></template>
                 Back to editing
             </ff-button>

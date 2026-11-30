@@ -1,5 +1,6 @@
 import SchemaCompare from './Schema/Compare.vue'
 import SchemaEditor from './Schema/Editor.vue'
+import SchemaPublished from './Schema/Published.vue'
 import SchemaValidate from './Schema/Validate.vue'
 import SchemaVersion from './Schema/Version.vue'
 import SchemaVersions from './Schema/Versions.vue'
@@ -22,14 +23,19 @@ export default [
                 name: 'team-schema',
                 path: ':schemaId',
                 component: TeamSchema,
-                redirect: { name: 'team-schema-editor' },
+                redirect: { name: 'team-schema-published' },
                 meta: {
                     title: 'Team - Schema'
                 },
                 children: [
                     {
-                        name: 'team-schema-editor',
-                        path: 'editor',
+                        name: 'team-schema-published',
+                        path: 'published',
+                        component: SchemaPublished
+                    },
+                    {
+                        name: 'team-schema-draft',
+                        path: 'draft',
                         component: SchemaEditor
                     },
                     {

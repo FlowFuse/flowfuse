@@ -10,35 +10,29 @@
                     <StatusBadge :status="badge.status" :text="badge.text" data-el="schema-status" />
                     <StatusBadge v-if="hasUnsavedChanges" status="warning-outline" text="Unsaved changes" data-el="schema-unsaved" />
                 </template>
-                <template #context>
-                    <template v-if="!draft && latestPublished">
-                        <p class="text-gray-800" data-el="schema-published">{{ published }}</p>
-                        <p>Published versions can't be changed.<template v-if="canEdit"> Create a draft to make changes.</template></p>
-                    </template>
-                </template>
                 <template #tools>
                     <!-- each action shows only on the pages that have what it acts on -->
                     <div class="flex gap-2">
                         <ff-button
-                            v-if="canEdit && (onEditor || onVersions)" kind="secondary" data-action="edit-schema-details"
+                            v-if="canEdit && (onPublished || onDraft || onVersions)" kind="secondary" data-action="edit-schema-details"
                             @click="editDetails"
                         >
                             Edit details
                         </ff-button>
                         <ff-button
-                            v-if="editingDraft && (onEditor || onVersions)" kind="secondary" data-action="discard-draft"
+                            v-if="editingDraft && (onDraft || onVersions)" kind="secondary" data-action="discard-draft"
                             @click="confirmDiscard"
                         >
                             Discard draft
                         </ff-button>
                         <!-- on a version's page the message is checked against that version -->
                         <ff-button
-                            v-if="onEditor || viewedVersion" kind="secondary" data-action="validate-message"
+                            v-if="onDraft || onPublished || viewedVersion" kind="secondary" data-action="validate-message"
                             :to="{ name: 'team-schema-validate', query: viewedVersion ? { against: viewedVersion } : {} }"
                         >
                             {{ viewedVersion ? `Validate a message against ${viewedVersion}` : 'Validate a message' }}
                         </ff-button>
-                        <template v-if="editingDraft && onEditor">
+                        <template v-if="editingDraft && onDraft">
                             <ff-button
                                 kind="secondary" data-action="save-draft"
                                 :disabled="!canSave || !hasUnsavedChanges" @click="saveDraft"
@@ -53,7 +47,7 @@
                             </ff-button>
                         </template>
                         <ff-button
-                            v-if="canEdit && (viewedVersion || (!draft && (onEditor || onVersions)))"
+                            v-if="canEdit && (viewedVersion || (!draft && latestPublished && (onPublished || onVersions)))"
                             data-action="create-draft"
                             :disabled="!!draft"
                             :title="draft ? 'Discard the draft first' : undefined"
@@ -79,6 +73,7 @@
                 :draft="draft"
                 :latest-published="latestPublished"
                 :read-only="!canEdit"
+                @create-draft="createDraft"
             />
         </router-view>
     </ff-page>
@@ -108,7 +103,6 @@ import { useContextStore } from '@/stores/context.js'
 import { useDataFarmSchemasStore } from '@/stores/data-farm-schemas'
 import { useUxDialogStore } from '@/stores/ux-dialog.js'
 import { useUxLoadingStore } from '@/stores/ux-loading.js'
-import daysSince from '@/utils/daysSince'
 
 defineOptions({ name: 'TeamSchema' })
 
@@ -142,7 +136,10 @@ watch([schemaHydrated, () => schema.value?.id, () => !!draft.value, () => latest
     editorProblems.value = 0
 }, { immediate: true })
 const routeSchemaHydrated = computed(() => schemaHydrated.value && schema.value?.id === route.params.schemaId)
-watch(routeSchemaHydrated, (hydrated) => uxLoading.setPageLoader(!hydrated, 'Loading Schema...'), { immediate: true })
+watch(routeSchemaHydrated, (hydrated) => {
+    uxLoading.setPageLoader(!hydrated, 'Loading Schema...')
+    if (hydrated && draft.value && route.redirectedFrom?.name === 'team-schema') router.replace({ name: 'team-schema-draft' })
+}, { immediate: true })
 onBeforeUnmount(() => {
     schemasStore.reset()
     uxLoading.setPageLoader(false)
@@ -150,12 +147,8 @@ onBeforeUnmount(() => {
 
 const canEdit = computed(() => hasPermission('team:schema:edit'))
 
-// Which page of the schema is open decides the actions in the header:
-// * the Editor tab has them all, as the draft is on screen
-// * the Versions list has the ones about the schema and its draft as a whole, but not Save and Publish, which act on the editor's text
-// * a version's page has the ones about that version
-// * comparing versions and validating a message have none
-const onEditor = computed(() => route.name === 'team-schema-editor')
+const onPublished = computed(() => route.name === 'team-schema-published')
+const onDraft = computed(() => route.name === 'team-schema-draft')
 const onVersions = computed(() => route.name === 'team-schema-versions')
 const viewedVersion = computed(() => route.params.version as string | undefined)
 const draftSource = computed(() => viewedVersion.value ?? latestPublished.value?.version ?? undefined)
@@ -221,15 +214,9 @@ const badge = computed(() => {
     return { status: 'info', text: 'No versions' }
 })
 
-const published = computed(() => {
-    const version = latestPublished.value
-    if (!version) return ''
-    const by = version.publishedBy ? ` by ${version.publishedBy.name}` : ''
-    return `Published ${daysSince(version.publishedAt)}${by}`
-})
-
 const tabs = [
-    { label: 'Editor', to: { name: 'team-schema-editor' }, tag: 'team-schema-editor' },
+    { label: 'Published', to: { name: 'team-schema-published' }, tag: 'team-schema-published' },
+    { label: 'Draft', to: { name: 'team-schema-draft' }, tag: 'team-schema-draft' },
     { label: 'Versions', to: { name: 'team-schema-versions' }, tag: 'team-schema-versions' }
 ]
 
@@ -305,7 +292,7 @@ async function saveDraft () {
 async function createDraft () {
     try {
         await schemasStore.createDraft(draftSource.value)
-        if (viewedVersion.value) router.push({ name: 'team-schema-editor' })
+        if (!onDraft.value) router.push({ name: 'team-schema-draft' })
     } catch (err) {
         actionFailed(err, 'Failed to create a draft.')
     }
@@ -349,6 +336,7 @@ async function publish (payload: { version: string, notes: string }, dialogCance
         await schemasStore.publishDraft(payload)
         if (!dialogCancelled()) Dialog.close()
         Alerts.emit(`Version ${payload.version} published.`, 'confirmation')
+        if (onDraft.value) router.push({ name: 'team-schema-published' })
     } catch (err) {
         const code = err.response?.data?.code
         if (!dialogCancelled()) {
@@ -381,6 +369,6 @@ async function confirmLeaving () {
 }
 onBeforeRouteLeave(confirmLeaving)
 // Going straight to another schema keeps this page, so it is not a leave, but the edits would be dropped all the same.
-// Switching between the Editor and Versions tabs is an update too, and loses nothing.
+// Switching between the schema's tabs is an update too, and loses nothing.
 onBeforeRouteUpdate((to, from) => to.params.schemaId === from.params.schemaId || confirmLeaving())
 </script>
