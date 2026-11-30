@@ -20,7 +20,7 @@
                             Edit details
                         </ff-button>
                         <ff-button
-                            v-if="editingDraft && (onDraft || onVersions)" kind="secondary" data-action="discard-draft"
+                            v-if="editingDraft && onDraft" kind="secondary" data-action="discard-draft"
                             @click="confirmDiscard"
                         >
                             Discard draft

@@ -668,9 +668,18 @@ describe('Team Schema page', () => {
     describe('the actions each page gets', () => {
         const actions = (page) => page.findAll('[data-action]').map(button => button.attributes('data-action'))
 
-        test('the Versions list has the ones about the schema and its draft, not Save and Publish', () => {
+        test('the Draft tab has the draft buttons', () => {
+            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['edit-schema-details', 'discard-draft', 'validate-message', 'save-draft', 'publish'])
+        })
+
+        test('the Published tab has no draft buttons, even when there is a draft', () => {
+            route.name = 'team-schema-published'
+            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['edit-schema-details', 'validate-message'])
+        })
+
+        test('the Versions list has no draft buttons', () => {
             route.name = 'team-schema-versions'
-            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['edit-schema-details', 'discard-draft'])
+            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['edit-schema-details'])
             expect(actions(mountPage(Roles.Member, { latestPublished: PUBLISHED }).page)).toEqual(['edit-schema-details', 'create-draft'])
         })
 
