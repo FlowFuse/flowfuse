@@ -1,6 +1,9 @@
 <template>
     <VersionView v-if="version" :version="version" data-el="schema-version">
         <BackToVersions />
+        <template #tools>
+            <ff-button kind="secondary" data-action="validate-version" :to="{ name: 'team-schema-validate', query: { against: version.version } }">Validate</ff-button>
+        </template>
     </VersionView>
 </template>
 

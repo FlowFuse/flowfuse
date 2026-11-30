@@ -12,18 +12,12 @@
                 </template>
                 <template #tools>
                     <!-- each action shows only on the pages that have what it acts on -->
-                    <div class="flex gap-2">
+                    <div class="schema-header-tools flex gap-2">
                         <ff-button
                             v-if="editingDraft && onDraft" kind="secondary" data-action="discard-draft"
                             @click="confirmDiscard"
                         >
                             Discard draft
-                        </ff-button>
-                        <ff-button
-                            v-if="validateAgainst" kind="secondary" data-action="validate-message"
-                            :to="{ name: 'team-schema-validate', query: { against: validateAgainst } }"
-                        >
-                            {{ viewedVersion ? `Validate a message against ${viewedVersion}` : 'Validate a message' }}
                         </ff-button>
                         <template v-if="editingDraft && onDraft">
                             <ff-button
@@ -142,12 +136,6 @@ const onPublished = computed(() => route.name === 'team-schema-published')
 const onDraft = computed(() => route.name === 'team-schema-draft')
 const onVersions = computed(() => route.name === 'team-schema-versions')
 const viewedVersion = computed(() => route.params.version as string | undefined)
-const validateAgainst = computed(() => {
-    if (viewedVersion.value) return viewedVersion.value
-    if (onDraft.value && draft.value) return 'draft'
-    if (onPublished.value) return latestPublished.value?.version ?? undefined
-    return undefined
-})
 const draftSource = computed(() => viewedVersion.value ?? latestPublished.value?.version ?? undefined)
 
 const canPublish = computed(() => hasPermission('team:schema:publish'))
@@ -207,6 +195,7 @@ const badge = computed(() => {
 const tabs = [
     { label: 'Published', to: { name: 'team-schema-published' }, tag: 'team-schema-published' },
     { label: 'Draft', to: { name: 'team-schema-draft' }, tag: 'team-schema-draft' },
+    { label: 'Validation', to: { name: 'team-schema-validate' }, tag: 'team-schema-validate' },
     { label: 'Versions', to: { name: 'team-schema-versions' }, tag: 'team-schema-versions' },
     { label: 'Settings', to: { name: 'team-schema-settings' }, tag: 'team-schema-settings' }
 ]
@@ -363,3 +352,10 @@ onBeforeRouteLeave(confirmLeaving)
 // Switching between the schema's tabs is an update too, and keeps the draft's edits.
 onBeforeRouteUpdate((to, from) => to.params.schemaId === from.params.schemaId || confirmLeaving())
 </script>
+
+<style scoped>
+
+.schema-header-tools {
+    min-height: 34px;
+}
+</style>

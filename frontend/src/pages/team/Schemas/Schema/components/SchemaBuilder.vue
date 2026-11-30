@@ -110,11 +110,18 @@
                     </template>
                 </ff-data-table>
             </div>
-            <div v-if="holdsFields" class="schema-builder__other-fields" data-el="builder-other-fields">
-                <p class="schema-builder__label">Fields not listed in the schema</p>
-                <ff-checkbox v-if="!readOnly" :model-value="otherFieldsMode !== 'none'" data-action="builder-other-fields" @update:model-value="setOtherFields">Allow them (additionalProperties)</ff-checkbox>
-                <p v-if="readOnly || otherFieldsMode === 'schema'">{{ OTHER_FIELDS_TEXT[otherFieldsMode] }}</p>
-            </div>
+            <FormRow v-if="holdsFields && readOnly" :model-value="OTHER_FIELDS_TEXT[otherFieldsMode]" type="uneditable" data-el="builder-other-fields">
+                Fields not listed in the schema
+            </FormRow>
+            <FormRow v-else-if="holdsFields" data-el="builder-other-fields">
+                Fields not listed in the schema
+                <template #input>
+                    <div class="flex flex-col gap-1">
+                        <ff-checkbox :model-value="otherFieldsMode !== 'none'" data-action="builder-other-fields" @update:model-value="setOtherFields">Allow them (additionalProperties)</ff-checkbox>
+                        <p v-if="otherFieldsMode === 'schema'" class="text-sm">{{ OTHER_FIELDS_TEXT[otherFieldsMode] }}</p>
+                    </div>
+                </template>
+            </FormRow>
         </template>
     </div>
 </template>
@@ -130,6 +137,7 @@ import { addField, deleteField, moveField, moveFieldTo, nestedPaths, restoreFiel
 import { pointerFor } from './pointer'
 import type { Schema } from './schemaTypes'
 
+import FormRow from '@/components/FormRow.vue'
 import DiffTypeBadge from '@/components/diff/DiffTypeBadge.vue'
 import { useDragReorder } from '@/composables/DragReorder.js'
 import Dialog from '@/services/dialog.js'
@@ -460,17 +468,5 @@ function setOtherFields (allowed: boolean) {
         color: var(--ff-color-status-error-text);
     }
 
-    &__label {
-        margin: 0 0 0.25rem;
-        font-weight: 600;
-        font-size: 0.875rem;
-        color: var(--ff-color-text);
-    }
-
-    &__other-fields p:last-child {
-        margin: 0;
-        font-size: 0.875rem;
-        color: var(--ff-color-text);
-    }
 }
 </style>

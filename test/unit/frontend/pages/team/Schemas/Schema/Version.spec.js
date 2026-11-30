@@ -29,7 +29,7 @@ function mountPage ({ schema = { id: 'abc' }, answer = async () => VERSION } = {
         global: {
             plugins: [pinia],
             stubs: {
-                'ff-button': { props: ['to'], template: '<button :data-to="to && to.name"><slot /></button>' },
+                'ff-button': { props: ['to'], template: '<button :data-to="to && to.name" :data-against="to && to.query && to.query.against"><slot /></button>' },
                 'router-link': { props: ['to'], template: '<a :data-to="to.name"><slot /></a>' },
                 StatusBadge: { props: ['text'], template: '<span>{{ text }}</span>' },
                 JsonEditor: { props: ['modelValue', 'readOnly'], template: '<pre data-el="json-editor" :data-read-only="readOnly">{{ modelValue }}</pre>' },
@@ -58,6 +58,14 @@ describe('Schema version page', () => {
         expect(page.find('[data-el="json-editor"]').attributes('data-read-only')).toBe('true')
         expect(page.find('[data-el="version-notes"]').text()).toContain('adds unit')
         expect(page.find('[data-action="back-to-versions"]').attributes('data-to')).toBe('team-schema-versions')
+    })
+
+    test('offers to validate a message against the version', async () => {
+        const { page } = mountPage()
+        await flushPromises()
+        const button = page.find('[data-action="validate-version"]')
+        expect(button.attributes('data-to')).toBe('team-schema-validate')
+        expect(button.attributes('data-against')).toBe('1.1.0')
     })
 
     test('copies the version\'s JSON to the clipboard', async () => {

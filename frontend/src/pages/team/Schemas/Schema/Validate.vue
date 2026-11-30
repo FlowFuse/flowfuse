@@ -1,10 +1,6 @@
 <template>
     <div class="flex flex-col gap-6" data-el="schema-validate">
         <TabToolbar>
-            <ff-button kind="tertiary" data-action="validate-back" :to="back.to">
-                <template #icon-left><ChevronLeftIcon /></template>
-                {{ back.label }}
-            </ff-button>
             <p class="schema-validate__intro">See how a message lines up against the schema, field by field.</p>
             <template v-if="targets.length" #tools>
                 <span class="schema-validate__label">Check against</span>
@@ -52,7 +48,7 @@
 </template>
 
 <script setup lang="ts">
-import { CheckCircleIcon, ChevronLeftIcon, InformationCircleIcon, MinusCircleIcon, XCircleIcon } from '@heroicons/vue/24/outline'
+import { CheckCircleIcon, InformationCircleIcon, MinusCircleIcon, XCircleIcon } from '@heroicons/vue/24/outline'
 import { storeToRefs } from 'pinia'
 import { computed, markRaw, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -108,12 +104,6 @@ const targets = computed(() => {
 const against = computed(() => {
     const asked = route.query.against as string | undefined
     return targets.value.find(target => target.value === asked)?.value ?? targets.value[0]?.value
-})
-const back = computed(() => {
-    if (against.value === 'draft') return { label: 'Back to draft', to: { name: 'team-schema-draft' } }
-    if (against.value && against.value === latestPublished.value?.version) return { label: 'Back to published', to: { name: 'team-schema-published' } }
-    if (against.value) return { label: `Back to ${against.value}`, to: { name: 'team-schema-version', params: { version: against.value } } }
-    return { label: 'Back to schema', to: { name: 'team-schema' } }
 })
 function pick (value: string) {
     router.replace({ query: { ...route.query, against: value } })

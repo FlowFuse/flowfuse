@@ -8,30 +8,27 @@
             <template #tools>
                 <ToggleButtonGroup v-model="view" :buttons="views" :uses-links="false" title="View" visually-hide-title data-el="version-view-toggle" />
                 <ff-button v-if="clipboardSupported" kind="secondary" data-action="copy-json" @click="copy">Copy</ff-button>
+                <slot name="tools" />
             </template>
         </TabToolbar>
         <KeepAlive>
             <SchemaBuilder v-if="view === 'builder'" class="min-h-0" :schema="schema" :read-only="true" @edit-json="view = 'json'" />
         </KeepAlive>
         <JsonEditor v-if="view === 'json'" v-model="schemaText" :read-only="true" fit />
-        <div v-if="version.notes" class="flex max-h-1/2 min-h-0 shrink-0 flex-col" data-el="version-notes">
-            <p class="version-view__label shrink-0">
-                <DocumentTextIcon class="ff-icon" />
-                Version notes
-            </p>
-            <ff-well class="version-view__notes min-h-0 overflow-y-auto">{{ version.notes }}</ff-well>
-        </div>
+        <FormRow v-if="version.notes" class="flex max-h-1/2 min-h-0 shrink-0 flex-col overflow-y-auto" :model-value="version.notes" type="uneditable" input-class="whitespace-pre-line" data-el="version-notes">
+            Version notes
+        </FormRow>
     </div>
 </template>
 
 <script setup lang="ts">
-import { DocumentTextIcon } from '@heroicons/vue/24/outline'
 import { computed, ref } from 'vue'
 
 import SchemaBuilder from './SchemaBuilder.vue'
 import TabToolbar from './TabToolbar.vue'
 import { parseSchema } from './builder'
 
+import FormRow from '@/components/FormRow.vue'
 import JsonEditor from '@/components/JsonEditor.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import ToggleButtonGroup from '@/components/elements/ToggleButtonGroup.vue'
@@ -80,25 +77,6 @@ async function copy () {
 .version-view {
     &__published {
         color: var(--ff-color-text-subtle);
-    }
-
-    &__label {
-        display: flex;
-        align-items: center;
-        gap: 0.375rem;
-        margin: 0 0 0.5rem;
-        font-size: 0.875rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--ff-color-text-subtle);
-
-        .ff-icon {
-            margin-left: 0;
-        }
-    }
-
-    &__notes {
-        white-space: pre-line;
     }
 }
 </style>

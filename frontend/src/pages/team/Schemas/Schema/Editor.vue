@@ -51,18 +51,17 @@
         </KeepAlive>
         <JsonEditor v-show="view === 'json'" ref="jsonEditor" v-model="schemaText" v-model:problems="editorProblems" fit :markers="markers" :read-only="readOnly" />
         <!-- the notes take what they need, up to half the height, and the schema above has the rest -->
-        <div class="schema-notes max-h-1/2 shrink-0" data-el="schema-notes">
-            <label for="schema-version-notes" class="schema-notes__label">
-                <DocumentTextIcon class="ff-icon" />
-                Version notes
-            </label>
-            <textarea id="schema-version-notes" v-model="notes" class="schema-notes__input mt-2 w-full" rows="3" :disabled="readOnly" />
-        </div>
+        <FormRow class="shrink-0" data-el="schema-notes">
+            Version notes
+            <template #input>
+                <textarea v-model="notes" class="ff-input ff-text-input w-full" style="height: auto" rows="3" :disabled="readOnly" />
+            </template>
+        </FormRow>
     </div>
 </template>
 
 <script setup lang="ts">
-import { DocumentTextIcon, ExclamationCircleIcon, PlusIcon } from '@heroicons/vue/24/outline'
+import { ExclamationCircleIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import { computed, ref, toRaw } from 'vue'
 
 import SchemasEmptyIllustration from '../components/SchemasEmptyIllustration.vue'
@@ -74,6 +73,7 @@ import type { ReferenceProblem } from './components/referenceProblems'
 import { type Schema, typeLabel } from './components/schemaTypes'
 
 import EmptyState from '@/components/EmptyState.vue'
+import FormRow from '@/components/FormRow.vue'
 import JsonEditor from '@/components/JsonEditor.vue'
 import ToggleButtonGroup from '@/components/elements/ToggleButtonGroup.vue'
 import Alerts from '@/services/alerts.js'
@@ -141,30 +141,4 @@ async function importFile (event: Event) {
     }
 }
 
-.schema-notes {
-    // a column that can be shorter than the notes, which then scroll under their label
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-
-    &__label {
-        display: flex;
-        align-items: center;
-        gap: 0.375rem;
-        margin: 0;
-        font-size: 0.875rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--ff-color-text-subtle);
-
-        .ff-icon {
-            margin-left: 0;
-        }
-    }
-
-    // a bare textarea has no background of its own and would take the page's: this is the one the platform's inputs have
-    &__input {
-        background-color: var(--ff-color-bg-app);
-    }
-}
 </style>

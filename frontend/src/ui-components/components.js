@@ -12,7 +12,6 @@ import FFNotificationPill from './components/NotificationPill.vue'
 import FFNotificationToast from './components/NotificationToast.vue'
 import FFPopover from './components/Popover.vue'
 import FFSpinner from './components/Spinner.vue'
-import FFWell from './components/Well.vue'
 import FFDataTable from './components/data-table/DataTable.vue'
 import FFDataTableCell from './components/data-table/DataTableCell.vue'
 import FFDataTableRow from './components/data-table/DataTableRow.vue'
@@ -54,7 +53,6 @@ export default {
     FFCheck,
     FFMarkdownViewer,
     FFSpinner,
-    FFWell,
     // Data Table
     FFDataTable,
     FFDataTableRow,

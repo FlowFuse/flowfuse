@@ -647,13 +647,6 @@ describe('Team Schema page', () => {
             expect(page.find('[data-el="schema-status"]').text()).toBe('Published 1.2.0')
         })
 
-        test('offers to validate a message against the open version', () => {
-            const { page } = mountPage(Roles.Member, { latestPublished: PUBLISHED })
-            const button = page.find('[data-action="validate-message"]')
-            expect(button.text()).toBe('Validate a message against 1.0.0')
-            expect(JSON.parse(button.attributes('data-to'))).toEqual({ name: 'team-schema-validate', query: { against: '1.0.0' } })
-        })
-
         test('offers a Viewer no draft', () => {
             const { page } = mountPage(Roles.Viewer, { latestPublished: PUBLISHED })
             expect(page.find('[data-action="create-draft"]').exists()).toBe(false)
@@ -664,26 +657,12 @@ describe('Team Schema page', () => {
         const actions = (page) => page.findAll('[data-action]').map(button => button.attributes('data-action'))
 
         test('the Draft tab has the draft buttons', () => {
-            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['discard-draft', 'validate-message', 'save-draft', 'publish'])
+            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['discard-draft', 'save-draft', 'publish'])
         })
 
         test('the Published tab has no draft buttons, even when there is a draft', () => {
             route.name = 'team-schema-published'
-            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['validate-message'])
-        })
-
-        test.each([
-            ['team-schema-draft', 'draft'],
-            ['team-schema-published', '1.2.0']
-        ])('%s validates a message against what it shows', (name, against) => {
-            route.name = name
-            const button = mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page.find('[data-action="validate-message"]')
-            expect(JSON.parse(button.attributes('data-to'))).toEqual({ name: 'team-schema-validate', query: { against } })
-        })
-
-        test.each(['team-schema-draft', 'team-schema-published'])('%s offers no validating when it has nothing to show', (name) => {
-            route.name = name
-            expect(mountPage(Roles.Member).page.find('[data-action="validate-message"]').exists()).toBe(false)
+            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual([])
         })
 
         test('the Versions list has no draft buttons', () => {
@@ -695,7 +674,7 @@ describe('Team Schema page', () => {
         test('a version\'s page has the ones about that version', () => {
             route.name = 'team-schema-version'
             route.params.version = '1.0.0'
-            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['validate-message', 'create-draft'])
+            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['create-draft'])
         })
 
         test.each(['team-schema-compare', 'team-schema-validate', 'team-schema-settings'])('%s has none, and still shows the schema\'s status', (name) => {
