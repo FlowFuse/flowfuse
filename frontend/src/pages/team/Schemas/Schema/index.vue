@@ -19,10 +19,9 @@
                         >
                             Discard draft
                         </ff-button>
-                        <!-- on a version's page the message is checked against that version -->
                         <ff-button
-                            v-if="onDraft || onPublished || viewedVersion" kind="secondary" data-action="validate-message"
-                            :to="{ name: 'team-schema-validate', query: viewedVersion ? { against: viewedVersion } : {} }"
+                            v-if="validateAgainst" kind="secondary" data-action="validate-message"
+                            :to="{ name: 'team-schema-validate', query: { against: validateAgainst } }"
                         >
                             {{ viewedVersion ? `Validate a message against ${viewedVersion}` : 'Validate a message' }}
                         </ff-button>
@@ -143,6 +142,12 @@ const onPublished = computed(() => route.name === 'team-schema-published')
 const onDraft = computed(() => route.name === 'team-schema-draft')
 const onVersions = computed(() => route.name === 'team-schema-versions')
 const viewedVersion = computed(() => route.params.version as string | undefined)
+const validateAgainst = computed(() => {
+    if (viewedVersion.value) return viewedVersion.value
+    if (onDraft.value && draft.value) return 'draft'
+    if (onPublished.value) return latestPublished.value?.version ?? undefined
+    return undefined
+})
 const draftSource = computed(() => viewedVersion.value ?? latestPublished.value?.version ?? undefined)
 
 const canPublish = computed(() => hasPermission('team:schema:publish'))

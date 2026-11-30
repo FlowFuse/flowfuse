@@ -41,7 +41,7 @@ function mountPage ({ query = {}, draft = true, published = true } = {}) {
                 'ff-data-table': { template: '<table><tbody><slot name="rows" /></tbody></table>' },
                 'ff-data-table-row': { template: '<tr><slot /></tr>' },
                 'ff-data-table-cell': { template: '<td><slot /></td>' },
-                'ff-button': { props: ['to', 'disabled'], template: '<button :disabled="disabled"><slot /></button>' },
+                'ff-button': { props: ['to', 'disabled'], template: '<button :disabled="disabled" :data-to="to && JSON.stringify(to)"><slot /></button>' },
                 ToggleButtonGroup: { props: ['modelValue', 'buttons'], emits: ['update:modelValue'], template: '<div data-el="toggle" :data-value="modelValue"><button v-for="b in buttons" :key="b.value" :data-target="b.value" @click="$emit(\'update:modelValue\', b.value)">{{ b.title }}</button></div>' }
             }
         }
@@ -160,6 +160,18 @@ describe('Validate a message page', () => {
         expect(schemas.validateMessage).toHaveBeenLastCalledWith('draft', { value: 0 })
         await page.find('[data-action="clear-payload"]').trigger('click')
         expect(page.find('[data-el="validate-payload"]').element.value).toBe('')
+    })
+
+    test.each([
+        [{}, 'Back to draft', { name: 'team-schema-draft' }],
+        [{ against: '1.1.0' }, 'Back to published', { name: 'team-schema-published' }],
+        [{ against: '1.0.0' }, 'Back to 1.0.0', { name: 'team-schema-version', params: { version: '1.0.0' } }]
+    ])('goes back to what it checks against (%o)', async (query, label, to) => {
+        const { page } = mountPage({ query })
+        await flushPromises()
+        const back = page.find('[data-action="validate-back"]')
+        expect(back.text()).toBe(label)
+        expect(JSON.parse(back.attributes('data-to'))).toEqual(to)
     })
 
     test('says so when there is nothing to check against yet', () => {

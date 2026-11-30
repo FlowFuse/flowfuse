@@ -672,6 +672,20 @@ describe('Team Schema page', () => {
             expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['validate-message'])
         })
 
+        test.each([
+            ['team-schema-draft', 'draft'],
+            ['team-schema-published', '1.2.0']
+        ])('%s validates a message against what it shows', (name, against) => {
+            route.name = name
+            const button = mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page.find('[data-action="validate-message"]')
+            expect(JSON.parse(button.attributes('data-to'))).toEqual({ name: 'team-schema-validate', query: { against } })
+        })
+
+        test.each(['team-schema-draft', 'team-schema-published'])('%s offers no validating when it has nothing to show', (name) => {
+            route.name = name
+            expect(mountPage(Roles.Member).page.find('[data-action="validate-message"]').exists()).toBe(false)
+        })
+
         test('the Versions list has no draft buttons', () => {
             route.name = 'team-schema-versions'
             expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual([])
