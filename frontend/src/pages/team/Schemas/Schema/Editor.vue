@@ -51,10 +51,10 @@
         </KeepAlive>
         <JsonEditor v-show="view === 'json'" ref="jsonEditor" v-model="schemaText" v-model:problems="editorProblems" fit :markers="markers" :read-only="readOnly" />
         <!-- the notes take what they need, up to half the height, and the schema above has the rest -->
-        <FormRow class="shrink-0" data-el="schema-notes">
+        <FormRow id="schema-version-notes" container-class="shrink-0" data-el="schema-notes">
             Version notes
             <template #input>
-                <textarea v-model="notes" class="ff-input ff-text-input w-full" style="height: auto" rows="3" :disabled="readOnly" />
+                <textarea id="schema-version-notes" v-model="notes" class="ff-input ff-text-input w-full" style="height: auto" rows="3" :disabled="readOnly" />
             </template>
         </FormRow>
     </div>
@@ -63,8 +63,6 @@
 <script setup lang="ts">
 import { ExclamationCircleIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import { computed, ref, toRaw } from 'vue'
-
-import SchemasEmptyIllustration from '../components/SchemasEmptyIllustration.vue'
 
 import SchemaBuilder from './components/SchemaBuilder.vue'
 import TabToolbar from './components/TabToolbar.vue'
@@ -76,6 +74,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import FormRow from '@/components/FormRow.vue'
 import JsonEditor from '@/components/JsonEditor.vue'
 import ToggleButtonGroup from '@/components/elements/ToggleButtonGroup.vue'
+import SchemasEmptyIllustration from '@/pages/team/Schemas/components/SchemasEmptyIllustration.vue'
 import Alerts from '@/services/alerts.js'
 
 import type { DataSchemaDraft, DataSchemaVersion } from '@/types'

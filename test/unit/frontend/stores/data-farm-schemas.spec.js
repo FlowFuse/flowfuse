@@ -557,6 +557,16 @@ describe('data-farm-schemas store', () => {
             expect(schemasApi.listGrouped).toHaveBeenCalledTimes(2)
         })
 
+        it('drops the draft of the open schema it deletes, so nothing is left unsaved', async () => {
+            schemasApi.getSchema.mockResolvedValue(schemaWith([DRAFT_SUMMARY], true))
+            const store = useDataFarmSchemasStore()
+            await store.loadActiveSchema('abc')
+            await store.deleteSchema('other')
+            expect(store.activeDraft).not.toBeNull()
+            await store.deleteSchema('abc')
+            expect(store.activeDraft).toBeNull()
+        })
+
         it('leaves the list alone when a change to a group is refused', async () => {
             schemasApi.createGroup.mockRejectedValue(apiError('name_conflict'))
             const store = useDataFarmSchemasStore()

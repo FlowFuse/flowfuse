@@ -23,11 +23,10 @@
 <script setup lang="ts">
 import { PlusIcon } from '@heroicons/vue/24/outline'
 
-import SchemasEmptyIllustration from '../components/SchemasEmptyIllustration.vue'
-
 import VersionView from './components/VersionView.vue'
 
 import EmptyState from '@/components/EmptyState.vue'
+import SchemasEmptyIllustration from '@/pages/team/Schemas/components/SchemasEmptyIllustration.vue'
 import type { DataSchemaDraft, DataSchemaVersion } from '@/types'
 
 defineOptions({ name: 'SchemaPublished', inheritAttrs: false })

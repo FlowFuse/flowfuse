@@ -3,11 +3,11 @@
         <form class="space-y-4" data-el="schema-settings" @submit.prevent>
             <FormHeading class="mt-0.5">Schema details</FormHeading>
             <FormRow v-model="name" data-form="schema-name" :type="editing ? 'text' : 'uneditable'" :error="error">Name</FormRow>
-            <FormRow v-if="editing" data-form="schema-description">
+            <FormRow v-if="editing" id="schema-description" data-form="schema-description">
                 Description
                 <template #description>Optional. Shown under the name in the list of schemas.</template>
                 <template #input>
-                    <textarea v-model="description" class="ff-input ff-text-input w-full" style="height: auto" rows="3" />
+                    <textarea id="schema-description" v-model="description" class="ff-input ff-text-input w-full" style="height: auto" rows="3" />
                 </template>
             </FormRow>
             <FormRow v-else :model-value="schema.description" data-form="schema-description" type="uneditable" value-empty-text="No description">Description</FormRow>

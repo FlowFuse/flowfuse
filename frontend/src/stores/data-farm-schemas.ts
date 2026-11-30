@@ -149,6 +149,7 @@ export const useDataFarmSchemasStore = defineStore('data-farm-schemas', () => {
 
     async function deleteSchema (schemaId: string): Promise<void> {
         await schemasApi.deleteSchema(teamId(), schemaId)
+        if (activeSchema.value?.id === schemaId) activeDraft.value = null
         if (listHydrated.value) await reloadList()
     }
 

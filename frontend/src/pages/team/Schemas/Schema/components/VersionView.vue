@@ -15,7 +15,7 @@
             <SchemaBuilder v-if="view === 'builder'" class="min-h-0" :schema="schema" :read-only="true" @edit-json="view = 'json'" />
         </KeepAlive>
         <JsonEditor v-if="view === 'json'" v-model="schemaText" :read-only="true" fit />
-        <FormRow v-if="version.notes" class="flex max-h-1/2 min-h-0 shrink-0 flex-col overflow-y-auto" :model-value="version.notes" type="uneditable" input-class="whitespace-pre-line" data-el="version-notes">
+        <FormRow v-if="version.notes" container-class="flex max-h-1/2 min-h-0 shrink-0 flex-col" wrapper-class="min-h-0 overflow-y-auto" :model-value="version.notes" type="uneditable" input-class="whitespace-pre-line" data-el="version-notes">
             Version notes
         </FormRow>
     </div>
