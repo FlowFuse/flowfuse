@@ -12,6 +12,7 @@ vi.mock('@/api/schemas', () => ({
         createGroup: vi.fn(),
         renameGroup: vi.fn(),
         deleteGroup: vi.fn(),
+        deleteSchema: vi.fn(),
         createSchema: vi.fn(),
         updateSchema: vi.fn(),
         listGroups: vi.fn(),
@@ -543,6 +544,17 @@ describe('data-farm-schemas store', () => {
             expect(schemasApi.deleteGroup).toHaveBeenCalledWith('team-1', 'g2')
             expect(schemasApi.listGrouped).toHaveBeenCalledTimes(4)
             expect(schemasApi.listGrouped).toHaveBeenLastCalledWith('team-1', { query: 'ener', limit: 20 })
+        })
+
+        it('deletes a schema for the active team, loading the list again when it is on screen', async () => {
+            schemasApi.listGrouped.mockResolvedValue(grouped(page([]), page([]), page([])))
+            const store = useDataFarmSchemasStore()
+            await store.deleteSchema('abc')
+            expect(schemasApi.deleteSchema).toHaveBeenCalledWith('team-1', 'abc')
+            expect(schemasApi.listGrouped).not.toHaveBeenCalled()
+            await store.loadList('')
+            await store.deleteSchema('def')
+            expect(schemasApi.listGrouped).toHaveBeenCalledTimes(2)
         })
 
         it('leaves the list alone when a change to a group is refused', async () => {

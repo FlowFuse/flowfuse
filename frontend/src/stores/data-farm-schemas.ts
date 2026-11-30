@@ -147,6 +147,11 @@ export const useDataFarmSchemasStore = defineStore('data-farm-schemas', () => {
         await reloadList()
     }
 
+    async function deleteSchema (schemaId: string): Promise<void> {
+        await schemasApi.deleteSchema(teamId(), schemaId)
+        if (listHydrated.value) await reloadList()
+    }
+
     // The description and the group are optional, and left out of the request when empty
     async function createSchema ({ name, description, groupId }: { name: string, description?: string, groupId?: string }): Promise<DataSchema> {
         return schemasApi.createSchema(teamId(), { name, ...(description && { description }), ...(groupId && { groupId }) })
@@ -326,6 +331,7 @@ export const useDataFarmSchemasStore = defineStore('data-farm-schemas', () => {
         createGroup,
         renameGroup,
         deleteGroup,
+        deleteSchema,
         resetList,
         loadActiveSchema,
         createSchema,

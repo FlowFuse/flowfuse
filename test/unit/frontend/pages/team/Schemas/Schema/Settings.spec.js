@@ -5,11 +5,20 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { Roles } from '../../../../../../../forge/lib/roles.js'
 import SchemaSettings from '../../../../../../../frontend/src/pages/team/Schemas/Schema/Settings.vue'
 import Alerts from '../../../../../../../frontend/src/services/alerts.js'
+import Dialog from '../../../../../../../frontend/src/services/dialog.js'
 import { useContextStore } from '../../../../../../../frontend/src/stores/context.js'
 import { useDataFarmSchemasStore } from '../../../../../../../frontend/src/stores/data-farm-schemas.ts'
 
+const router = vi.hoisted(() => ({ push: vi.fn() }))
+
+vi.mock('vue-router', () => ({ useRouter: () => router }))
+
 vi.mock('../../../../../../../frontend/src/services/alerts.js', () => ({
     default: { emit: vi.fn() }
+}))
+
+vi.mock('../../../../../../../frontend/src/services/dialog.js', () => ({
+    default: { show: vi.fn() }
 }))
 
 const SCHEMA = { id: 'abc', name: 'Temperature', description: 'Room temperature', group: { id: 'g1', name: 'Energy' } }
@@ -146,5 +155,44 @@ describe('Schema settings tab', () => {
         const { settings } = await mountSettings(Roles.Viewer)
         expect(values(settings)).toEqual(['Temperature', 'Room temperature', 'Energy'])
         expect(button(settings, 'edit').exists()).toBe(false)
+    })
+
+    describe('deleting the schema', () => {
+        async function confirmDelete (settings) {
+            await settings.find('[data-action="delete-schema"]').trigger('click')
+            const [options, onConfirm] = Dialog.show.mock.calls.at(-1)
+            return { options, onConfirm }
+        }
+
+        test('asks for the schema\'s name before deleting it', async () => {
+            const { settings } = await mountSettings(Roles.Member)
+            const { options } = await confirmDelete(settings)
+            expect(options).toMatchObject({ header: 'Delete schema: \'Temperature\'', kind: 'danger', confirmLabel: 'Delete', disablePrimary: true })
+            expect(options.is.payload).toEqual({ name: 'Temperature' })
+        })
+
+        test('deletes the schema and goes back to the list', async () => {
+            const { settings, schemas } = await mountSettings(Roles.Member)
+            schemas.deleteSchema.mockResolvedValue()
+            const { onConfirm } = await confirmDelete(settings)
+            await onConfirm()
+            expect(schemas.deleteSchema).toHaveBeenCalledWith('abc')
+            expect(Alerts.emit).toHaveBeenCalledWith('Schema Temperature deleted.', 'confirmation')
+            expect(router.push).toHaveBeenCalledWith({ name: 'team-schemas', params: { team_slug: 'team' } })
+        })
+
+        test('says why, and stays, when the schema can\'t be deleted', async () => {
+            const { settings, schemas } = await mountSettings(Roles.Member)
+            schemas.deleteSchema.mockRejectedValue(apiError('Not Found'))
+            const { onConfirm } = await confirmDelete(settings)
+            await onConfirm()
+            expect(Alerts.emit).toHaveBeenCalledWith('Not Found', 'warning')
+            expect(router.push).not.toHaveBeenCalled()
+        })
+
+        test('is not offered to a Viewer', async () => {
+            const { settings } = await mountSettings(Roles.Viewer)
+            expect(settings.find('[data-el="schema-delete"]').exists()).toBe(false)
+        })
     })
 })

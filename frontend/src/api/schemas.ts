@@ -45,6 +45,10 @@ const createSchema = async (teamId: string, body: { name: string, description?: 
     return client.post(`/api/v1/teams/${teamId}/schemas`, body).then(res => res.data)
 }
 
+const deleteSchema = async (teamId: string, schemaId: string): Promise<void> => {
+    return client.delete(schemaUrl(teamId, schemaId)).then(() => undefined)
+}
+
 // `groupId: null` takes the schema out of its group
 const updateSchema = async (teamId: string, schemaId: string, body: { name?: string, description?: string, groupId?: string | null }): Promise<DataSchema> => {
     return client.put(schemaUrl(teamId, schemaId), body).then(res => res.data)
@@ -106,6 +110,7 @@ export default {
     deleteGroup,
     createSchema,
     updateSchema,
+    deleteSchema,
     getSchema,
     getVersion,
     getDraft,
