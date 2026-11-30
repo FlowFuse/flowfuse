@@ -27,15 +27,18 @@
                         </ff-data-table-row>
                         <template v-for="entry in entries" :key="entry.key">
                             <ff-data-table-row v-if="entry.kind === 'add'" :data-el="`builder-add-${entry.path}`">
-                                <ff-data-table-cell :colspan="columns.length">
+                                <ff-data-table-cell class="py-1!" :colspan="columns.length">
                                     <div class="schema-builder__field">
                                         <span v-for="level in entry.depth" :key="level" class="schema-builder__guide" />
-                                        <button class="schema-builder__link" data-action="builder-add-field" @click="add(entry.holder)">+ Add field to {{ entry.name }}</button>
+                                        <ff-button kind="tertiary" data-action="builder-add-field" @click="add(entry.holder)">
+                                            <template #icon-left><PlusIcon /></template>
+                                            Add field to {{ entry.name }}
+                                        </ff-button>
                                     </div>
                                 </ff-data-table-cell>
                             </ff-data-table-row>
                             <ff-data-table-row v-else-if="entry.kind === 'panel'" data-el="builder-editing">
-                                <ff-data-table-cell class="p-0!" :colspan="columns.length">
+                                <ff-data-table-cell class="border-x-0! p-0!" :colspan="columns.length">
                                     <FieldEditPanel :root="shown" :pointer="entry.row.pointer" @apply="applied(entry.row.pointer, $event)" @cancel="cancelEdit" />
                                 </ff-data-table-cell>
                             </ff-data-table-row>
@@ -99,16 +102,14 @@
                                 </ff-data-table-cell>
                             </ff-data-table-row>
                         </template>
-                        <ff-data-table-row v-if="!readOnly && holdsFields">
-                            <ff-data-table-cell :colspan="columns.length">
-                                <ff-button kind="secondary" class="w-full" data-action="builder-add-root-field" @click="add(holderPointer)">
-                                    <template #icon-left><PlusIcon /></template>
-                                    Add field
-                                </ff-button>
-                            </ff-data-table-cell>
-                        </ff-data-table-row>
                     </template>
                 </ff-data-table>
+            </div>
+            <div v-if="!readOnly && holdsFields">
+                <ff-button kind="secondary" data-action="builder-add-root-field" @click="add(holderPointer)">
+                    <template #icon-left><PlusIcon /></template>
+                    Add field
+                </ff-button>
             </div>
             <FormRow v-if="holdsFields && readOnly" :model-value="OTHER_FIELDS_TEXT[otherFieldsMode]" type="uneditable" data-el="builder-other-fields">
                 Fields not listed in the schema
@@ -451,6 +452,7 @@ function setOtherFields (allowed: boolean) {
         // the width of the box and stays put, so all of it can be reached without that scroll.
         & > :deep(.overflow-auto) {
             container-type: inline-size;
+            scrollbar-gutter: stable;
         }
 
         :deep(.field-panel) {
@@ -467,6 +469,5 @@ function setOtherFields (allowed: boolean) {
     &__error {
         color: var(--ff-color-status-error-text);
     }
-
 }
 </style>
