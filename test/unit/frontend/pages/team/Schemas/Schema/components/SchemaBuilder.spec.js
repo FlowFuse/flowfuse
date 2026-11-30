@@ -30,7 +30,7 @@ function mountBuilder (text = JSON.stringify(SCHEMA), readOnly = true, published
                 'ff-kebab-menu': { template: '<div><slot /></div>' },
                 'ff-kebab-item': { props: ['label', 'disabled'], template: '<button :data-item="label" :disabled="disabled">{{ label }}</button>' },
                 DiffTypeBadge: { props: ['type'], template: '<b>{{ type }}</b>' },
-                FieldEditPanel: { props: ['pointer'], emits: ['apply', 'cancel'], template: '<div data-el="panel" :data-pointer="pointer" />' }
+                FieldEditPanel: { props: ['root', 'pointer'], emits: ['apply', 'cancel'], template: '<div data-el="panel" :data-pointer="pointer" />' }
             }
         }
     })
@@ -111,14 +111,31 @@ describe('Schema builder', () => {
             expect(builder.find('[data-el="builder-row-/place/site"]').exists()).toBe(true)
         })
 
-        test('adds a field to an expanded object, or to the message, and opens it for editing', async () => {
+        // the panel as the app's would answer: with the schema it was given, which has the new field in it
+        const applyPanel = async (builder) => {
+            const panel = builder.findComponent('[data-el="panel"]')
+            panel.vm.$emit('apply', { root: panel.props('root'), pointer: panel.props('pointer') })
+            await builder.vm.$nextTick()
+        }
+        const written = (builder) => builder.emitted('update:schemaText') ?? []
+
+        test('shows a new field in an expanded object, or in the message, and opens it for editing', async () => {
             const builder = mountBuilder(undefined, false)
             await builder.find('[data-el="builder-row-/location"] [data-action="builder-toggle"]').trigger('click')
             await builder.find('[data-action="builder-add-field"]').trigger('click')
-            expect(Object.keys(text(builder).properties.location.properties)).toEqual(['site', 'new_field'])
+            expect(paths(builder)).toEqual(['/location', '/location/site', '/location/new_field', '/calibration'])
             expect(builder.find('[data-el="panel"]').attributes('data-pointer')).toBe('/properties/location/properties/new_field')
             await builder.find('[data-action="builder-add-root-field"]').trigger('click')
+            expect(paths(builder)).toEqual(['/location', '/location/site', '/calibration', '/new_field'])
+        })
+
+        test('keeps a new field out of the schema until it is applied, so saving meanwhile does not take it along', async () => {
+            const builder = mountBuilder(undefined, false)
+            await builder.find('[data-action="builder-add-root-field"]').trigger('click')
+            expect(written(builder)).toHaveLength(0)
+            await applyPanel(builder)
             expect(Object.keys(text(builder).properties)).toEqual(['location', 'calibration', 'new_field'])
+            expect(builder.find('[data-el="panel"]').exists()).toBe(false)
         })
 
         test('adds a field to the object drilled into', async () => {
@@ -128,32 +145,40 @@ describe('Schema builder', () => {
             await builder.find('[data-el="builder-row-/a/b"] [data-action="builder-toggle"]').trigger('click')
             await builder.find('[data-el="builder-row-/a/b/c"] [data-action="builder-drill-in"]').trigger('click')
             await builder.find('[data-action="builder-add-root-field"]').trigger('click')
+            await applyPanel(builder)
             expect(Object.keys(text(builder).properties.a.properties.b.properties.c.items.properties)).toEqual(['d', 'new_field'])
         })
 
-        test('removes a field added and cancelled, and keeps one cancelled that was already there', async () => {
+        test('forgets a new field that is cancelled, without touching the schema', async () => {
             const builder = mountBuilder(undefined, false)
             await builder.find('[data-action="builder-add-root-field"]').trigger('click')
             builder.findComponent('[data-el="panel"]').vm.$emit('cancel')
             await builder.vm.$nextTick()
-            expect(Object.keys(text(builder).properties)).toEqual(['location', 'calibration'])
+            expect(paths(builder)).toEqual(['/location', '/calibration'])
             expect(builder.find('[data-el="panel"]').exists()).toBe(false)
-            const emits = builder.emitted('update:schemaText').length
             await builder.find('[data-el="builder-row-/location"] [data-item="Edit"]').trigger('click')
             builder.findComponent('[data-el="panel"]').vm.$emit('cancel')
-            expect(builder.emitted('update:schemaText')).toHaveLength(emits)
+            expect(written(builder)).toHaveLength(0)
         })
 
-        test('drops a field that was added and not applied when another field is edited or added instead', async () => {
+        test('closes the panel, and forgets a new field, when the schema becomes read-only', async () => {
             const builder = mountBuilder(undefined, false)
             await builder.find('[data-action="builder-add-root-field"]').trigger('click')
-            expect(Object.keys(text(builder).properties)).toEqual(['location', 'calibration', 'new_field'])
+            await builder.setProps({ readOnly: true })
+            expect(builder.find('[data-el="panel"]').exists()).toBe(false)
+            expect(paths(builder)).toEqual(['/location', '/calibration'])
+        })
+
+        test('drops a new field that was not applied when another field is edited or added instead', async () => {
+            const builder = mountBuilder(undefined, false)
+            await builder.find('[data-action="builder-add-root-field"]').trigger('click')
             await builder.find('[data-el="builder-row-/location"] [data-item="Edit"]').trigger('click')
-            expect(Object.keys(text(builder).properties)).toEqual(['location', 'calibration'])
+            expect(paths(builder)).toEqual(['/location', '/calibration'])
             expect(builder.find('[data-el="panel"]').attributes('data-pointer')).toBe('/properties/location')
             await builder.find('[data-action="builder-add-root-field"]').trigger('click')
             await builder.find('[data-action="builder-add-root-field"]').trigger('click')
-            expect(Object.keys(text(builder).properties)).toEqual(['location', 'calibration', 'new_field'])
+            expect(paths(builder)).toEqual(['/location', '/calibration', '/new_field'])
+            expect(written(builder)).toHaveLength(0)
         })
 
         test('allows fields the schema does not list, or not', async () => {

@@ -36,14 +36,16 @@
                             </ff-data-table-row>
                             <ff-data-table-row v-else-if="entry.kind === 'panel'" data-el="builder-editing">
                                 <ff-data-table-cell class="p-0!" :colspan="columns.length">
-                                    <FieldEditPanel :root="schema" :pointer="entry.row.pointer" @apply="applied(entry.row.pointer, $event)" @cancel="cancelEdit" />
+                                    <FieldEditPanel :root="shown" :pointer="entry.row.pointer" @apply="applied(entry.row.pointer, $event)" @cancel="cancelEdit" />
                                 </ff-data-table-cell>
                             </ff-data-table-row>
                             <ff-data-table-row v-else-if="entry.row.deleted" :data-el="`builder-row-${entry.row.path}`" data-deleted="true">
-                                <ff-data-table-cell v-if="!readOnly" />
                                 <ff-data-table-cell>
                                     <div class="schema-builder__field">
                                         <span v-for="level in entry.row.depth" :key="level" class="schema-builder__guide" />
+                                        <!-- the room a drag handle and a toggle take on the other rows, so the names line up -->
+                                        <span v-if="!readOnly" class="ff-icon-sm shrink-0" aria-hidden="true" />
+                                        <span class="ff-icon-sm shrink-0" aria-hidden="true" />
                                         <span class="font-mono line-through">{{ entry.row.name }}</span>
                                         <DiffTypeBadge type="deleted" />
                                     </div>
@@ -58,12 +60,14 @@
                                 <ff-data-table-cell v-if="!readOnly" />
                             </ff-data-table-row>
                             <ff-data-table-row v-else :data-el="`builder-row-${entry.row.path}`" v-bind="reorderRow(entry)">
-                                <ff-data-table-cell v-if="!readOnly" class="schema-builder__drag-cell">
-                                    <ff-drag-handle v-if="entry.row.pointer" data-action="builder-drag" v-bind="reorder.handle(entry.holder, entry.index)" />
-                                </ff-data-table-cell>
                                 <ff-data-table-cell class="schema-builder__field-cell">
                                     <div class="schema-builder__field" :style="{ '--depth': entry.row.depth }">
                                         <span v-for="level in entry.row.depth" :key="level" class="schema-builder__guide" />
+                                        <!-- the handle sits with the field it moves, indented like it. A field that can't be moved keeps its room. -->
+                                        <template v-if="!readOnly">
+                                            <ff-drag-handle v-if="entry.row.pointer && !entry.pending" data-action="builder-drag" v-bind="reorder.handle(entry.holder, entry.index)" />
+                                            <span v-else class="ff-icon-sm shrink-0" aria-hidden="true" />
+                                        </template>
                                         <button v-if="entry.row.drillIn" class="schema-builder__toggle" :aria-label="`Open ${entry.row.name}`" data-action="builder-drill-in" @click="open(entry.row.pointer)">
                                             <ArrowRightCircleIcon class="ff-icon-sm" />
                                         </button>
@@ -81,11 +85,12 @@
                                 <ff-data-table-cell v-if="entry.row.problem" class="schema-builder__error" data-el="builder-row-problem">{{ entry.row.problem }}</ff-data-table-cell>
                                 <ff-data-table-cell v-else class="schema-builder__muted" :class="{ 'font-mono': !entry.row.jsonOnly && entry.row.constraints !== 'None' }">{{ entry.row.constraints }}</ff-data-table-cell>
                                 <ff-data-table-cell>
-                                    <button v-if="entry.row.jsonOnly" class="schema-builder__link" data-action="builder-edit-in-json" @click="emit('edit-json')">Edit in JSON →</button>
+                                    <button v-if="entry.row.jsonOnly" class="schema-builder__link whitespace-nowrap" data-action="builder-edit-in-json" @click="emit('edit-json')">Edit in JSON →</button>
                                     <span v-else>{{ entry.row.description }}</span>
                                 </ff-data-table-cell>
-                                <ff-data-table-cell v-if="!readOnly">
-                                    <ff-kebab-menu v-if="entry.row.pointer">
+                                <!-- the menu button is taller than a line of text: with no padding around it, it does not make the row taller -->
+                                <ff-data-table-cell v-if="!readOnly" class="py-0!">
+                                    <ff-kebab-menu v-if="entry.row.pointer && !entry.pending">
                                         <ff-kebab-item v-if="!entry.row.jsonOnly" label="Edit" @click="edit(entry.row.pointer)" />
                                         <ff-kebab-item label="Move up" :disabled="entry.first" @click="move(entry.row.pointer, -1)" />
                                         <ff-kebab-item label="Move down" :disabled="entry.last" @click="move(entry.row.pointer, 1)" />
@@ -121,7 +126,7 @@ import { computed, nextTick, onDeactivated, ref, watch } from 'vue'
 
 import FieldEditPanel from './FieldEditPanel.vue'
 import { type FieldRow, type OtherFields, builderRows, fieldTrail, fieldsHolder, focusedHolder, otherFields, propertiesOf, rootNotes, schemaAt } from './builder'
-import { addField, deleteField, moveField, moveFieldTo, nestedPaths, removeField, restoreField, setOtherFieldsAllowed, splitPointer } from './builderEdits'
+import { addField, deleteField, moveField, moveFieldTo, nestedPaths, restoreField, setOtherFieldsAllowed, splitPointer } from './builderEdits'
 import { pointerFor } from './pointer'
 import type { Schema } from './schemaTypes'
 
@@ -135,9 +140,8 @@ const props = defineProps<{ schema: Schema | null, readOnly: boolean, published?
 const emit = defineEmits<{ 'edit-json': [], 'update:schemaText': [text: string] }>()
 
 const columns = computed(() => [
-    ...(props.readOnly ? [] : [{ label: '', key: 'drag', class: ['w-8'] }]),
-    // the names start after the chevron's slot and the gap next to it, so the heading does too
-    { label: 'Field', key: 'name', class: ['w-1/5'], tableLabelClass: 'pl-5.5' },
+    // the names start after the chevron's slot, and the drag handle's when there is one, so the heading does too
+    { label: 'Field', key: 'name', class: ['w-1/5'], tableLabelClass: props.readOnly ? 'pl-5.5' : 'pl-12' },
     { label: 'Type', key: 'type', class: ['w-40'] },
     { label: 'Required', key: 'required', class: ['w-28'] },
     { label: 'Constraints', key: 'constraints' },
@@ -177,10 +181,21 @@ watch(holder, value => {
     }
 })
 
+// A field that is being added is not in the schema until it is applied: saving or publishing meanwhile must not take
+// it along. `adding` is the object it is being added to, and `shown` is the schema with that field in it, which is
+// what the table lists and the panel edits.
+const adding = ref<string | null>(null)
+const added = computed(() => adding.value !== null && props.schema && schemaAt(props.schema, adding.value) ? addField(props.schema, adding.value) : null)
+const shown = computed(() => added.value?.root ?? props.schema)
+// the object it was being added to is gone
+watch(added, (value) => {
+    if (adding.value !== null && !value) cancelEdit()
+})
+
 const trail = computed(() => fieldTrail(focus.value))
 const notes = computed(() => props.schema ? rootNotes(props.schema) : [])
 const regionLabel = computed(() => trail.value.length ? `Fields of ${trail.value.at(-1)?.name}` : 'Fields')
-const rows = computed(() => props.schema ? builderRows(props.schema, expanded.value, props.published, focus.value) : [])
+const rows = computed(() => shown.value ? builderRows(shown.value, expanded.value, props.published, focus.value) : [])
 const objectSchema = computed(() => {
     if (holder.value) {
         return holder.value.schema
@@ -192,11 +207,11 @@ const otherFieldsMode = computed(() => objectSchema.value ? otherFields(objectSc
 // The object the Add field button and the checkbox below the table work on
 const holderPointer = computed(() => holder.value ? focus.value + holder.value.suffix : '')
 
-// The pointer of the field whose edit panel is open, and of the one just added, which Cancel removes
+// The pointer of the field whose edit panel is open
 const editing = ref<string | null>(null)
-const added = ref<string | null>(null)
 
-type RowEntry = { kind: 'field' | 'panel', key: string, row: FieldRow, holder?: string, index?: number, first?: boolean, last?: boolean }
+// `pending` is the field that is being added, which is not in the schema yet and so can't be moved or deleted
+type RowEntry = { kind: 'field' | 'panel', key: string, row: FieldRow, holder?: string, index?: number, first?: boolean, last?: boolean, pending?: boolean }
 type AddEntry = { kind: 'add', key: string, holder: string, path: string, name: string, depth: number }
 type Entry = RowEntry | AddEntry
 
@@ -207,7 +222,7 @@ const entries = computed<Entry[]>(() => {
     const namesByHolder = new Map<string, string[]>()
     const namesOf = (holderPointer: string) => {
         if (!namesByHolder.has(holderPointer)) {
-            namesByHolder.set(holderPointer, Object.keys(propertiesOf(schemaAt(props.schema!, holderPointer)!)))
+            namesByHolder.set(holderPointer, Object.keys(propertiesOf(schemaAt(props.schema!, holderPointer) ?? {})))
         }
         return namesByHolder.get(holderPointer)!
     }
@@ -217,7 +232,7 @@ const entries = computed<Entry[]>(() => {
             if (props.readOnly) {
                 continue
             }
-            const inner = fieldsHolder(schemaAt(props.schema!, parent.pointer)!)
+            const inner = fieldsHolder(schemaAt(shown.value!, parent.pointer)!)
             list.push({ kind: 'add', key: `add:${parent.pointer}`, holder: parent.pointer + inner!.suffix, path: parent.path, name: parent.name, depth: parent.depth + 1 })
         }
     }
@@ -226,7 +241,7 @@ const entries = computed<Entry[]>(() => {
         const names = row.pointer ? namesOf(splitPointer(row.pointer).holder) : []
         const name = row.pointer ? splitPointer(row.pointer).name : ''
         const holder = row.pointer ? splitPointer(row.pointer).holder : ''
-        list.push({ kind: 'field', key: row.pointer, row, holder, index: names.indexOf(name), first: names[0] === name, last: names.at(-1) === name })
+        list.push({ kind: 'field', key: row.pointer, row, holder, index: names.indexOf(name), first: names[0] === name, last: names.at(-1) === name, pending: !!row.pointer && row.pointer === added.value?.pointer })
         if (editing.value === row.pointer) {
             list.push({ kind: 'panel', key: `panel:${row.pointer}`, row })
         }
@@ -241,27 +256,22 @@ const entries = computed<Entry[]>(() => {
 const write = (root: Schema) => emit('update:schemaText', JSON.stringify(root, null, 2))
 
 // A renamed field gets a new pointer, which the expanded fields under it follow
+// The panel worked on the schema as shown, new field included, so applying a new field is what puts it in the schema
 function applied (pointer: string, result: { root: Schema, pointer: string }) {
     expanded.value = new Set([...expanded.value].map(entry => entry === pointer || entry.startsWith(`${pointer}/`) ? result.pointer + entry.slice(pointer.length) : entry))
     editing.value = null
-    added.value = null
+    adding.value = null
     write(result.root)
 }
 
 function add (holderPointer: string) {
-    const pending = editing.value && editing.value === added.value ? editing.value : null
-    const result = addField(pending ? removeField(props.schema!, pending) : props.schema!, holderPointer)
-    write(result.root)
-    editing.value = result.pointer
-    added.value = result.pointer
+    adding.value = holderPointer
+    editing.value = added.value!.pointer
 }
 
 function cancelEdit () {
-    if (editing.value && editing.value === added.value) {
-        write(removeField(props.schema!, editing.value))
-    }
     editing.value = null
-    added.value = null
+    adding.value = null
 }
 
 function restore (pointer: string) {
@@ -281,7 +291,7 @@ const reorder = useDragReorder({
 })
 
 function reorderRow (entry: RowEntry) {
-    if (props.readOnly || !entry.row.pointer) {
+    if (props.readOnly || !entry.row.pointer || entry.pending) {
         return {}
     }
     return reorder.row(entry.holder!, entry.index!)
@@ -344,6 +354,11 @@ watch(editing, async (pointer) => {
     }
 })
 
+// Once the draft is published or discarded there is nothing left to edit, so an open panel goes with it
+watch(() => props.readOnly, (readOnly) => {
+    if (readOnly) cancelEdit()
+})
+
 // The builder is kept while the JSON is on screen. A panel left open would come back holding what the field
 // was before the JSON was changed, so it is closed as cancelled.
 onDeactivated(cancelEdit)
@@ -388,10 +403,6 @@ function setOtherFields (allowed: boolean) {
         border-left: 1px solid var(--ff-color-border-strong);
         margin-left: 0.5rem;
         margin-right: -0.5rem;
-    }
-
-    &__drag-cell {
-        padding-right: 0;
     }
 
     &__toggle {
