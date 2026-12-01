@@ -1,3 +1,4 @@
+/* eslint-disable n/no-missing-require, n/no-missing-import, import-x/no-unresolved -- obsolete file, its dependency was removed */
 const fs = require('fs/promises')
 const os = require('os')
 const path = require('path')

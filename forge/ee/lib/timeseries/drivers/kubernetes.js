@@ -1,3 +1,4 @@
+/* eslint-disable n/no-missing-require, n/no-missing-import, import-x/no-unresolved -- obsolete file, its dependency was removed */
 /**
  * One QuestDB server per team on Kubernetes: a Secret, PVC, Deployment, Service and Ingress
  * in `options.namespace`, all named `ts-<slug>`.

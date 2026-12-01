@@ -1,5 +1,5 @@
 /**
- * A team's time-series database: a QuestDB server either created by the timeseries driver
+ * A team's time-series database: a QuestDB server either created by the container driver
  * (`kind: managed`) or run by the customer and connected by the team owner (`kind: external`)
  */
 const { DataTypes } = require('sequelize')
@@ -72,7 +72,7 @@ module.exports = {
                     }
                     return self.findOne({ where: { id: databaseId, TeamId: teamId }, include: [{ model: M.Team }] })
                 },
-                // Ready managed servers, for the PgBouncer team list
+                // Ready managed servers
                 readyManaged: async () => {
                     return self.findAll({ where: { kind: 'managed', state: 'ready' }, include: [{ model: M.Team }] })
                 }

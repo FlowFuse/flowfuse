@@ -1,6 +1,7 @@
 /**
- * Checks that forge can reach an external QuestDB server over ILP (HTTP /ping) and PGWire
- * (SELECT 1), so the team owner sees straight away whether the details they entered work.
+ * Checks that forge can reach an external QuestDB server: HTTP `/ping`, then a QWP query
+ * (`select 1` on `/read/v1`), so the team owner sees straight away whether the details they
+ * entered work.
  *
  * forge connects to hosts the team owner typed in, so this is a server-side request on their
  * behalf. Unless allowPrivateNetworks is set, every resolved address must be public: loopback,
@@ -13,7 +14,7 @@ const http = require('http')
 const https = require('https')
 const net = require('net')
 
-const { Client } = require('pg')
+const questdb = require('@questdb/nodejs-client')
 
 const TIMEOUT = 5000
 
@@ -94,52 +95,66 @@ function errorCode (err) {
     if (err instanceof CheckError) {
         return err.code
     }
-    if (err?.code === 'ECONNREFUSED') {
-        return 'connection_refused'
-    }
-    if (err?.code === 'ETIMEDOUT' || err?.code === 'timeout') {
-        return 'timeout'
-    }
-    if (err?.code === '28P01' || err?.code === '28000' || /password|auth/i.test(err?.message || '')) {
+    const cause = err?.cause?.code || err?.code
+    if (err?.statusCode === 401 || err?.statusCode === 403 || err?.kind === 'authentication') {
         return 'authentication_failed'
     }
-    if (/certificate|self.signed|SSL|TLS/i.test(err?.message || '') || /^(CERT_|ERR_TLS|DEPTH_ZERO|UNABLE_TO)/.test(err?.code || '')) {
+    if (err?.kind === 'timeout' || err?.name === 'QwpEgressQueryTimeoutError' || cause === 'ETIMEDOUT' || cause === 'timeout') {
+        return 'timeout'
+    }
+    if (/certificate|self.signed|SSL|TLS/i.test(`${err?.message} ${err?.cause?.message}`) || /^(CERT_|ERR_TLS|DEPTH_ZERO|UNABLE_TO|ERR_SSL)/.test(cause || '')) {
         return 'tls_error'
+    }
+    if (['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN'].includes(cause)) {
+        return 'unreachable'
     }
     return 'connection_failed'
 }
 
-function ilpRequest (ilp, address) {
-    return new Promise((resolve, reject) => {
-        const secure = ilp.protocol === 'https'
-        const headers = {}
-        if (ilp.authType === 'basic') {
-            headers.Authorization = 'Basic ' + Buffer.from(`${ilp.username ?? ''}:${ilp.password ?? ''}`).toString('base64')
-        } else if (ilp.authType === 'bearer') {
-            headers.Authorization = `Bearer ${ilp.token ?? ''}`
+function pinnedLookup (address) {
+    return (_hostname, opts, callback) => {
+        if (opts?.all) {
+            callback(null, [{ address, family: net.isIP(address) }])
+        } else {
+            callback(null, address, net.isIP(address))
         }
+    }
+}
+
+function authorizationHeader (qwp) {
+    if (qwp.authType === 'basic') {
+        return 'Basic ' + Buffer.from(`${qwp.username ?? ''}:${qwp.password ?? ''}`).toString('base64')
+    }
+    if (qwp.authType === 'bearer') {
+        return `Bearer ${qwp.token ?? ''}`
+    }
+    return undefined
+}
+
+function tlsOptions (qwp) {
+    const options = { servername: qwp.host, rejectUnauthorized: qwp.tlsVerify !== false }
+    if (qwp.tlsCa) {
+        options.ca = qwp.tlsCa
+    }
+    return options
+}
+
+function ping (qwp, address) {
+    return new Promise((resolve, reject) => {
+        const secure = qwp.protocol === 'wss'
+        const authorization = authorizationHeader(qwp)
         const options = {
             method: 'GET',
             path: '/ping',
-            port: ilp.port,
-            headers,
+            port: qwp.port,
+            headers: authorization ? { Authorization: authorization } : {},
             timeout: TIMEOUT,
             // Connect to the checked address, keep the hostname for Host and TLS
-            host: ilp.host,
-            lookup: (_hostname, opts, callback) => {
-                if (opts?.all) {
-                    callback(null, [{ address, family: net.isIP(address) }])
-                } else {
-                    callback(null, address, net.isIP(address))
-                }
-            }
+            host: qwp.host,
+            lookup: pinnedLookup(address)
         }
         if (secure) {
-            options.servername = ilp.host
-            options.rejectUnauthorized = ilp.tlsVerify !== false
-            if (ilp.tlsCa) {
-                options.ca = ilp.tlsCa
-            }
+            Object.assign(options, tlsOptions(qwp))
         }
         const req = (secure ? https : http).request(options, res => {
             res.resume()
@@ -157,57 +172,55 @@ function ilpRequest (ilp, address) {
     })
 }
 
-async function pgwireQuery (pgwire, address) {
-    let ssl = false
-    if (pgwire.ssl) {
-        ssl = { rejectUnauthorized: pgwire.sslVerify !== false, servername: pgwire.host }
-        if (pgwire.ca) {
-            ssl.ca = pgwire.ca
-        }
+async function selectOne (qwp, address) {
+    const secure = qwp.protocol === 'wss'
+    const agentOptions = { lookup: pinnedLookup(address) }
+    if (secure) {
+        Object.assign(agentOptions, tlsOptions(qwp))
     }
-    const client = new Client({
-        host: address,
-        port: pgwire.port,
-        user: pgwire.user,
-        password: pgwire.password,
-        database: pgwire.database,
-        ssl,
-        connectionTimeoutMillis: TIMEOUT,
-        query_timeout: TIMEOUT
+    const agent = secure ? new https.Agent(agentOptions) : new http.Agent(agentOptions)
+    const session = await questdb.connectQwpNodeEgress({
+        url: `${qwp.protocol}://${qwp.host}:${qwp.port}/read/v1`,
+        authorization: authorizationHeader(qwp),
+        agent,
+        connectTimeoutMs: TIMEOUT,
+        queryTimeoutMs: TIMEOUT,
+        reconnect: false
     })
     try {
-        await client.connect()
-        await client.query('SELECT 1')
+        const query = await session.query('select 1')
+        let rows = 0
+        for await (const batch of query) {
+            rows += [...batch.rows()].length
+        }
+        await query.completion
+        if (rows !== 1) {
+            throw new CheckError('unexpected_response')
+        }
     } finally {
-        await client.end().catch(() => {})
-    }
-}
-
-async function checkOne (fn, settings, allowPrivateNetworks) {
-    if (!settings?.host) {
-        return { ok: false, error: 'not_configured' }
-    }
-    try {
-        const address = await resolveAllowed(settings.host, allowPrivateNetworks)
-        await fn(settings, address)
-        return { ok: true }
-    } catch (err) {
-        return { ok: false, error: errorCode(err) }
+        await session.close().catch(() => {})
+        agent.destroy()
     }
 }
 
 /**
- * @param {{ilp: Object, pgwire: Object}} connection full connection details, credentials included
+ * @param {{protocol: string, host: string, port: number, authType?: string, username?: string, password?: string, token?: string, tlsVerify?: boolean, tlsCa?: string}} qwp
+ *   full connection details, credentials included
  * @param {{allowPrivateNetworks?: boolean}} [options]
- * @returns {Promise<{ilp: {ok: boolean, error?: string}, pgwire: {ok: boolean, error?: string}}>}
+ * @returns {Promise<{ok: boolean, error?: string}>}
  */
-async function check (connection, options = {}) {
-    const allowPrivateNetworks = options.allowPrivateNetworks === true
-    const [ilp, pgwire] = await Promise.all([
-        checkOne(ilpRequest, connection.ilp, allowPrivateNetworks),
-        checkOne(pgwireQuery, connection.pgwire, allowPrivateNetworks)
-    ])
-    return { ilp, pgwire }
+async function check (qwp, options = {}) {
+    if (!qwp?.host) {
+        return { ok: false, error: 'not_configured' }
+    }
+    try {
+        const address = await resolveAllowed(qwp.host, options.allowPrivateNetworks === true)
+        await ping(qwp, address)
+        await selectOne(qwp, address)
+        return { ok: true }
+    } catch (err) {
+        return { ok: false, error: errorCode(err) }
+    }
 }
 
 module.exports = {

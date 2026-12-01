@@ -17,7 +17,7 @@ module.exports = function (app) {
     })
 
     app.addSchema({
-        $id: 'TimeseriesIlpConnection',
+        $id: 'TimeseriesQwpConnection',
         type: 'object',
         properties: {
             protocol: { type: 'string' },
@@ -28,24 +28,7 @@ module.exports = function (app) {
             password: { type: 'string' },
             token: { type: 'string' },
             tlsVerify: { type: 'boolean' },
-            tlsCa: { type: 'string' },
-            protocolVersion: { type: 'string' }
-        },
-        additionalProperties: false
-    })
-
-    app.addSchema({
-        $id: 'TimeseriesPgwireConnection',
-        type: 'object',
-        properties: {
-            host: { type: 'string' },
-            port: { type: 'number' },
-            user: { type: 'string' },
-            password: { type: 'string' },
-            database: { type: 'string' },
-            ssl: { type: 'boolean' },
-            sslVerify: { type: 'boolean' },
-            ca: { type: 'string' }
+            tlsCa: { type: 'string' }
         },
         additionalProperties: false
     })
@@ -65,8 +48,7 @@ module.exports = function (app) {
             connection: {
                 type: 'object',
                 properties: {
-                    ilp: { $ref: 'TimeseriesIlpConnection' },
-                    pgwire: { $ref: 'TimeseriesPgwireConnection' }
+                    qwp: { $ref: 'TimeseriesQwpConnection' }
                 }
             }
         },
@@ -91,7 +73,7 @@ module.exports = function (app) {
 
     /**
      * @param {Object} database TimeseriesDatabase instance
-     * @param {{ilp: Object, pgwire: Object}} connection the external audience's connection details
+     * @param {{qwp: Object}} connection the external audience's connection details
      */
     function connection (database, connection) {
         return {

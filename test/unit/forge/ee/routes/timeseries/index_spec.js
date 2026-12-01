@@ -5,7 +5,7 @@ const setup = require('../../setup')
 
 const FF_UTIL = require('flowforge-test-utils')
 const { Roles } = FF_UTIL.require('forge/lib/roles')
-const stubDriver = FF_UTIL.require('forge/ee/lib/timeseries/drivers/stub.js')
+const stubContainers = FF_UTIL.require('forge/containers/stub/index.js')
 const { imageMajor } = FF_UTIL.require('forge/ee/lib/timeseries/wrapper.js')
 const backupTask = FF_UTIL.require('forge/housekeeper/tasks/timeseriesBackup.js')
 
@@ -13,9 +13,10 @@ const externalServer = {
     kind: 'external',
     name: 'Plant historian',
     check: false,
-    ilp: { protocol: 'https', host: 'questdb.customer.example', port: 9000, authType: 'basic', username: 'writer', password: 'w-secret' },
-    pgwire: { host: 'questdb.customer.example', port: 8812, database: 'qdb', user: 'reader', password: 'r-secret', ssl: true }
+    qwp: { protocol: 'wss', host: 'questdb.customer.example', port: 9000, authType: 'basic', username: 'writer', password: 'w-secret' }
 }
+
+const stubDriver = { state: stubContainers.timeseriesState }
 
 describe('Timeseries API', function () {
     let app
@@ -61,25 +62,19 @@ describe('Timeseries API', function () {
     async function removeAll () {
         await app.timeseries.settle()
         await app.db.models.TimeseriesDatabase.destroy({ where: {} })
-        await app.timeseries.syncPgbouncer()
     }
 
     before(async function () {
         app = await setup({
+            driver: { type: 'stub' },
             timeseries: {
                 enabled: true,
-                driver: {
-                    type: 'stub',
-                    options: {
-                        image: 'questdb/questdb:9.0.1',
-                        defaultTier: 'small',
-                        tiers: {
-                            small: { cpu: '1', memory: '2Gi', storage: '20Gi' },
-                            medium: { cpu: '2', memory: '8Gi', storage: '100Gi' }
-                        }
-                    }
-                },
-                pgbouncer: { host: 'ts.example.com', port: 5432, ssl: true, maxConnectionsPerTeam: 10 }
+                image: 'questdb/questdb:9.0.1',
+                defaultTier: 'small',
+                tiers: {
+                    small: { cpu: '1', memory: '2Gi', storage: '20Gi' },
+                    medium: { cpu: '2', memory: '8Gi', storage: '100Gi' }
+                }
             }
         })
         TestObjects.team = app.team
@@ -107,7 +102,7 @@ describe('Timeseries API', function () {
         stubDriver.state.options.fail = false
         stubDriver.state.options.failUpgrade = false
         stubDriver.state.options.failBackup = false
-        delete stubDriver.state.options.snapshots
+        delete app.config.timeseries.snapshots
         stubDriver.state.snapshots = []
         stubDriver.state.servers = {}
         await app.team.reload()
@@ -159,7 +154,7 @@ describe('Timeseries API', function () {
 
             const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
             row.credentials.should.not.match(/t_/)
-            row.getCredentials().pgUser.should.equal(`t_${row.meta.slug}`)
+            row.getCredentials().username.should.equal(`t_${row.meta.slug}`)
             row.meta.slug.should.match(/^[a-z][a-z0-9]{11}$/)
         })
 
@@ -201,8 +196,9 @@ describe('Timeseries API', function () {
             await app.timeseries.settle()
 
             const owner = (await inject('GET', `/${database.id}`, 'bob')).json()
-            owner.connection.pgwire.should.match({ host: 'ts.example.com', port: 5432, ssl: true })
-            owner.connection.ilp.should.match({ protocol: 'https', authType: 'basic' })
+            const slug = (await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)).meta.slug
+            owner.connection.qwp.should.match({ protocol: 'wss', host: `${slug}.ts.example.com`, port: 443, authType: 'basic', username: `t_${slug}`, tlsVerify: true })
+            owner.connection.should.not.have.property('pgwire')
 
             const member = (await inject('GET', `/${database.id}`, 'chris')).json()
             should.not.exist(member.connection)
@@ -233,8 +229,9 @@ describe('Timeseries API', function () {
             const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
             row.tier.should.equal('medium')
             row.state.should.equal('ready')
-            row.getCredentials().pgPassword.should.not.equal(before.pgPassword)
-            row.getCredentials().pgUser.should.equal(before.pgUser)
+            row.getCredentials().password.should.not.equal(before.password)
+            row.getCredentials().username.should.equal(before.username)
+            stubDriver.state.servers[row.meta.slug].credentials.should.eql(row.getCredentials())
         })
 
         it('connects an external server without calling the driver', async function () {
@@ -248,21 +245,20 @@ describe('Timeseries API', function () {
         it('validates external server details', async function () {
             const response = await inject('POST', '', 'bob', {
                 ...externalServer,
-                pgwire: { ...externalServer.pgwire, host: 'bad host; DROP' }
+                qwp: { ...externalServer.qwp, host: 'bad host; DROP' }
             })
             response.statusCode.should.equal(400)
-            response.json().error.should.match(/pgwire.host/)
+            response.json().error.should.match(/qwp.host/)
         })
 
         it('changes the connection of an external server and disconnects it', async function () {
             const { database } = (await inject('POST', '', 'bob', externalServer)).json()
             const updated = await inject('PUT', `/${database.id}`, 'bob', {
-                ilp: { ...externalServer.ilp, host: 'new.customer.example' },
-                pgwire: externalServer.pgwire
+                qwp: { ...externalServer.qwp, host: 'new.customer.example' }
             })
             updated.statusCode.should.equal(200)
             const owner = (await inject('GET', `/${database.id}`, 'bob')).json()
-            owner.connection.ilp.host.should.equal('new.customer.example')
+            owner.connection.qwp.host.should.equal('new.customer.example')
 
             const removed = await inject('DELETE', `/${database.id}`, 'bob')
             removed.statusCode.should.equal(200)
@@ -271,14 +267,10 @@ describe('Timeseries API', function () {
 
         it('refuses a connection check against a private address', async function () {
             const response = await inject('POST', '/check', 'bob', {
-                ilp: { protocol: 'http', host: '127.0.0.1', port: 9000 },
-                pgwire: { host: '169.254.169.254', port: 8812, user: 'x' }
+                qwp: { protocol: 'ws', host: '127.0.0.1', port: 9000 }
             })
             response.statusCode.should.equal(200)
-            response.json().should.match({
-                ilp: { ok: false, error: 'private_address_not_allowed' },
-                pgwire: { ok: false, error: 'private_address_not_allowed' }
-            })
+            response.json().should.eql({ ok: false, error: 'private_address_not_allowed' })
         })
 
         it('blocks deleting a team that owns a managed server', async function () {
@@ -308,7 +300,6 @@ describe('Timeseries API', function () {
             row.state.should.equal('suspended')
             row.stateDetail.should.equal('team_suspended')
             Object.values(stubDriver.state.servers)[0].running.should.be.false()
-            stubDriver.state.pgbouncer.userlist.should.equal('')
             ;(await auditEvents()).should.containEql('team.timeseries.suspended')
 
             await app.team.unsuspend()
@@ -330,12 +321,12 @@ describe('Timeseries API', function () {
 
         it('suspends the team even when the driver fails', async function () {
             await createReady()
-            const original = stubDriver.suspend
-            stubDriver.suspend = async () => { throw new Error('stub suspend failure') }
+            const original = stubContainers.suspendTimeseriesDatabase
+            stubContainers.suspendTimeseriesDatabase = async () => { throw new Error('stub suspend failure') }
             try {
                 await app.team.suspend()
             } finally {
-                stubDriver.suspend = original
+                stubContainers.suspendTimeseriesDatabase = original
             }
             await app.team.reload()
             app.team.suspended.should.be.true()
@@ -541,9 +532,21 @@ describe('Timeseries API', function () {
         })
     })
 
+    describe('reconcile missing servers', function () {
+        it('recreates a ready server the driver no longer lists', async function () {
+            const row = await createReady()
+            delete stubDriver.state.servers[row.meta.slug]
+            await app.timeseries.reconcile()
+            await row.reload()
+            row.state.should.equal('ready')
+            stubDriver.state.servers.should.have.property(row.meta.slug)
+            stubDriver.state.calls.filter(call => call[0] === 'create' && call[1] === row.meta.slug).should.have.length(2)
+        })
+    })
+
     describe('backups', function () {
         function enableBackups (retention) {
-            stubDriver.state.options.snapshots = { enabled: true, retention }
+            app.config.timeseries.snapshots = { enabled: true, retention }
         }
 
         it('is off unless snapshots are enabled', async function () {
@@ -587,36 +590,6 @@ describe('Timeseries API', function () {
         })
     })
 
-    describe('PgBouncer team list', function () {
-        it('lists ready managed servers only, and drops deleted ones', async function () {
-            const { database } = (await inject('POST', '', 'bob', {})).json()
-            await app.timeseries.settle()
-            const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
-            const { slug } = row.meta
-            stubDriver.state.pgbouncer.databases.should.match(new RegExp(`^${slug} = host=ts-${slug} port=8812 dbname=qdb max_db_connections=10$`, 'm'))
-            stubDriver.state.pgbouncer.userlist.should.containEql(`"t_${slug}"`)
-
-            await inject('DELETE', `/${database.id}`, 'bob')
-            await app.timeseries.settle()
-            stubDriver.state.pgbouncer.databases.should.equal('[databases]\n')
-        })
-
-        it('never lists external servers', async function () {
-            await inject('POST', '', 'bob', externalServer)
-            await app.timeseries.syncPgbouncer()
-            stubDriver.state.pgbouncer.userlist.should.equal('')
-        })
-
-        it('drops suspended servers and lists them again on resume', async function () {
-            await inject('POST', '', 'bob', {})
-            await app.timeseries.settle()
-            await app.timeseries.suspendTeam(TestObjects.team)
-            stubDriver.state.pgbouncer.userlist.should.equal('')
-            await app.timeseries.resumeTeam(TestObjects.team)
-            stubDriver.state.pgbouncer.userlist.should.not.equal('')
-        })
-    })
-
     describe('config endpoint', function () {
         it('gives a hosted instance the internal endpoints of a managed server', async function () {
             await inject('POST', '', 'bob', {})
@@ -624,22 +597,23 @@ describe('Timeseries API', function () {
             const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
             const response = await getConfig(TestObjects.instanceToken)
             response.statusCode.should.equal(200)
-            response.json().should.match({
+            const body = response.json()
+            body.should.match({
                 available: true,
-                ilp: { protocol: 'http', host: `ts-${row.meta.slug}`, port: 9000, authType: 'basic', username: `t_${row.meta.slug}` },
-                pgwire: { host: `ts-${row.meta.slug}`, port: 8812, database: 'qdb', ssl: false }
+                qwp: { protocol: 'ws', host: `ts-${row.meta.slug}`, port: 9000, authType: 'basic', username: `t_${row.meta.slug}`, password: row.getCredentials().password }
             })
+            body.qwp.should.not.have.property('tlsVerify')
+            body.should.not.have.property('pgwire')
         })
 
-        it('gives a device the external ILP endpoint and PgBouncer', async function () {
+        it('gives a device the external endpoint', async function () {
             await inject('POST', '', 'bob', {})
             await app.timeseries.settle()
             const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
             const response = await getConfig(TestObjects.deviceToken)
             response.json().should.match({
                 available: true,
-                ilp: { protocol: 'https', host: `${row.meta.slug}.ts.example.com`, port: 443 },
-                pgwire: { host: 'ts.example.com', port: 5432, database: row.meta.slug, user: `t_${row.meta.slug}`, ssl: true }
+                qwp: { protocol: 'wss', host: `${row.meta.slug}.ts.example.com`, port: 443, authType: 'basic', username: `t_${row.meta.slug}`, tlsVerify: true }
             })
         })
 
@@ -649,8 +623,7 @@ describe('Timeseries API', function () {
                 const body = (await getConfig(token)).json()
                 body.should.match({
                     available: true,
-                    ilp: { protocol: 'https', host: 'questdb.customer.example', username: 'writer', password: 'w-secret' },
-                    pgwire: { host: 'questdb.customer.example', user: 'reader', password: 'r-secret', ssl: true }
+                    qwp: { protocol: 'wss', host: 'questdb.customer.example', port: 9000, authType: 'basic', username: 'writer', password: 'w-secret' }
                 })
             }
         })
@@ -687,17 +660,22 @@ describe('Timeseries API', function () {
     })
 })
 
-describe('Timeseries API with the static driver', function () {
+describe('Timeseries API with a shared server', function () {
     let app
 
     before(async function () {
         app = await setup({
+            driver: { type: 'localfs' },
             timeseries: {
                 enabled: true,
-                questdb: {
-                    ilp: { protocol: 'http', host: 'questdb', port: 9000 },
-                    pgwire: { host: 'questdb', port: 8812, user: 'admin', password: 'quest' },
-                    external: { pgwire: { host: 'questdb.example.com', ssl: true } }
+                shared: {
+                    protocol: 'ws',
+                    host: 'questdb',
+                    port: 9000,
+                    authType: 'basic',
+                    username: 'admin',
+                    password: 'quest',
+                    external: { protocol: 'wss', host: 'questdb.example.com', port: 443 }
                 }
             }
         })
@@ -711,7 +689,7 @@ describe('Timeseries API with the static driver', function () {
         await app.close()
     })
 
-    it('reads the legacy timeseries.questdb block as the static driver', async function () {
+    it('is shared and cannot create managed servers with a driver without the time-series API', async function () {
         app.timeseries.shared.should.be.true()
         app.timeseries.canManage.should.be.false()
     })
@@ -722,10 +700,11 @@ describe('Timeseries API with the static driver', function () {
         const deviceToken = (await app.db.controllers.AccessToken.createTokenForDevice(device)).token
 
         const internal = (await app.inject({ method: 'GET', url: '/api/v1/timeseries/config', headers: { Authorization: `Bearer ${instanceToken}` } })).json()
-        internal.should.match({ available: true, pgwire: { host: 'questdb', ssl: false } })
+        internal.should.match({ available: true, qwp: { protocol: 'ws', host: 'questdb', port: 9000, username: 'admin', password: 'quest' } })
+        internal.qwp.should.not.have.property('tlsVerify')
 
         const external = (await app.inject({ method: 'GET', url: '/api/v1/timeseries/config', headers: { Authorization: `Bearer ${deviceToken}` } })).json()
-        external.should.match({ available: true, pgwire: { host: 'questdb.example.com', ssl: true, user: 'admin' } })
+        external.should.match({ available: true, qwp: { protocol: 'wss', host: 'questdb.example.com', port: 443, username: 'admin', tlsVerify: true } })
     })
 
     it('refuses to create a managed server', async function () {

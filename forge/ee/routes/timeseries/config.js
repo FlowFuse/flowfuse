@@ -3,8 +3,8 @@
  *
  * The QuestDB nodes call this with their instance or device token to auto-configure. It
  * returns the calling team's own server: the managed one (internal endpoints for hosted
- * instances, external endpoints and PgBouncer for devices), the external one the team owner
- * connected, or the shared server of the static driver.
+ * instances, external endpoints for devices), the external one the team owner
+ * connected, or the shared server of `timeseries.shared`.
  *
  * Only instance and device tokens get an answer, because the response holds credentials.
  *
@@ -23,8 +23,7 @@ module.exports = async function (app) {
                     properties: {
                         available: { type: 'boolean' },
                         state: { type: 'string' },
-                        ilp: { $ref: 'TimeseriesIlpConnection' },
-                        pgwire: { $ref: 'TimeseriesPgwireConnection' }
+                        qwp: { $ref: 'TimeseriesQwpConnection' }
                     }
                 },
                 '4xx': { $ref: 'APIError' }

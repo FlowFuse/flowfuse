@@ -1,7 +1,7 @@
 /**
  * Team time-series database
  *
- * A team has at most one QuestDB server: managed (created by the platform's driver) or
+ * A team has at most one QuestDB server: managed (created by the container driver) or
  * external (run by the customer, connected here by a team owner).
  *
  * @namespace timeseries
@@ -12,10 +12,10 @@ const { TimeseriesError } = require('../../lib/timeseries/wrapper')
 const connectionInput = {
     type: 'object',
     properties: {
-        ilp: {
+        qwp: {
             type: 'object',
             properties: {
-                protocol: { type: 'string', enum: ['http', 'https'] },
+                protocol: { type: 'string', enum: ['ws', 'wss'] },
                 host: { type: 'string' },
                 port: { type: 'number' },
                 authType: { type: 'string', enum: ['none', 'basic', 'bearer'] },
@@ -23,25 +23,9 @@ const connectionInput = {
                 password: { type: 'string' },
                 token: { type: 'string' },
                 tlsVerify: { type: 'boolean' },
-                tlsCa: { type: 'string' },
-                protocolVersion: { type: 'string' }
+                tlsCa: { type: 'string' }
             },
             required: ['protocol', 'host'],
-            additionalProperties: false
-        },
-        pgwire: {
-            type: 'object',
-            properties: {
-                host: { type: 'string' },
-                port: { type: 'number' },
-                database: { type: 'string' },
-                user: { type: 'string' },
-                password: { type: 'string' },
-                ssl: { type: 'boolean' },
-                sslVerify: { type: 'boolean' },
-                ca: { type: 'string' }
-            },
-            required: ['host', 'user'],
             additionalProperties: false
         }
     }
@@ -148,8 +132,7 @@ module.exports = async function (app) {
                     name: { type: 'string', maxLength: 100 },
                     kind: { type: 'string', enum: ['managed', 'external'] },
                     tier: { type: 'string' },
-                    ilp: connectionInput.properties.ilp,
-                    pgwire: connectionInput.properties.pgwire,
+                    qwp: connectionInput.properties.qwp,
                     check: { type: 'boolean' }
                 },
                 additionalProperties: false
@@ -255,8 +238,7 @@ module.exports = async function (app) {
                 properties: {
                     name: { type: 'string', maxLength: 100 },
                     tier: { type: 'string' },
-                    ilp: connectionInput.properties.ilp,
-                    pgwire: connectionInput.properties.pgwire
+                    qwp: connectionInput.properties.qwp
                 },
                 additionalProperties: false
             },
@@ -271,7 +253,7 @@ module.exports = async function (app) {
         const updates = new app.auditLog.formatters.UpdatesCollection()
         let status = 200
         let summary
-        if (database.kind === 'external' && (request.body.ilp || request.body.pgwire)) {
+        if (database.kind === 'external' && request.body.qwp) {
             await app.timeseries.updateExternal(database, request.body)
             updates.push('connection', 'hidden', 'changed')
         } else if (request.body.tier && request.body.tier !== database.tier) {
@@ -373,7 +355,7 @@ module.exports = async function (app) {
             await app.auditLog.Team.timeseries.database.upgraded(request.session.User, err, request.team, database)
             throw err
         }
-        const image = request.body?.image || app.timeseries.options.image
+        const image = request.body?.image || app.timeseries.image
         updates.push('image', previous, image)
         const summary = app.db.views.TimeseriesDatabase.summary(database)
         await app.auditLog.Team.timeseries.database.upgraded(request.session.User, null, request.team, database, updates)

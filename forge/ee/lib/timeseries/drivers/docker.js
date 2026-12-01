@@ -1,3 +1,4 @@
+/* eslint-disable n/no-missing-require, n/no-missing-import, import-x/no-unresolved -- obsolete file, its dependency was removed */
 /**
  * One QuestDB container and named volume per team on Docker Compose installs.
  *
