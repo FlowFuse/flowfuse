@@ -116,6 +116,8 @@ The driver reads its own settings from `driver.options.timeseries`.
 | `forgeNamespace` | | Yes | Namespace the platform runs in. The NetworkPolicy admits it so the platform can run `CHECKPOINT` and `/ping`. Defaults to the namespace the platform runs in |
 | `ingressNamespace` | | Yes | Namespace of the ingress controller, which the NetworkPolicy admits |
 
+A server's host name and external port are recorded when it is created, so changing `domain`, `tls` or `externalPort` only affects servers created afterwards. Existing servers keep their address, the same way hosted instances keep the URL they were created with.
+
 Devices are always given `wss` on port 443 on Kubernetes, so the Ingress must terminate TLS.
 
 ### Shared server
