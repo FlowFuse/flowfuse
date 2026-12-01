@@ -414,7 +414,7 @@ Check the [FlowFuse Helm chart documentation](https://github.com/FlowFuse/helm/t
 
 ### I would like to give each team a time-series database, how can I do that?
 
-Set `forge.timeseries.enabled` in the Helm values, with an Enterprise licence. The feature needs a block-storage StorageClass, `vm.max_map_count` raised on the nodes, wildcard DNS and TLS for `*.ts.<your domain>`, and a TLS Secret for PgBouncer. See [Time-series databases](../timeseries.md) for the prerequisites, backups and the full set of options.
+Set `forge.timeseries.enabled` in the Helm values, with an Enterprise licence. The feature needs a block-storage StorageClass, `vm.max_map_count` raised on the nodes, and wildcard DNS and TLS for `*.ts.<your domain>`. The servers run in their own namespace. See [Time-series databases](../timeseries.md) for the prerequisites, backups and the full set of options.
 
 ### I would like to run FlowFuse on AWS EKS. Do you have any guidance?
 

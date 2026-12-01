@@ -17,10 +17,10 @@ This feature is in development. It is only available to Enterprise teams, and on
 
 A team can have one time-series database. It is a [QuestDB](https://questdb.io/) server that stores timestamped data such as sensor readings and metrics, and answers SQL queries about it.
 
-QuestDB speaks two protocols, and FlowFuse uses each for one job:
+FlowFuse talks to QuestDB with the QuestDB Wire Protocol (QWP), which needs QuestDB 10.0 or later. QWP is a WebSocket on QuestDB's HTTP port, so one `ws` or `wss` endpoint per team serves both jobs:
 
-- **Writes** use InfluxDB Line Protocol (ILP) over HTTP.
-- **Queries** use the PostgreSQL wire protocol (PGWire), so any PostgreSQL client can run SQL against the database.
+- **Writes** go to `/write/v4`.
+- **Queries** go to `/read/v1`, and run SQL.
 
 The team has one of two kinds of database:
 
@@ -56,7 +56,7 @@ A managed database is private to its team and always uses a username and passwor
 
 If your team already runs QuestDB (the open source edition, QuestDB Enterprise or QuestDB Cloud), connect it instead of creating a managed server. The platform administrator can disable this option, in which case the request is refused with `not_supported`.
 
-Send a `POST` with `kind` set to `external` and the details of both protocols:
+Send a `POST` with `kind` set to `external` and the details of the QWP endpoint:
 
 ```bash
 curl -X POST https://forge.example.com/api/v1/teams/<team id>/timeseries \
@@ -65,88 +65,63 @@ curl -X POST https://forge.example.com/api/v1/teams/<team id>/timeseries \
      -d '{
        "kind": "external",
        "name": "Our QuestDB",
-       "ilp": {
-         "protocol": "https",
+       "qwp": {
+         "protocol": "wss",
          "host": "questdb.example.com",
          "port": 443,
          "authType": "basic",
          "username": "writer",
          "password": "<password>"
-       },
-       "pgwire": {
-         "host": "questdb.example.com",
-         "port": 8812,
-         "database": "qdb",
-         "user": "reader",
-         "password": "<password>",
-         "ssl": true
        }
      }'
 ```
 
 ### Details needed
 
-For ILP over HTTP (`ilp`):
+For the QWP endpoint (`qwp`):
 
 | Field | Required | Default | Notes |
 |-------|----------|---------|-------|
-| `protocol` | Yes | | `http` or `https` |
+| `protocol` | Yes | | `ws` or `wss` |
 | `host` | Yes | | Host name or address |
-| `port` | No | `9000` | |
+| `port` | No | `9000` | QuestDB's HTTP port |
 | `authType` | No | `none` | `none`, `basic` or `bearer` |
 | `username`, `password` | With `basic` | | `username` is required for `basic` |
 | `token` | With `bearer` | | |
-| `tlsVerify` | No | `true` | Set to `false` only for testing |
-| `tlsCa` | No | | PEM text of a private certificate authority |
-| `protocolVersion` | No | `auto` | `auto`, `1` or `2` |
-
-For PGWire (`pgwire`):
-
-| Field | Required | Default | Notes |
-|-------|----------|---------|-------|
-| `host` | Yes | | Host name or address |
-| `user` | Yes | | |
-| `password` | No | | |
-| `port` | No | `8812` | |
-| `database` | No | `qdb` | |
-| `ssl` | No | `false` | Use TLS for the connection |
-| `sslVerify` | No | `true` | Set to `false` only for testing |
-| `ca` | No | | PEM text of a private certificate authority |
+| `tlsVerify` | No | `true` | `wss` only. Set to `false` only for testing |
+| `tlsCa` | No | | `wss` only. PEM text of a private certificate authority |
 
 The passwords and tokens are stored encrypted.
 
-QuestDB's open source edition has no TLS of its own. A server that devices reach over the internet needs a TLS proxy in front of its HTTP port and a PostgreSQL-aware TLS terminator, such as PgBouncer, in front of its PGWire port. FlowFuse does not provide these for external servers.
+QuestDB's open source edition has no TLS of its own. A server that devices reach over the internet needs a TLS proxy in front of its HTTP port that forwards WebSocket upgrades for `/write/v4` and `/read/v1`. FlowFuse does not provide one for external servers.
 
 ### The connection check
 
-When you save an external server, FlowFuse connects to it once over ILP (`GET /ping`) and once over PGWire (`SELECT 1`) and returns the result next to the saved database:
+When you save an external server, FlowFuse connects to it with `GET /ping`, then runs `select 1` over QWP, and returns the result next to the saved database:
 
 ```json
 {
   "database": { "id": "...", "kind": "external", "state": "ready" },
-  "check": {
-    "ilp": { "ok": true },
-    "pgwire": { "ok": false, "error": "authentication_failed" }
-  }
+  "check": { "ok": false, "error": "authentication_failed" }
 }
 ```
 
 Saving succeeds even when the check fails, because the platform may not be able to reach a server that your instances and devices can reach, for example one on a private network. Send `"check": false` to skip the check.
 
-To try the details without saving them, send the same `ilp` and `pgwire` objects to `POST /api/v1/teams/<team id>/timeseries/check`. This endpoint is limited to 10 requests a minute when rate limiting is on.
+To try the details without saving them, send the same `qwp` object to `POST /api/v1/teams/<team id>/timeseries/check`. This endpoint is limited to 10 requests a minute when rate limiting is on.
 
-A failed check reports one of these codes for each protocol:
+A failed check reports one of these codes:
 
 | Code | Meaning |
 |------|---------|
-| `not_configured` | No host was given for this protocol |
+| `not_configured` | No host was given |
 | `host_not_found` | The host name did not resolve |
 | `private_address_not_allowed` | The host resolves to a private, loopback, link-local or otherwise reserved address, and the platform does not allow checks against those |
-| `connection_refused` | Nothing is listening on that host and port |
+| `unreachable` | Nothing is listening on that host and port, or the network refused or dropped the connection |
 | `timeout` | The server did not answer within 5 seconds |
-| `authentication_failed` | The server rejected the credentials |
+| `authentication_failed` | The server rejected the credentials, with HTTP `401` or `403` |
 | `tls_error` | The TLS handshake or certificate verification failed |
-| `unexpected_response` | The ILP endpoint answered `/ping` with something other than success |
+| `unexpected_response` | `/ping` answered with something other than success, or `select 1` returned something else |
 | `connection_failed` | Any other failure |
 
 `private_address_not_allowed` protects the platform from being used to probe its own network. On a self-hosted platform, the administrator can allow private addresses. See [Time-series databases](../install/timeseries.md#external-servers).
@@ -159,12 +134,12 @@ Node-RED instances and devices find the database automatically. Their token is u
 
 For a managed database the answer depends on where Node-RED runs:
 
-| | Writes (ILP over HTTP) | Queries (PGWire) |
-|---|------------------------|------------------|
-| Hosted instances | Directly to the server on the platform's internal network | Directly to the server on the platform's internal network |
-| Devices | Over HTTPS to the database's public host name, `<random name>.ts.<platform domain>` | Over TLS through a shared PgBouncer, which picks your team's server by database name |
+| | Endpoint |
+|---|----------|
+| Hosted instances | `ws` directly to the server on the platform's internal network |
+| Devices | `wss` or `ws` to the database's public host name, `<random name>.ts.<platform domain>` |
 
-Devices never receive the internal addresses. An external database gives the same details to instances and devices, exactly as you entered them.
+Writes and queries use the same endpoint. Devices never receive the internal addresses. An external database gives the same details to instances and devices, exactly as you entered them.
 
 While the database is not `ready`, instances and devices are told it is unavailable, together with its state. The Node-RED nodes wait and ask again.
 
@@ -183,13 +158,11 @@ curl -X POST https://forge.example.com/api/v1/teams/<team id>/timeseries/<id>/ro
      -H "Authorization: Bearer <token>"
 ```
 
-The response is `202`. The server restarts with new passwords, which takes it offline for a short time, and the state goes to `provisioning` and back to `ready`. The data is kept.
+The response is `202`. The server restarts with a new password, which takes it offline for a short time, and the state goes to `provisioning` and back to `ready`. The data is kept.
 
 What clients see:
 
-1. Writes and queries that use the old password are rejected. The QuestDB nodes fetch the details again when the server rejects their password and retry once, so a running flow recovers on its own. Rows that were buffered but not yet sent when the old password was rejected are lost, so turn on **Flush after write** on the write node if you cannot accept that.
-2. Devices query through PgBouncer, which learns the new password after a delay. This takes a few seconds. Until then, devices cannot query the database.
-3. Hosted instances do not use PgBouncer, so they recover as soon as the server is back.
+Writes and queries that use the old password are rejected. The QuestDB nodes fetch the details again when the server rejects their password and retry once, so a running flow recovers on its own. Rows that were buffered but not yet sent when the old password was rejected are lost, so turn on **Flush after write** on the write node if you cannot accept that.
 
 Rotation does not apply to external databases. Change the password on your own server, then update the saved details with `PUT`.
 
@@ -222,10 +195,9 @@ A team cannot be deleted while it has a managed database. Delete the database fi
 
 ## Limits
 
-1. Only `/write`, `/api/v2/write` and `/ping` are reachable on a managed database's public host name. The QuestDB web console and SQL over HTTP (`/exec`) are not available from outside the platform. Run SQL through PGWire, from a Node-RED query node or any PostgreSQL client.
-2. ILP over TCP is turned off. Writes use ILP over HTTP.
-3. A team has one database.
-4. QuestDB's open source edition has one user for HTTP and one for PGWire. Every instance and device in the team uses the same credentials, so the team is the boundary of access.
+1. Only `/ping`, `/write/v4` and `/read/v1` are reachable on a managed database's public host name. The QuestDB web console and the REST API (`/exec`) are not available from outside the platform. Run SQL over QWP, from a Node-RED query node or any QWP client.
+2. A team has one database.
+3. QuestDB's open source edition has one user. Every instance and device in the team uses the same credentials, so the team is the boundary of access.
 
 ## Keeping the disk from filling
 
@@ -239,11 +211,11 @@ The table must be partitioned by time, for example `PARTITION BY DAY`, and TTL i
 
 When the disk of a managed server fills up:
 
-1. Writes fail with HTTP `500` and an error mentioning `No space left`. Queries keep working.
+1. Writes fail with an error mentioning `No space left`. Queries keep working.
 2. QuestDB stays up and still reports itself healthy, so the database's state in FlowFuse remains `ready`.
 3. Data that was acknowledged before the disk filled is not lost, but QuestDB may stop making it visible to queries until space is freed and the table is resumed.
 
-To recover, free space first, then resume the tables. Connect with a PostgreSQL client using the connection details from `GET /api/v1/teams/<team id>/timeseries/<id>` and drop old data with `ALTER TABLE ... DROP PARTITION` or `DROP TABLE`. Then run `ALTER TABLE <table> RESUME WAL` on every table that QuestDB suspended. Writes do not resume by themselves, and restarting the server does not help. Resuming needs free space of the same order as the largest partitions being merged, so a table that is nearly full may suspend again. The platform administrator can add disk space or help with recovery. The administrator's steps are in [Time-series databases](../install/timeseries.md#when-the-disk-is-full).
+To recover, free space first, then resume the tables. Connect with a QWP client using the connection details from `GET /api/v1/teams/<team id>/timeseries/<id>` and drop old data with `ALTER TABLE ... DROP PARTITION` or `DROP TABLE`. Then run `ALTER TABLE <table> RESUME WAL` on every table that QuestDB suspended. Writes do not resume by themselves, and restarting the server does not help. Resuming needs free space of the same order as the largest partitions being merged, so a table that is nearly full may suspend again. The platform administrator can add disk space or help with recovery. The administrator's steps are in [Time-series databases](../install/timeseries.md#when-the-disk-is-full).
 
 ## API endpoints
 

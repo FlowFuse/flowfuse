@@ -403,7 +403,7 @@ Full details on configuring the File Storage service are available [here](../fil
 
 ### Can I give each team a time-series database?
 
-Yes, with an Enterprise licence. Set `TIMESERIES_ENABLED=true` in `.env` and start the stack with `--profile timeseries`. You also need wildcard DNS for `*.ts.<your domain>` and the PgBouncer port open. See [Time-series databases](../timeseries.md) for the prerequisites and the full set of options.
+Yes, with an Enterprise licence. Set `TIMESERIES_ENABLED=true` in `.env` and start the stack with `--profile timeseries`. You also need wildcard DNS for `*.ts.<your domain>`. See [Time-series databases](../timeseries.md) for the prerequisites and the full set of options.
 
 ## Uninstall
 
