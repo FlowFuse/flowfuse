@@ -220,7 +220,14 @@ class Timeseries {
                 await this.containers.resizeTimeseriesDatabase(database, this.tiers[tier], this.tiers[previous])
                 await this.setState(database, 'ready', null, { tier })
             } catch (err) {
-                await this.setState(database, 'error', err.message)
+                // A refused resize (e.g. a StorageClass that can't expand volumes) leaves the
+                // server running on its previous tier, so it stays usable
+                const running = await this.containers.getTimeseriesDatabaseState(database).catch(() => 'unknown')
+                if (running === 'running') {
+                    await this.setState(database, 'ready', `Resize to ${tier} failed: ${err.message}`)
+                } else {
+                    await this.setState(database, 'error', err.message)
+                }
             }
         })
         return database

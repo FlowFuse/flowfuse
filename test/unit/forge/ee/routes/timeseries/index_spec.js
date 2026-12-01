@@ -101,6 +101,7 @@ describe('Timeseries API', function () {
         await removeAll()
         stubDriver.state.options.fail = false
         stubDriver.state.options.failUpgrade = false
+        stubDriver.state.options.failResize = false
         stubDriver.state.options.failBackup = false
         delete app.config.timeseries.snapshots
         stubDriver.state.snapshots = []
@@ -232,6 +233,28 @@ describe('Timeseries API', function () {
             row.getCredentials().password.should.not.equal(before.password)
             row.getCredentials().username.should.equal(before.username)
             stubDriver.state.servers[row.meta.slug].credentials.should.eql(row.getCredentials())
+        })
+
+        it('keeps a server that is still running ready on its previous tier when a resize fails', async function () {
+            const row = await createReady()
+            stubDriver.state.options.failResize = true
+            ;(await inject('PUT', `/${row.hashid}`, 'bob', { tier: 'medium' })).statusCode.should.equal(202)
+            await app.timeseries.settle()
+            await row.reload()
+            row.state.should.equal('ready')
+            row.tier.should.equal('small')
+            row.stateDetail.should.match(/Resize to medium failed: stub resize failure/)
+        })
+
+        it('marks a server errored when a resize fails and it is not running', async function () {
+            const row = await createReady()
+            stubDriver.state.options.failResize = true
+            stubDriver.state.servers[row.meta.slug].running = false
+            ;(await inject('PUT', `/${row.hashid}`, 'bob', { tier: 'medium' })).statusCode.should.equal(202)
+            await app.timeseries.settle()
+            await row.reload()
+            row.state.should.equal('error')
+            row.stateDetail.should.match(/stub resize failure/)
         })
 
         it('connects an external server without calling the driver', async function () {

@@ -532,6 +532,9 @@ module.exports = {
     },
     resizeTimeseriesDatabase: async (database, tier) => {
         timeseriesState.calls.push(['resize', database.meta.slug])
+        if (timeseriesState.options.failResize) {
+            throw new Error('stub resize failure')
+        }
         timeseriesState.servers[database.meta.slug].tier = tier
     },
     rotateTimeseriesCredentials: async (database, credentials) => {
