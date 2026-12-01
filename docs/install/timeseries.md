@@ -104,7 +104,7 @@ The driver reads its own settings from `driver.options.timeseries`.
 | `letsencrypt` | Yes | | Ask the nginx-proxy companion for a certificate for each team host name |
 | `tls` | Yes | | Whether team host names are served over HTTPS. Decides whether devices are given `wss` or `ws`. Defaults to the value of `letsencrypt` |
 | `vhostDir` | Yes | | nginx-proxy's `vhost.d` directory, shared with the platform container, where the per-team path restrictions are written |
-| `externalPort` | No | 443 with TLS, otherwise 80 | Port devices connect to, when nginx-proxy is published on another port |
+| `externalPort` | Yes | | Port devices connect to when nginx-proxy is published on a port other than 80 or 443. Defaults to 443 with TLS, otherwise 80 |
 | `namespace` | | Yes | Namespace for the servers. Defaults to `flowfuse-timeseries` and must not be the platform's own namespace |
 | `storageClass` | | Yes | StorageClass for each team's volume. Defaults to the cluster default |
 | `snapshotClass` | | Yes | VolumeSnapshotClass for the snapshots. Defaults to the cluster default |
