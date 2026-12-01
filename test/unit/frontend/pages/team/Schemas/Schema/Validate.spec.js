@@ -43,7 +43,7 @@ function mountPage ({ query = {}, draft = true, published = true } = {}) {
                 'ff-data-table-cell': { template: '<td><slot /></td>' },
                 'ff-button': { props: ['to', 'disabled'], template: '<button :disabled="disabled"><slot /></button>' },
                 ToggleButtonGroup: { props: ['modelValue', 'buttons'], emits: ['update:modelValue'], template: '<div data-el="toggle" :data-value="modelValue"><button v-for="b in buttons" :key="b.value" :data-target="b.value" @click="$emit(\'update:modelValue\', b.value)">{{ b.title }}</button></div>' },
-                JsonEditor: { name: 'JsonEditor', props: ['modelValue', 'readOnly'], emits: ['update:modelValue'], template: '<textarea :value="modelValue" :data-read-only="readOnly" @input="$emit(\'update:modelValue\', $event.target.value)" />' }
+                JsonEditor: { name: 'JsonEditor', props: ['modelValue', 'readOnly', 'schema'], emits: ['update:modelValue'], template: '<textarea :value="modelValue" :data-read-only="readOnly" @input="$emit(\'update:modelValue\', $event.target.value)" />' }
             }
         }
     })
@@ -68,6 +68,16 @@ describe('Validate a message page', () => {
         const editor = page.findComponent({ name: 'JsonEditor' })
         expect(editor.exists()).toBe(true)
         expect(editor.attributes('data-read-only')).toBe('false')
+    })
+
+    test('checks the message in the editor against the schema it is checked against', async () => {
+        const { page } = mountPage()
+        await flushPromises()
+        expect(page.findComponent({ name: 'JsonEditor' }).props('schema')).toEqual(DRAFT_DOC)
+        await page.find('[data-target="1.1.0"]').trigger('click')
+        route.query.against = '1.1.0'
+        await flushPromises()
+        expect(page.findComponent({ name: 'JsonEditor' }).props('schema')).toEqual(PUBLISHED_DOC)
     })
 
     test('checks against the draft by default, offering the latest published version too', () => {

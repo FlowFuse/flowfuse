@@ -34,7 +34,7 @@
                 <div class="schema-validate__payload">
                     <p class="schema-validate__payload-label">Message payload</p>
                     <p class="schema-validate__payload-help">Paste a message, or generate one from the schema.</p>
-                    <JsonEditor v-model="payloadText" :read-only="false" class="schema-validate__editor" data-el="validate-payload" />
+                    <JsonEditor v-model="payloadText" :read-only="false" :schema="document" class="schema-validate__editor" data-el="validate-payload" />
                     <div class="flex gap-2">
                         <ff-button kind="secondary" size="small" data-action="example-from-schema" :disabled="!document" @click="fillExample">Example from schema</ff-button>
                         <ff-button kind="secondary" size="small" data-action="clear-payload" :disabled="!payloadText" @click="payloadText = ''">Clear</ff-button>

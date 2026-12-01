@@ -3,9 +3,25 @@
     <div v-else ref="container" class="json-editor" :class="{ 'json-editor--fit': fit }" :style="{ height: `${contentHeight}px` }" data-el="json-editor" />
 </template>
 
+<script lang="ts">
+type JsonDefaults = typeof import('monaco-editor/languages/features/json/register').jsonDefaults
+
+const schemasByModel = new Map<string, unknown>()
+let jsonDefaults: JsonDefaults | null = null
+
+function applyDiagnostics () {
+    jsonDefaults?.setDiagnosticsOptions({
+        validate: true,
+        enableSchemaRequest: false,
+        schemaRequest: 'ignore',
+        schemas: [...schemasByModel].map(([uri, schema]) => ({ uri: `${uri}.schema.json`, fileMatch: [uri], schema }))
+    })
+}
+</script>
+
 <script setup lang="ts">
 import type * as Monaco from 'monaco-editor/editor'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 
 import { useThemeStore } from '@/stores/theme'
 
@@ -15,9 +31,11 @@ const props = withDefaults(defineProps<{
     readOnly: boolean
     markers?: { offset: number, length: number, message: string }[]
     fit?: boolean
+    schema?: Record<string, unknown> | null
 }>(), {
     markers: () => [],
-    fit: false
+    fit: false,
+    schema: null
 })
 
 const text = defineModel<string>({ required: true })
@@ -44,8 +62,8 @@ async function loadMonaco () {
         import('monaco-editor/features/register.all'),
         import('monaco-editor/languages/features/json/register')
     ])
-    // The 2020-12 meta-schema isn't bundled, so a "$schema" key would otherwise raise a load warning
-    json.jsonDefaults.setDiagnosticsOptions({ validate: true, enableSchemaRequest: false, schemaRequest: 'ignore' })
+    jsonDefaults = json.jsonDefaults
+    applyDiagnostics()
     return api
 }
 
@@ -81,6 +99,17 @@ function applyMarkers () {
             severity: monaco!.MarkerSeverity.Error
         }
     }))
+}
+
+function applySchema () {
+    const uri = editor?.getModel()?.uri.toString()
+    if (!uri) return
+    if (props.schema) {
+        schemasByModel.set(uri, toRaw(props.schema))
+    } else {
+        schemasByModel.delete(uri)
+    }
+    applyDiagnostics()
 }
 
 function countProblems () {
@@ -125,6 +154,7 @@ onMounted(async () => {
     markersListener = monaco.editor.onDidChangeMarkers(countProblems)
     editor.onDidChangeModelContent(() => { text.value = editor!.getValue() })
     applyMarkers()
+    applySchema()
     countProblems()
 })
 
@@ -132,6 +162,7 @@ watch(text, (value) => {
     if (editor && value !== editor.getValue()) editor.setValue(value)
 })
 watch(() => props.markers, applyMarkers, { flush: 'post' })
+watch(() => props.schema, applySchema)
 watch(() => props.readOnly, (readOnly) => editor?.updateOptions({ readOnly }))
 watch(() => themeStore.effective, applyTheme, { flush: 'post' })
 
@@ -139,6 +170,7 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(heightFrame)
     markersListener?.dispose()
     const model = editor?.getModel()
+    if (model && schemasByModel.delete(model.uri.toString())) applyDiagnostics()
     editor?.dispose()
     model?.dispose()
 })
