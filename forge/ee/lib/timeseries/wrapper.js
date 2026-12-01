@@ -405,7 +405,7 @@ class Timeseries {
             if (database.state !== 'ready') {
                 return { available: false, state: database.state }
             }
-            return { available: true, ...connectionFor(database, audience) }
+            return { available: true, state: database.state, ...connectionFor(database, audience) }
         }
         if (this.shared) {
             return { available: true, ...sharedConnection(this.config.shared, audience) }
