@@ -26,14 +26,13 @@ type LimitKey = 'minimum' | 'maximum' | 'minLength' | 'maxLength' | 'minItems' |
 interface Limits {
     min: LimitKey
     max: LimitKey
-    whole: boolean
+    values: 'any' | 'integer' | 'count'
 }
-const NUMBER_LIMITS: Limits = { min: 'minimum', max: 'maximum', whole: false }
 const LIMITS: Record<string, Limits> = {
-    string: { min: 'minLength', max: 'maxLength', whole: true },
-    number: NUMBER_LIMITS,
-    integer: NUMBER_LIMITS,
-    array: { min: 'minItems', max: 'maxItems', whole: true }
+    string: { min: 'minLength', max: 'maxLength', values: 'count' },
+    number: { min: 'minimum', max: 'maximum', values: 'any' },
+    integer: { min: 'minimum', max: 'maximum', values: 'integer' },
+    array: { min: 'minItems', max: 'maxItems', values: 'count' }
 }
 
 export interface FieldForm {
@@ -117,8 +116,11 @@ function limitsProblem (form: FieldForm, limits: Limits): string {
         if (!Number.isFinite(value)) {
             return `${key} must be a number.`
         }
-        if (limits.whole && !(Number.isInteger(value) && value >= 0)) {
+        if (limits.values === 'count' && !(Number.isInteger(value) && value >= 0)) {
             return `${key} must be a whole number of 0 or more.`
+        }
+        if (limits.values === 'integer' && !Number.isInteger(value)) {
+            return `${key} must be a whole number.`
         }
     }
     const min = parseNumber(form[limits.min])

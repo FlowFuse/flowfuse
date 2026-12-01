@@ -110,6 +110,7 @@ onMounted(async () => {
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
         fixedOverflowWidgets: true,
+        useShadowDOM: false,
         scrollbar: { alwaysConsumeMouseWheel: false }
     })
     contentHeight.value = editor.getContentHeight()

@@ -35,13 +35,13 @@ describe('Field edit panel', () => {
         expect(applied(panel)).toMatchObject({ required: ['units'], properties: { units: { type: 'string', enum: ['Cel'], description: 'SenML unit name' } } })
     })
 
-    test('adds allowed values on Enter or a comma, and removes them', async () => {
+    test('adds allowed values on Enter, and removes them', async () => {
         const panel = mountPanel()
         const input = panel.find('[data-form="field-allowed-values"] input')
         await input.setValue('degF')
         await input.trigger('keydown', { key: 'Enter' })
         await input.setValue('K')
-        await input.trigger('keydown', { key: ',' })
+        await input.trigger('keydown', { key: 'Enter' })
         await panel.find('[aria-label="Remove Cel"]').trigger('click')
         await panel.find('[data-action="field-apply"]').trigger('click')
         expect(applied(panel).properties.unit.enum).toEqual(['degF', 'K'])

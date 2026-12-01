@@ -16,17 +16,23 @@ describe('Form > TagInput', () => {
         expect(input.find('input').attributes('aria-label')).toBe('Allowed values')
     })
 
-    it('adds the typed value on Enter or a comma, without repeating one', async () => {
+    it('adds the typed value on Enter, without repeating one', async () => {
         const input = mountInput()
         await input.find('input').setValue('c')
         await input.find('input').trigger('keydown', { key: 'Enter' })
         expect(emitted(input)).toEqual(['a', 'b', 'c'])
-        await input.find('input').setValue('d')
-        await input.find('input').trigger('keydown', { key: ',' })
-        expect(emitted(input)).toEqual(['a', 'b', 'd'])
         await input.find('input').setValue('a')
         await input.find('input').trigger('keydown', { key: 'Enter' })
-        expect(input.emitted('update:modelValue')).toHaveLength(2)
+        expect(input.emitted('update:modelValue')).toHaveLength(1)
+    })
+
+    it('keeps a comma as part of the value', async () => {
+        const input = mountInput()
+        await input.find('input').setValue('this sentence, has a comma')
+        await input.find('input').trigger('keydown', { key: ',' })
+        expect(input.emitted('update:modelValue')).toBeUndefined()
+        await input.find('input').trigger('keydown', { key: 'Enter' })
+        expect(emitted(input)).toEqual(['a', 'b', 'this sentence, has a comma'])
     })
 
     it('does not add on blur', async () => {

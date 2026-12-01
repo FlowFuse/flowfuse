@@ -61,7 +61,7 @@ export default {
             this.$emit('update:modelValue', this.modelValue.filter((_, position) => position !== index))
         },
         onKeydown (event) {
-            if (event.key === 'Enter' || event.key === ',') {
+            if (event.key === 'Enter') {
                 event.preventDefault()
                 this.commit()
             } else if (event.key === 'Backspace' && !this.pending && this.modelValue.length) {

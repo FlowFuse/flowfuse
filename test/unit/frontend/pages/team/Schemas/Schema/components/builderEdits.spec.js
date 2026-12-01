@@ -106,6 +106,14 @@ describe('builder edits', () => {
         expect(problem('/properties/unit', { pattern: '(' })).toMatch('not a valid regular expression')
     })
 
+    test('only takes whole numbers as an integer field\'s limits, negative ones included', () => {
+        const root = { type: 'object', properties: { count: { type: 'integer' } } }
+        const form = formFor(root, '/properties/count')
+        expect(formProblem(root, '/properties/count', { ...form, minimum: '-1.5' })).toBe('minimum must be a whole number.')
+        expect(formProblem(root, '/properties/count', { ...form, maximum: '2.8' })).toBe('maximum must be a whole number.')
+        expect(formProblem(root, '/properties/count', { ...form, minimum: '-3', maximum: '10' })).toBe('')
+    })
+
     test('refuses a pattern the backend refuses', () => {
         expect(problem('/properties/unit', { pattern: '^[a-z]+$' })).toBe('')
         expect(problem('/properties/unit', { pattern: '(?=a)' })).toMatch('not a valid regular expression')
