@@ -8,7 +8,10 @@ import Alerts from '../../../../../../../frontend/src/services/alerts.js'
 import { useDataFarmSchemasStore } from '../../../../../../../frontend/src/stores/data-farm-schemas.ts'
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }))
-const route = vi.hoisted(() => ({ query: {} }))
+const route = await vi.hoisted(async () => {
+    const { reactive } = await import('vue')
+    return reactive({ query: {}, fullPath: '/compare' })
+})
 
 vi.mock('vue-router', () => ({ useRouter: () => router, useRoute: () => route }))
 
@@ -51,7 +54,10 @@ function mountCompare ({ query = {}, versions = VERSIONS, comparison = { changes
 const rows = (page) => page.findAll('[data-el="schema-change"]').map(row => row.text())
 
 describe('Schema compare page', () => {
-    beforeEach(() => vi.clearAllMocks())
+    beforeEach(() => {
+        vi.clearAllMocks()
+        window.history.replaceState(null, '')
+    })
 
     test('compares the version it was opened from with the draft, listing each change', async () => {
         const { page, schemas } = mountCompare({ query: { from: '1.0.0' } })
@@ -98,8 +104,32 @@ describe('Schema compare page', () => {
 
     test('needs two versions to compare', () => {
         const { page, schemas } = mountCompare({ versions: [{ version: '1.0.0', status: 'published' }] })
-        expect(page.find('[data-el="schema-compare-unavailable"]').exists()).toBe(true)
+        expect(page.find('[data-el="schema-compare-unavailable"]').text()).toContain('Nothing to compare yet')
+        expect(page.find('[data-el="schema-tab-toolbar"]').exists()).toBe(false)
         expect(schemas.fetchComparison).not.toHaveBeenCalled()
+    })
+
+    test('offers a way back to the versions when opened from them', () => {
+        window.history.replaceState({ fromVersions: true }, '')
+        const { page } = mountCompare()
+        expect(page.find('[data-action="back-to-versions"]').exists()).toBe(true)
+    })
+
+    test('drops the way back to the versions when the tab is opened again from the comparison', async () => {
+        window.history.replaceState({ fromVersions: true }, '')
+        route.fullPath = '/compare?from=1.0.0'
+        const { page } = mountCompare({ query: { from: '1.0.0' } })
+        expect(page.find('[data-action="back-to-versions"]').exists()).toBe(true)
+        window.history.replaceState(null, '')
+        route.fullPath = '/compare'
+        route.query = {}
+        await flushPromises()
+        expect(page.find('[data-action="back-to-versions"]').exists()).toBe(false)
+    })
+
+    test('has no way back to the versions when opened as a tab', () => {
+        const { page } = mountCompare()
+        expect(page.find('[data-action="back-to-versions"]').exists()).toBe(false)
     })
 
     test('says why when the versions could not be compared', async () => {

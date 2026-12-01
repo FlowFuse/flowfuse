@@ -1,11 +1,19 @@
 <template>
     <!-- fills the page and no more: the changes and the JSON share its height and each scrolls within itself -->
     <div class="flex min-h-0 flex-1 flex-col gap-6" data-el="schema-compare">
-        <TabToolbar>
-            <BackToVersions />
-            <p v-if="!pair" class="schema-compare__empty" data-el="schema-compare-unavailable">A schema needs two versions before they can be compared.</p>
-            <p v-else class="schema-compare__summary" data-el="schema-compare-summary">{{ summary }}</p>
-            <template v-if="pair" #tools>
+        <EmptyState v-if="!pair" data-el="schema-compare-unavailable">
+            <template #img>
+                <SchemasEmptyIllustration />
+            </template>
+            <template #header>Nothing to compare yet</template>
+            <template #message>
+                <p>A comparison needs two versions, such as a published version and a draft.</p>
+            </template>
+        </EmptyState>
+        <TabToolbar v-else>
+            <BackToVersions v-if="fromVersions" />
+            <p class="schema-compare__summary" data-el="schema-compare-summary">{{ summary }}</p>
+            <template #tools>
                 <span class="schema-compare__label">From</span>
                 <ff-listbox :model-value="pair.from" :options="fromOptions" aria-label="From version" data-el="compare-from" @update:model-value="pick({ from: $event })" />
                 <ArrowRightIcon class="ff-icon-sm schema-compare__arrow" />
@@ -69,10 +77,12 @@ import BackToVersions from './components/BackToVersions.vue'
 import TabToolbar from './components/TabToolbar.vue'
 import { defaultPair, fieldPath, formatValue, withoutId } from './components/compare'
 
+import EmptyState from '@/components/EmptyState.vue'
 import JsonDiffEditor from '@/components/JsonDiffEditor.vue'
 import DiffTypeBadge from '@/components/diff/DiffTypeBadge.vue'
 import DiffValuePill from '@/components/diff/DiffValuePill.vue'
 import { useRevealMore } from '@/composables/RevealMore'
+import SchemasEmptyIllustration from '@/pages/team/Schemas/components/SchemasEmptyIllustration.vue'
 import Alerts from '@/services/alerts.js'
 import { useDataFarmSchemasStore } from '@/stores/data-farm-schemas'
 import type { SchemaComparison } from '@/stores/data-farm-schemas'
@@ -101,6 +111,8 @@ const fromOptions = computed(() => toOptions.value.filter(option => option.value
 const queryValue = (value: LocationQueryValue | LocationQueryValue[]) => (Array.isArray(value) ? value[0] : value) ?? undefined
 
 const pair = computed(() => defaultPair(versions.value, queryValue(route.query.from), queryValue(route.query.to)))
+
+const fromVersions = computed(() => Boolean(route.fullPath && window.history.state?.fromVersions))
 
 function pick (change: { from?: string, to?: string }) {
     router.replace({ query: { ...pair.value, ...change } })

@@ -196,6 +196,7 @@ const tabs = [
     { label: 'Published', to: { name: 'team-schema-published' }, tag: 'team-schema-published' },
     { label: 'Draft', to: { name: 'team-schema-draft' }, tag: 'team-schema-draft' },
     { label: 'Validation', to: { name: 'team-schema-validate' }, tag: 'team-schema-validate' },
+    { label: 'Comparison', to: { name: 'team-schema-compare' }, tag: 'team-schema-compare' },
     { label: 'Versions', to: { name: 'team-schema-versions' }, tag: 'team-schema-versions' },
     { label: 'Settings', to: { name: 'team-schema-settings' }, tag: 'team-schema-settings' }
 ]

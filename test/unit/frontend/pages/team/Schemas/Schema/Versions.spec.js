@@ -105,10 +105,10 @@ describe('Schema versions tab', () => {
         expect(router.push).toHaveBeenCalledWith({ name: 'team-schema-validate', query: { against: '1.1.0' } })
     })
 
-    test('opens the comparison from a version\'s menu, from that version', async () => {
+    test('opens the Comparison tab from a version\'s menu, from that version, with a way back to the versions', async () => {
         const { tab } = mountTab(Roles.Viewer)
         await row(tab, '1.1.0').find('[data-item="Compare with..."]').trigger('click')
-        expect(router.push).toHaveBeenCalledWith({ name: 'team-schema-compare', query: { from: '1.1.0' } })
+        expect(router.push).toHaveBeenCalledWith({ name: 'team-schema-compare', query: { from: '1.1.0' }, state: { fromVersions: true } })
     })
 
     test('offers no comparison while the schema has a single version', () => {

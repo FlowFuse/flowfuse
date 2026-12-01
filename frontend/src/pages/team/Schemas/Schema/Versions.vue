@@ -93,7 +93,7 @@ function view (version: string) {
 }
 
 function compare (from: string) {
-    router.push({ name: 'team-schema-compare', query: { from } })
+    router.push({ name: 'team-schema-compare', query: { from }, state: { fromVersions: true } })
 }
 
 function validate (version: string) {

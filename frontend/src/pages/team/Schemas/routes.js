@@ -50,6 +50,11 @@ export default [
                         component: SchemaValidate
                     },
                     {
+                        name: 'team-schema-compare',
+                        path: 'compare',
+                        component: SchemaCompare
+                    },
+                    {
                         // one version is a page under the list, which keeps the Versions tab lit while it is open
                         path: 'versions',
                         children: [
@@ -57,11 +62,6 @@ export default [
                                 name: 'team-schema-versions',
                                 path: '',
                                 component: SchemaVersions
-                            },
-                            {
-                                name: 'team-schema-compare',
-                                path: 'compare',
-                                component: SchemaCompare
                             },
                             {
                                 name: 'team-schema-version',
