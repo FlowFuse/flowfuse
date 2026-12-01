@@ -3,27 +3,12 @@
     <div v-else ref="container" class="json-editor" :class="{ 'json-editor--fit': fit }" :style="{ height: `${contentHeight}px` }" data-el="json-editor" />
 </template>
 
-<script lang="ts">
-type JsonDefaults = typeof import('monaco-editor/languages/features/json/register').jsonDefaults
-
-const schemasByModel = new Map<string, unknown>()
-let jsonDefaults: JsonDefaults | null = null
-
-function applyDiagnostics () {
-    jsonDefaults?.setDiagnosticsOptions({
-        validate: true,
-        enableSchemaRequest: false,
-        schemaRequest: 'ignore',
-        schemas: [...schemasByModel].map(([uri, schema]) => ({ uri: `${uri}.schema.json`, fileMatch: [uri], schema }))
-    })
-}
-</script>
-
 <script setup lang="ts">
 import type * as Monaco from 'monaco-editor/editor'
 import { onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 
 import { useThemeStore } from '@/stores/theme'
+import { loadMonaco, setModelSchema, setMonacoTheme } from '@/utils/monaco'
 
 defineOptions({ name: 'JsonEditor' })
 
@@ -51,37 +36,8 @@ let editor: Monaco.editor.IStandaloneCodeEditor | null = null
 let markersListener: Monaco.IDisposable | null = null
 let heightFrame = 0
 
-async function loadMonaco () {
-    self.MonacoEnvironment = {
-        getWorker: (_workerId, label) => label === 'json'
-            ? new Worker(/* webpackChunkName: "monaco-json-worker" */ new URL('monaco-editor/languages/features/json/json.worker', import.meta.url))
-            : new Worker(/* webpackChunkName: "monaco-editor-worker" */ new URL('monaco-editor/editor/editor.worker', import.meta.url))
-    }
-    const [api, , json] = await Promise.all([
-        import('monaco-editor/editor'),
-        import('monaco-editor/features/register.all'),
-        import('monaco-editor/languages/features/json/register')
-    ])
-    jsonDefaults = json.jsonDefaults
-    applyDiagnostics()
-    return api
-}
-
-function cssVar (name: string) {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-}
-
 function applyTheme () {
-    if (!monaco) return
-    monaco.editor.defineTheme('flowfuse', {
-        base: themeStore.effective === 'dark' ? 'vs-dark' : 'vs',
-        inherit: true,
-        rules: [],
-        colors: {
-            'editor.background': cssVar('--ff-color-bg-surface')
-        }
-    })
-    monaco.editor.setTheme('flowfuse')
+    if (monaco) setMonacoTheme(monaco, themeStore.effective === 'dark')
 }
 
 function applyMarkers () {
@@ -103,13 +59,7 @@ function applyMarkers () {
 
 function applySchema () {
     const uri = editor?.getModel()?.uri.toString()
-    if (!uri) return
-    if (props.schema) {
-        schemasByModel.set(uri, toRaw(props.schema))
-    } else {
-        schemasByModel.delete(uri)
-    }
-    applyDiagnostics()
+    if (uri) setModelSchema(uri, toRaw(props.schema))
 }
 
 function countProblems () {
@@ -170,7 +120,7 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(heightFrame)
     markersListener?.dispose()
     const model = editor?.getModel()
-    if (model && schemasByModel.delete(model.uri.toString())) applyDiagnostics()
+    if (model) setModelSchema(model.uri.toString(), null)
     editor?.dispose()
     model?.dispose()
 })

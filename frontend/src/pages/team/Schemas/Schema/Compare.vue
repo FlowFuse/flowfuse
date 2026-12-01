@@ -43,9 +43,13 @@
                     </ff-data-table>
                 </section>
                 <p v-else class="schema-compare__empty" data-el="schema-compare-same">These two versions are the same.</p>
-                <div class="schema-compare__json flex min-h-0 flex-col" :class="{ 'shrink-0': jsonCollapsed }" data-el="schema-compare-json">
-                    <SnapshotDiffChangePanel heading="JSON" structured :label="schema?.name" :value1="documents.from" :value2="documents.to" @update:collapsed="jsonCollapsed = $event" />
-                </div>
+                <section class="flex min-h-0 flex-col gap-2" :class="jsonOpen ? 'flex-1' : 'shrink-0'" data-el="schema-compare-json">
+                    <button class="flex items-center gap-1 self-start font-medium" type="button" :aria-expanded="jsonOpen" data-action="toggle-json" @click="jsonOpen = !jsonOpen">
+                        <ChevronRightIcon class="ff-icon ff-icon-sm transition-transform" :class="{ 'rotate-90': jsonOpen }" />
+                        JSON
+                    </button>
+                    <JsonDiffEditor v-show="jsonOpen" class="min-h-0 flex-1" :original="documents.from" :modified="documents.to" />
+                </section>
             </div>
             <p v-else-if="failed" class="schema-compare__empty" data-el="schema-compare-failed">The versions could not be compared.</p>
             <ff-loading v-else message="Comparing versions..." />
@@ -65,7 +69,7 @@ import BackToVersions from './components/BackToVersions.vue'
 import TabToolbar from './components/TabToolbar.vue'
 import { defaultPair, fieldPath, formatValue, withoutId } from './components/compare'
 
-import SnapshotDiffChangePanel from '@/components/dialogs/SnapshotDiffChangePanel.vue'
+import JsonDiffEditor from '@/components/JsonDiffEditor.vue'
 import DiffTypeBadge from '@/components/diff/DiffTypeBadge.vue'
 import DiffValuePill from '@/components/diff/DiffValuePill.vue'
 import { useRevealMore } from '@/composables/RevealMore'
@@ -103,11 +107,11 @@ function pick (change: { from?: string, to?: string }) {
 }
 
 const changesOpen = ref(true)
-const jsonCollapsed = ref(false)
+const jsonOpen = ref(true)
 // A collapsed section keeps its heading. Open, the changes take what they need, up to half the height while the JSON is open too.
 const changesClass = computed(() => {
     if (!changesOpen.value) return 'shrink-0'
-    return jsonCollapsed.value ? '' : 'max-h-1/2 shrink-0'
+    return jsonOpen.value ? 'max-h-1/2 shrink-0' : ''
 })
 
 // a comparison can have hundreds of changes
@@ -117,10 +121,9 @@ const visibleChanges = computed(() => comparison.value?.changes.slice(0, shownCh
 // A comparison is only ever replaced as a whole, and its documents can be thousands of lines,
 // so nothing inside it is watched
 const comparison = shallowRef<SchemaComparison | null>(null)
-// the two documents as the JSON section compares them, worked out once for each comparison
 const documents = computed(() => comparison.value
-    ? { from: withoutId(comparison.value.from), to: withoutId(comparison.value.to) }
-    : { from: {}, to: {} })
+    ? { from: JSON.stringify(withoutId(comparison.value.from), null, 2), to: JSON.stringify(withoutId(comparison.value.to), null, 2) }
+    : { from: '', to: '' })
 const failed = ref(false)
 
 watch([() => schema.value?.id, () => pair.value?.from, () => pair.value?.to], async ([schemaId, from, to], _, onCleanup) => {
@@ -194,12 +197,6 @@ const summary = computed(() => {
             text-overflow: ellipsis;
             white-space: nowrap;
         }
-    }
-
-    &__json {
-        border: 1px solid var(--ff-color-border);
-        border-radius: 0.625rem;
-        overflow: hidden;
     }
 }
 </style>

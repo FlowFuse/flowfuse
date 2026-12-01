@@ -39,7 +39,7 @@ function mountCompare ({ query = {}, versions = VERSIONS, comparison = { changes
                 'ff-data-table-cell': { template: '<td><slot /></td>' },
                 'ff-listbox': { props: ['modelValue', 'options'], emits: ['update:modelValue'], template: '<select :value="modelValue" @change="$emit(\'update:modelValue\', $event.target.value)"><option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option></select>' },
                 'ff-loading': { template: '<div data-el="loading" />' },
-                SnapshotDiffChangePanel: { props: ['value1', 'value2'], emits: ['update:collapsed'], template: '<pre data-el="json-diff" @click="$emit(\'update:collapsed\', true)">{{ value1 }}|{{ value2 }}</pre>' },
+                JsonDiffEditor: { props: ['original', 'modified'], template: '<pre data-el="json-diff">{{ original }}|{{ modified }}</pre>' },
                 DiffTypeBadge: { props: ['type'], template: '<b>{{ type }}</b>' },
                 DiffValuePill: { props: ['kind', 'text'], template: '<i :data-kind="kind">{{ text }}</i>' }
             }
@@ -158,7 +158,19 @@ describe('Schema compare page', () => {
         await flushPromises()
         const section = page.find('[data-el="schema-changes-section"]')
         expect(section.classes()).toContain('max-h-1/2')
-        await page.find('[data-el="json-diff"]').trigger('click')
+        await page.find('[data-action="toggle-json"]').trigger('click')
         expect(section.classes()).not.toContain('max-h-1/2')
+    })
+
+    test('hides the JSON when its heading is clicked, and shows it again', async () => {
+        const { page } = mountCompare()
+        await flushPromises()
+        const toggle = page.find('[data-action="toggle-json"]')
+        expect(toggle.attributes('aria-expanded')).toBe('true')
+        await toggle.trigger('click')
+        expect(toggle.attributes('aria-expanded')).toBe('false')
+        expect(page.find('[data-el="json-diff"]').attributes('style')).toContain('display: none')
+        await toggle.trigger('click')
+        expect(page.find('[data-el="json-diff"]').attributes('style') ?? '').not.toContain('display: none')
     })
 })
