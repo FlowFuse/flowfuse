@@ -156,8 +156,8 @@ function showCreateDialog () {
         header: 'Create schema',
         confirmLabel: 'Create',
         component: SchemaDetailsDialog,
-        payload: { groups: groups.value },
-        values: { name: '', description: '', groupId: '' },
+        payload: { groups: groups.value, canCreateGroup: true },
+        values: { name: '', description: '', groupId: '' } as { name: string, description: string, groupId: string, groupName?: string },
         submit: (details) => schemasStore.createSchema(details),
         done: (schema, cancelled) => {
             if (cancelled) return Alerts.emit(`Schema ${schema.name} created.`, 'confirmation')

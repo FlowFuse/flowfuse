@@ -29,10 +29,11 @@
                 <template v-if="view === 'json'">
                     <ff-button v-if="canChangeText" kind="secondary" data-action="format-json" @click="jsonEditor?.format()">Format</ff-button>
                     <ff-button v-if="clipboardSupported" kind="secondary" data-action="copy-json" @click="copy">Copy</ff-button>
-                    <template v-if="canChangeText">
-                        <ff-button kind="secondary" data-action="import-json" @click="fileInput?.click()">Import .json</ff-button>
-                        <input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="importFile">
-                    </template>
+                </template>
+                <!-- a file can be brought in from the builder too: it goes through the JSON editor, which is there behind it -->
+                <template v-if="canChangeText">
+                    <ff-button kind="secondary" data-action="import-json" @click="fileInput?.click()">Import .json</ff-button>
+                    <input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="importFile">
                 </template>
             </template>
         </TabToolbar>

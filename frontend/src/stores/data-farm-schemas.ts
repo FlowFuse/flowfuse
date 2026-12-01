@@ -153,8 +153,14 @@ export const useDataFarmSchemasStore = defineStore('data-farm-schemas', () => {
         if (listHydrated.value) await reloadList()
     }
 
-    // The description and the group are optional, and left out of the request when empty
-    async function createSchema ({ name, description, groupId }: { name: string, description?: string, groupId?: string }): Promise<DataSchema> {
+    // The description and the group are optional, and left out of the request when empty.
+    // With a `groupName` the schema goes in the group of that name, which is created when the team has none. The
+    // groups are asked for first, so trying again after the schema was turned down finds the group made the first time.
+    async function createSchema ({ name, description, groupId, groupName }: { name: string, description?: string, groupId?: string, groupName?: string }): Promise<DataSchema> {
+        if (groupName) {
+            const existing = (await fetchGroups()).find(group => group.name === groupName)
+            groupId = (existing ?? await schemasApi.createGroup(teamId(), groupName)).id
+        }
         return schemasApi.createSchema(teamId(), { name, ...(description && { description }), ...(groupId && { groupId }) })
     }
 

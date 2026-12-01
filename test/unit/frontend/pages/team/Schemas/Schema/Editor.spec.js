@@ -36,6 +36,12 @@ describe('Schema editor tab', () => {
         expect(editor.find('[data-el="schema-builder"]').exists()).toBe(false)
     })
 
+    test('offers Import on the builder too, and Format only where the JSON is on screen', async () => {
+        const editor = mountEditor()
+        expect(editor.find('[data-action="import-json"]').exists()).toBe(true)
+        expect(editor.find('[data-action="format-json"]').exists()).toBe(false)
+    })
+
     test('offers Format and Import on a draft', async () => {
         const editor = mountEditor()
         await showJson(editor)
@@ -45,6 +51,9 @@ describe('Schema editor tab', () => {
 
     test('hides Format and Import when the JSON editor failed to load, as they work through it', async () => {
         const editor = mountEditor({ loadFailed: true })
+        // the editor says it failed once it is mounted
+        await editor.vm.$nextTick()
+        expect(editor.find('[data-action="import-json"]').exists()).toBe(false)
         await showJson(editor)
         expect(editor.find('[data-action="format-json"]').exists()).toBe(false)
         expect(editor.find('[data-action="import-json"]').exists()).toBe(false)
@@ -52,6 +61,7 @@ describe('Schema editor tab', () => {
 
     test('hides Format and Import from someone who can\'t edit', async () => {
         const editor = mountEditor({ readOnly: true })
+        expect(editor.find('[data-action="import-json"]').exists()).toBe(false)
         await showJson(editor)
         expect(editor.find('[data-action="format-json"]').exists()).toBe(false)
         expect(editor.find('[data-action="import-json"]').exists()).toBe(false)
