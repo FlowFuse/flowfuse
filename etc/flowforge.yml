@@ -175,7 +175,7 @@ rate_limits:
 #       # kubernetes: namespace (default flowfuse-timeseries), domain, storageClass, snapshotClass,
 #       #   ingressClass, ingressAnnotations, tlsSecretName, nodeSelector, tolerations,
 #       #   instanceNamespace, forgeNamespace, ingressNamespace
-#       # docker: domain, network, letsencrypt, tls, vhostDir
+#       # docker: domain, network, letsencrypt, tls, vhostDir, externalPort
 #       namespace: flowfuse-timeseries
 #       domain: ts.example.com
 
