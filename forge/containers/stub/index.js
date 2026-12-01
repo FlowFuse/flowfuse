@@ -20,7 +20,20 @@ const forgeUtils = require('../../db/utils')
 const list = {}
 const files = {}
 
+/**
+ * In-memory time-series servers. `options` holds failure switches for tests: `fail` makes
+ * create fail, `failUpgrade` and `failBackup` do the same for those calls.
+ */
+const timeseriesState = {
+    servers: {},
+    snapshots: [],
+    snapshotCount: 0,
+    calls: [],
+    options: {}
+}
+
 module.exports = {
+    timeseriesState,
     START_DELAY: 500,
     STOP_DELAY: 250,
     /**
@@ -36,6 +49,12 @@ module.exports = {
     init: async (app, options) => {
         this._options = options
         this._app = app
+
+        timeseriesState.servers = {}
+        timeseriesState.snapshots = []
+        timeseriesState.snapshotCount = 0
+        timeseriesState.calls = []
+        timeseriesState.options = { ...app.config.driver?.options?.timeseries }
 
         const projects = await this._app.db.models.Project.findAll()
         projects.forEach(project => {
@@ -482,6 +501,78 @@ module.exports = {
         return { connected: true, error: '' }
     },
     sendBrokerAgentCommand: async (broker, command) => {},
+
+    // Time-series databases
+    createTimeseriesDatabase: async (database, { credentials, tier, image }) => {
+        const slug = database.meta.slug
+        timeseriesState.calls.push(['create', slug])
+        if (timeseriesState.options.fail) {
+            throw new Error('stub create failure')
+        }
+        timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials, tier, image, running: true }
+        return {
+            endpoints: {
+                internal: { host: `ts-${slug}`, port: 9000 },
+                external: { protocol: 'wss', host: `${slug}.ts.example.com`, port: 443 }
+            },
+            meta: { stub: true }
+        }
+    },
+    removeTimeseriesDatabase: async (database) => {
+        timeseriesState.calls.push(['remove', database.meta.slug])
+        delete timeseriesState.servers[database.meta.slug]
+    },
+    suspendTimeseriesDatabase: async (database) => {
+        timeseriesState.calls.push(['suspend', database.meta.slug])
+        timeseriesState.servers[database.meta.slug].running = false
+    },
+    resumeTimeseriesDatabase: async (database) => {
+        timeseriesState.calls.push(['resume', database.meta.slug])
+        timeseriesState.servers[database.meta.slug].running = true
+    },
+    resizeTimeseriesDatabase: async (database, tier) => {
+        timeseriesState.calls.push(['resize', database.meta.slug])
+        timeseriesState.servers[database.meta.slug].tier = tier
+    },
+    rotateTimeseriesCredentials: async (database, credentials) => {
+        timeseriesState.calls.push(['rotateCredentials', database.meta.slug])
+        timeseriesState.servers[database.meta.slug].credentials = credentials
+    },
+    upgradeTimeseriesDatabase: async (database, image) => {
+        timeseriesState.calls.push(['upgrade', database.meta.slug, image])
+        if (timeseriesState.options.failUpgrade) {
+            throw new Error('stub upgrade failure')
+        }
+        timeseriesState.servers[database.meta.slug].image = image
+    },
+    listTimeseriesDatabases: async () => Object.keys(timeseriesState.servers),
+    getTimeseriesDatabaseState: async (database) => {
+        const server = timeseriesState.servers[database.meta.slug]
+        if (!server) {
+            return 'unknown'
+        }
+        return server.running ? 'running' : 'stopped'
+    },
+    backupTimeseriesDatabase: async (database) => {
+        timeseriesState.calls.push(['backup', database.meta.slug])
+        if (timeseriesState.options.failBackup) {
+            throw new Error('stub backup failure')
+        }
+        timeseriesState.snapshotCount++
+        // Unique names and strictly increasing times, so retention always has one order to keep
+        timeseriesState.snapshots.push({
+            name: `ts-${database.meta.slug}-${timeseriesState.snapshotCount}`,
+            slug: database.meta.slug,
+            createdAt: new Date(Date.now() + timeseriesState.snapshotCount)
+        })
+    },
+    listTimeseriesSnapshots: async (database) => {
+        return timeseriesState.snapshots.filter(snapshot => snapshot.slug === database.meta.slug)
+    },
+    deleteTimeseriesSnapshot: async (database, name) => {
+        timeseriesState.calls.push(['deleteSnapshot', name])
+        timeseriesState.snapshots = timeseriesState.snapshots.filter(snapshot => snapshot.name !== name)
+    },
 
     // Resources API
     resources: async (project) => {

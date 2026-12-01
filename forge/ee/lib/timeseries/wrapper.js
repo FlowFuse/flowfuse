@@ -1,17 +1,19 @@
 /**
- * Driver-agnostic API for team time-series databases, used by the routes and team hooks.
+ * API for team time-series databases, used by the routes and team hooks.
  *
- * Managed servers move through provisioning → ready (or error), and can be suspended or
- * deleted. Driver calls run in the background so routes return straight away. Every change
- * to the set of ready managed servers rewrites the PgBouncer team list.
+ * Managed servers are created by the container driver (`app.containers`) and move through
+ * provisioning → ready (or error), and can be suspended or deleted. Container driver calls
+ * run in the background so routes return straight away.
  *
- * External servers are rows only: the driver is never called for them.
+ * External servers are rows only: the container driver is never called for them. The shared
+ * server of `timeseries.shared` is configuration only and has no row.
  */
-const { parseExternal, connectionFor, ValidationError } = require('./connection')
+const { parseExternal, connectionFor, sharedConnection, ValidationError } = require('./connection')
 const connectionCheck = require('./connectionCheck')
 const { generateSlug, generateManagedCredentials } = require('./credentials')
-const pgbouncer = require('./pgbouncer')
 const { snapshotsToDelete } = require('./snapshots')
+
+const DEFAULT_IMAGE = 'questdb/questdb:10.2.0'
 
 class TimeseriesError extends Error {
     constructor (code, message, statusCode = 400) {
@@ -34,53 +36,54 @@ function imageMajor (image) {
 class Timeseries {
     /**
      * @param {import('../../../forge').ForgeApplication} app
-     * @param {Object} driver
      * @param {Object} config the `timeseries` section of flowforge.yml
      */
-    constructor (app, driver, config) {
+    constructor (app, config) {
         this.app = app
-        this.driver = driver
         this.config = config || {}
-        this.options = this.config.driver?.options || {}
         this.pending = new Set()
-        this.pgbouncerQueue = Promise.resolve()
     }
 
     async init () {
-        await this.driver.init(this.app, this.options, this.config)
         this.track(this.reconcile())
     }
 
     async shutdown () {
         await this.settle()
-        if (this.driver.shutdown) {
-            await this.driver.shutdown()
-        }
+    }
+
+    get containers () {
+        return this.app.containers
     }
 
     get M () {
         return this.app.db.models
     }
 
-    /** Whether the driver serves one shared server to every team (static driver) */
+    /** Whether one shared server, set in `timeseries.shared`, serves every team */
     get shared () {
-        return this.driver.shared === true
+        return !!this.config.shared
     }
 
+    /** Whether the container driver can create servers */
     get canManage () {
-        return typeof this.driver.create === 'function'
+        return this.containers.supportsTimeseries()
     }
 
     get externalEnabled () {
         return this.config.external?.enabled !== false
     }
 
+    get image () {
+        return this.config.image || DEFAULT_IMAGE
+    }
+
     get tiers () {
-        return this.options.tiers || {}
+        return this.config.tiers || {}
     }
 
     get defaultTier () {
-        return this.options.defaultTier || Object.keys(this.tiers)[0]
+        return this.config.defaultTier || Object.keys(this.tiers)[0]
     }
 
     /**
@@ -104,7 +107,6 @@ class Timeseries {
         while (this.pending.size) {
             await Promise.all([...this.pending])
         }
-        await this.pgbouncerQueue
     }
 
     async setState (database, state, stateDetail = null, extra = {}) {
@@ -135,7 +137,7 @@ class Timeseries {
             kind: 'managed',
             state: 'provisioning',
             tier,
-            image: this.options.image,
+            image: this.image,
             meta: { slug },
             TeamId: team.id
         })
@@ -148,15 +150,15 @@ class Timeseries {
 
     async provision (team, database) {
         try {
-            const result = await this.driver.create(team, database, {
+            const result = await this.containers.createTimeseriesDatabase(database, {
                 credentials: database.getCredentials(),
-                tier: this.tiers[database.tier]
+                tier: this.tiers[database.tier],
+                image: database.image
             })
             await this.setState(database, 'ready', null, {
                 endpoints: result.endpoints,
                 meta: { ...database.meta, ...(result.meta || {}) }
             })
-            await this.syncPgbouncer()
         } catch (err) {
             this.app.log.error(`Timeseries provisioning failed for team ${team.hashid}: ${err.message}`)
             await this.setState(database, 'error', err.message)
@@ -211,39 +213,31 @@ class Timeseries {
         if (!this.tiers[tier]) {
             throw new TimeseriesError('invalid_tier', `Unknown tier: ${tier}`)
         }
-        if (!this.driver.resize) {
-            throw new TimeseriesError('not_supported', 'This platform does not resize time-series databases')
-        }
         const previous = database.tier
         await this.setState(database, 'provisioning', `Resizing from ${previous} to ${tier}`)
         this.background(async () => {
             try {
-                await this.driver.resize(database.Team, database, this.tiers[tier], this.tiers[previous])
+                await this.containers.resizeTimeseriesDatabase(database, this.tiers[tier], this.tiers[previous])
                 await this.setState(database, 'ready', null, { tier })
             } catch (err) {
                 await this.setState(database, 'error', err.message)
             }
-            await this.syncPgbouncer()
         })
         return database
     }
 
     async rotateCredentials (database) {
         this.ensureManagedReady(database)
-        if (!this.driver.rotateCredentials) {
-            throw new TimeseriesError('not_supported', 'This platform does not rotate time-series credentials')
-        }
         const credentials = generateManagedCredentials(database.meta.slug)
         await this.setState(database, 'provisioning', 'Rotating credentials')
         this.background(async () => {
             try {
-                await this.driver.rotateCredentials(database.Team, database, credentials)
+                await this.containers.rotateTimeseriesCredentials(database, credentials)
                 database.setCredentials(credentials)
                 await this.setState(database, 'ready')
             } catch (err) {
                 await this.setState(database, 'error', err.message)
             }
-            await this.syncPgbouncer()
         })
         return database
     }
@@ -254,13 +248,12 @@ class Timeseries {
             return
         }
         await this.setState(database, 'deleting')
-        await this.syncPgbouncer()
         this.background(() => this.deprovision(database))
     }
 
     async deprovision (database) {
         try {
-            await this.driver.remove(database.Team, database)
+            await this.containers.removeTimeseriesDatabase(database)
             await database.destroy()
         } catch (err) {
             this.app.log.error(`Timeseries delete failed for ${database.hashid}: ${err.message}`)
@@ -275,12 +268,11 @@ class Timeseries {
      */
     async suspendTeam (team, reason = 'team_suspended') {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
-        if (!database || database.kind !== 'managed' || database.state !== 'ready' || !this.driver.suspend) {
+        if (!database || database.kind !== 'managed' || database.state !== 'ready' || !this.canManage) {
             return
         }
-        await this.driver.suspend(team, database)
+        await this.containers.suspendTimeseriesDatabase(database)
         await this.setState(database, 'suspended', reason)
-        await this.syncPgbouncer()
         await this.app.auditLog.Team.timeseries.database.suspended(null, null, team, database, reason)
     }
 
@@ -290,7 +282,7 @@ class Timeseries {
      */
     async resumeTeam (team, reason) {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
-        if (!database || database.kind !== 'managed' || database.state !== 'suspended' || !this.driver.resume) {
+        if (!database || database.kind !== 'managed' || database.state !== 'suspended' || !this.canManage) {
             return
         }
         if (reason && database.stateDetail !== reason) {
@@ -301,9 +293,8 @@ class Timeseries {
             await this.setState(database, 'suspended', 'feature_disabled')
             return
         }
-        await this.driver.resume(team, database)
+        await this.containers.resumeTimeseriesDatabase(database)
         await this.setState(database, 'ready')
-        await this.syncPgbouncer()
         await this.app.auditLog.Team.timeseries.database.resumed(null, null, team, database, reason || database.stateDetail)
     }
 
@@ -329,18 +320,17 @@ class Timeseries {
         if (database.kind !== 'managed' || database.state !== 'suspended' || database.stateDetail !== 'trial_ended') {
             throw new TimeseriesError('not_resumable', 'The database was not suspended by the end of a trial', 409)
         }
-        if (!this.driver.resume) {
+        if (!this.canManage) {
             throw new TimeseriesError('not_supported', 'This platform does not resume time-series databases')
         }
         await this.setState(database, 'provisioning', 'Resuming')
         this.background(async () => {
             try {
-                await this.driver.resume(database.Team, database)
+                await this.containers.resumeTimeseriesDatabase(database)
                 await this.setState(database, 'ready')
             } catch (err) {
                 await this.setState(database, 'error', err.message)
             }
-            await this.syncPgbouncer()
         })
         return database
     }
@@ -351,14 +341,11 @@ class Timeseries {
      */
     async upgrade (database, image, { force } = {}) {
         this.ensureManagedReady(database)
-        if (!this.driver.upgrade) {
-            throw new TimeseriesError('not_supported', 'This platform does not upgrade time-series databases')
-        }
-        image = image || this.options.image
+        image = image || this.image
         if (!image) {
             throw new TimeseriesError('invalid_request', 'No image given and no default image configured')
         }
-        const previous = database.image || this.options.image
+        const previous = database.image || this.image
         const from = imageMajor(previous)
         const to = imageMajor(image)
         if (force !== true && (from === null || to === null || from !== to)) {
@@ -367,18 +354,17 @@ class Timeseries {
         await this.setState(database, 'provisioning', `Upgrading to ${image}`)
         this.background(async () => {
             try {
-                await this.driver.upgrade(database.Team, database, image)
+                await this.containers.upgradeTimeseriesDatabase(database, image)
                 await this.setState(database, 'ready', null, { image })
             } catch (err) {
                 await this.setState(database, 'error', err.message)
             }
-            await this.syncPgbouncer()
         })
         return database
     }
 
     get backupsEnabled () {
-        return this.options.snapshots?.enabled === true && typeof this.driver.backup === 'function'
+        return this.config.snapshots?.enabled === true && this.canManage
     }
 
     /** Snapshots every ready managed server and prunes old snapshots. One team failing does not stop the others. */
@@ -389,14 +375,11 @@ class Timeseries {
         const databases = await this.M.TimeseriesDatabase.readyManaged()
         for (const database of databases) {
             try {
-                const team = database.Team || await this.M.Team.byId(database.TeamId)
-                await this.driver.backup(team, database, database.getCredentials())
-                if (this.driver.listSnapshots) {
-                    const snapshots = await this.driver.listSnapshots(team, database)
-                    const names = snapshotsToDelete(snapshots, this.options.snapshots.retention, new Date())
-                    for (const name of names) {
-                        await this.driver.deleteSnapshot(team, database, name)
-                    }
+                await this.containers.backupTimeseriesDatabase(database, database.getCredentials())
+                const snapshots = await this.containers.listTimeseriesSnapshots(database)
+                const names = snapshotsToDelete(snapshots, this.config.snapshots.retention, new Date())
+                for (const name of names) {
+                    await this.containers.deleteTimeseriesSnapshot(database, name)
                 }
             } catch (err) {
                 this.app.log.error(`Timeseries backup failed for ${database.hashid}: ${err.message}`)
@@ -415,27 +398,24 @@ class Timeseries {
             if (database.state !== 'ready') {
                 return { available: false, state: database.state }
             }
-            return { available: true, ...connectionFor(database, audience, this.config) }
+            return { available: true, ...connectionFor(database, audience) }
         }
         if (this.shared) {
-            return { available: true, ...this.driver.sharedConnection(audience) }
+            return { available: true, ...sharedConnection(this.config.shared, audience) }
         }
         return { available: false }
     }
 
     /** Connection details shown to team owners: what a device would use */
     connectionForOwner (database) {
-        return connectionFor(database, 'external', this.config)
+        return connectionFor(database, 'external')
     }
 
     async check (input) {
         let connection
         try {
             const { endpoints, credentials } = parseExternal(input)
-            connection = {
-                ilp: { ...endpoints.ilp, ...credentials.ilp },
-                pgwire: { ...endpoints.pgwire, ...credentials.pgwire }
-            }
+            connection = { ...endpoints.qwp, ...credentials }
         } catch (err) {
             if (err instanceof ValidationError) {
                 throw new TimeseriesError('invalid_request', err.message)
@@ -448,36 +428,8 @@ class Timeseries {
     }
 
     /**
-     * Rewrites the PgBouncer team list from the ready managed servers. Calls are queued so two
-     * changes never write at the same time.
-     */
-    syncPgbouncer () {
-        if (!this.driver.writePgbouncer || !this.config.pgbouncer) {
-            return Promise.resolve()
-        }
-        this.pgbouncerQueue = this.pgbouncerQueue.then(async () => {
-            const databases = await this.M.TimeseriesDatabase.readyManaged()
-            const servers = databases.map(database => {
-                const credentials = database.getCredentials()
-                return {
-                    database: database.meta.slug,
-                    host: database.endpoints.internal.host,
-                    port: database.endpoints.internal.pgPort ?? 8812,
-                    user: credentials.pgUser,
-                    password: credentials.pgPassword
-                }
-            })
-            const files = pgbouncer.render(servers, { maxConnectionsPerTeam: this.config.pgbouncer.maxConnectionsPerTeam })
-            await this.driver.writePgbouncer(files)
-        }).catch(err => {
-            this.app.log.error(`Timeseries PgBouncer sync failed: ${err.message}`)
-        })
-        return this.pgbouncerQueue
-    }
-
-    /**
-     * After a restart: finish operations a previous forge left half done, recreate managed
-     * servers whose container or pod has gone, and rewrite the PgBouncer team list.
+     * After a restart: finish operations a previous forge left half done and recreate managed
+     * servers whose container or pod has gone.
      */
     async reconcile () {
         if (!this.canManage) {
@@ -487,18 +439,21 @@ class Timeseries {
             where: { kind: 'managed' },
             include: [{ model: this.M.Team }]
         })
+        let slugs = null
+        try {
+            slugs = new Set(await this.containers.listTimeseriesDatabases())
+        } catch (err) {
+            this.app.log.error(`Timeseries server listing failed: ${err.message}`)
+        }
         for (const database of databases) {
             if (database.state === 'provisioning') {
                 await this.provision(database.Team, database)
             } else if (database.state === 'deleting') {
                 await this.deprovision(database)
-            } else if (database.state === 'ready' && this.driver.status) {
-                const status = await this.driver.status(database.Team, database).catch(() => 'unknown')
-                if (status === 'missing') {
-                    this.app.log.warn(`Timeseries server for team ${database.Team.hashid} is missing, recreating it`)
-                    await this.setState(database, 'provisioning', 'Recreating after restart')
-                    await this.provision(database.Team, database)
-                }
+            } else if (database.state === 'ready' && slugs && !slugs.has(database.meta?.slug)) {
+                this.app.log.warn(`Timeseries server for team ${database.Team.hashid} is missing, recreating it`)
+                await this.setState(database, 'provisioning', 'Recreating after restart')
+                await this.provision(database.Team, database)
             }
         }
         for (const database of databases) {
@@ -508,24 +463,19 @@ class Timeseries {
                 this.app.log.error(`Timeseries feature check failed for team ${database.Team.hashid}: ${err.message}`)
             }
         }
-        await this.logOrphans(databases)
-        await this.syncPgbouncer()
+        this.logOrphans(databases, slugs)
     }
 
     /** Servers that exist without a row are only reported: their volumes may hold customer data */
-    async logOrphans (databases) {
-        if (!this.driver.list) {
+    logOrphans (databases, slugs) {
+        if (!slugs) {
             return
         }
-        try {
-            const known = new Set(databases.map(database => database.meta?.slug))
-            for (const slug of await this.driver.list()) {
-                if (!known.has(slug)) {
-                    this.app.log.warn(`Timeseries server ${slug} has no database row, leaving it in place`)
-                }
+        const known = new Set(databases.map(database => database.meta?.slug))
+        for (const slug of slugs) {
+            if (!known.has(slug)) {
+                this.app.log.warn(`Timeseries server ${slug} has no database row, leaving it in place`)
             }
-        } catch (err) {
-            this.app.log.error(`Timeseries orphan check failed: ${err.message}`)
         }
     }
 }
