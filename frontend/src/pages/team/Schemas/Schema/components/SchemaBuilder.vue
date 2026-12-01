@@ -452,13 +452,16 @@ function setOtherFields (allowed: boolean) {
         // the width of the box and stays put, so all of it can be reached without that scroll.
         & > :deep(.overflow-auto) {
             container-type: inline-size;
-            scrollbar-gutter: stable;
         }
 
+        // The panel takes the width of its row and never widens the table itself: the box's own width counts its
+        // scrollbar, so a panel sized by that alone made a table that fits scroll sideways. The box's width is the
+        // most it gets, for when the table is wider than the box.
         :deep(.field-panel) {
             position: sticky;
             left: 0;
-            width: 100cqi;
+            width: 0;
+            min-width: min(100%, 100cqi);
         }
     }
 

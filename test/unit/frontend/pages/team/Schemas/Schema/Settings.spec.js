@@ -49,7 +49,8 @@ async function mountSettings (role, { groups = [{ id: 'g1', name: 'Energy' }, { 
             stubs: {
                 FormRow: FormRowStub,
                 FormHeading: { template: '<h1><slot /></h1>' },
-                'ff-button': { props: ['disabled'], template: '<button :disabled="disabled"><slot /></button>' }
+                'ff-button': { props: ['disabled'], template: '<button :disabled="disabled"><slot /></button>' },
+                'ff-combobox': { name: 'ff-combobox', props: ['modelValue', 'options'], template: '<div data-el="group-picker" />' }
             }
         }
     })
@@ -82,7 +83,8 @@ describe('Schema settings tab', () => {
         await edit(settings)
         expect(row(settings, 'name').find('input').element.value).toBe('Temperature')
         expect(row(settings, 'description').find('textarea').element.value).toBe('Room temperature')
-        const group = settings.findAllComponents(FormRowStub).find(r => r.attributes('data-form') === 'schema-group')
+        // a picker that can be searched, as a team can have many groups
+        const group = row(settings, 'group').findComponent({ name: 'ff-combobox' })
         expect(group.props('modelValue')).toBe('g1')
         expect(group.props('options').map(option => option.label)).toEqual(['No group', 'Energy', 'Water'])
     })
@@ -183,11 +185,22 @@ describe('Schema settings tab', () => {
 
         test('says why, and stays, when the schema can\'t be deleted', async () => {
             const { settings, schemas } = await mountSettings(Roles.Member)
-            schemas.deleteSchema.mockRejectedValue(apiError('Not Found'))
+            schemas.deleteSchema.mockRejectedValue(apiError('The schema is in use', 'invalid_request'))
             const { onConfirm } = await confirmDelete(settings)
             await onConfirm()
-            expect(Alerts.emit).toHaveBeenCalledWith('Not Found', 'warning')
+            expect(Alerts.emit).toHaveBeenCalledWith('The schema is in use', 'warning')
             expect(router.push).not.toHaveBeenCalled()
+        })
+
+        test('goes back to the list when someone else deleted the schema first', async () => {
+            const { settings, schemas } = await mountSettings(Roles.Member)
+            schemas.deleteSchema.mockRejectedValue(apiError('Not Found', 'not_found'))
+            const { onConfirm } = await confirmDelete(settings)
+            await onConfirm()
+            expect(Alerts.emit).toHaveBeenCalledWith('Schema Temperature was already deleted.', 'warning')
+            // dropping the schema drops its unsaved draft edits too, so leaving doesn't ask about them
+            expect(schemas.reset).toHaveBeenCalled()
+            expect(router.push).toHaveBeenCalledWith({ name: 'team-schemas', params: { team_slug: 'team' } })
         })
 
         test('is not offered to a Viewer', async () => {

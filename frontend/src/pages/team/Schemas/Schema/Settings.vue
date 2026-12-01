@@ -11,7 +11,12 @@
                 </template>
             </FormRow>
             <FormRow v-else :model-value="schema.description" data-form="schema-description" type="uneditable" value-empty-text="No description">Description</FormRow>
-            <FormRow v-if="editing" v-model="groupId" data-form="schema-group" :options="groupOptions">Group</FormRow>
+            <FormRow v-if="editing" data-form="schema-group">
+                Group
+                <template #input>
+                    <ff-combobox v-model="groupId" class="w-full" :options="groupOptions" />
+                </template>
+            </FormRow>
             <FormRow v-else :model-value="schema.group?.name" data-form="schema-group" type="uneditable" value-empty-text="No group">Group</FormRow>
             <div v-if="canEdit" class="flex gap-x-3" data-el="schema-settings-actions">
                 <ff-button v-if="!editing" data-action="edit-schema-settings" @click="startEditing">Edit</ff-button>
@@ -131,6 +136,12 @@ function confirmDelete () {
             Alerts.emit(`Schema ${current.name} deleted.`, 'confirmation')
             router.push({ name: 'team-schemas', params: { team_slug: team.value?.slug } })
         } catch (err) {
+            if (err.response?.data?.code === 'not_found') {
+                Alerts.emit(`Schema ${current.name} does not exist.`, 'warning')
+                schemasStore.reset()
+                router.push({ name: 'team-schemas', params: { team_slug: team.value?.slug } })
+                return
+            }
             Alerts.emit(err.response?.data?.error || 'Failed to delete the schema.', 'warning')
         }
     })

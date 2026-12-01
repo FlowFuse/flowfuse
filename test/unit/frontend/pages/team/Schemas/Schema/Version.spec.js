@@ -56,7 +56,9 @@ describe('Schema version page', () => {
         expect(page.find('[data-el="schema-builder"]').exists()).toBe(false)
         expect(JSON.parse(page.find('[data-el="json-editor"]').text())).toEqual({ type: 'object' })
         expect(page.find('[data-el="json-editor"]').attributes('data-read-only')).toBe('true')
-        expect(page.find('[data-el="version-notes"]').text()).toContain('adds unit')
+        // the notes keep to one line, with all of them in the tooltip
+        expect(page.find('[data-el="version-notes"] .truncate').text()).toBe('adds unit')
+        expect(page.find('[data-el="version-notes"] .truncate').attributes('title')).toBe('adds unit')
         expect(page.find('[data-action="back-to-versions"]').attributes('data-to')).toBe('team-schema-versions')
     })
 
