@@ -11,6 +11,8 @@ describe('Team Catalogue', function () {
         let app
         const TestObjects = { tokens: {} }
         let httpServer
+        // Packages the fake registry serves one at a time, keyed by full name
+        let registryPackages = {}
         before(async function () {
             const license = 'eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ImZkNDFmNmRjLTBmM2QtNGFmNy1hNzk0LWIyNWFhNGJmYTliZCIsInZlciI6IjIwMjQtMDMtMDQiLCJpc3MiOiJGbG93Rm9yZ2UgSW5jLiIsInN1YiI6IkZsb3dGdXNlIERldmVsb3BtZW50IiwibmJmIjoxNzMwNjc4NDAwLCJleHAiOjIwNzc3NDcyMDAsIm5vdGUiOiJEZXZlbG9wbWVudC1tb2RlIE9ubHkuIE5vdCBmb3IgcHJvZHVjdGlvbiIsInVzZXJzIjoxMCwidGVhbXMiOjEwLCJpbnN0YW5jZXMiOjEwLCJtcXR0Q2xpZW50cyI6NiwidGllciI6ImVudGVycHJpc2UiLCJkZXYiOnRydWUsImlhdCI6MTczMDcyMTEyNH0.02KMRf5kogkpH3HXHVSGprUm0QQFLn21-3QIORhxFgRE9N5DIE8YnTH_f8W_21T6TlYbDUmf4PtWyj120HTM2w'
             app = await setup({
@@ -104,6 +106,21 @@ describe('Team Catalogue', function () {
                         }
                     }
                     res.end(JSON.stringify(retVal))
+                } else {
+                    // Single package lookups and deletes, as made by the delete package route
+                    const match = /^\/(@flowfuse-[^/]+%2f[^/?]+)(?:\/-rev\/([^/?]+))?/.exec(req.url)
+                    const pkg = match && registryPackages[decodeURIComponent(match[1])]
+                    if (pkg && req.method === 'GET') {
+                        res.writeHead(200, { 'Content-Type': 'application/json' })
+                        res.end(JSON.stringify(pkg))
+                    } else if (pkg && req.method === 'DELETE' && match[2] === pkg._rev) {
+                        delete registryPackages[pkg.name]
+                        res.writeHead(200, { 'Content-Type': 'application/json' })
+                        res.end('{}')
+                    } else {
+                        res.writeHead(404, { 'Content-Type': 'application/json' })
+                        res.end('{}')
+                    }
                 }
             })
             httpServer.listen(9752)
@@ -445,6 +462,69 @@ describe('Team Catalogue', function () {
                 })
                 response.statusCode.should.equal(401)
                 response.json().should.have.property('code', 'unauthorized')
+            })
+        })
+        describe('Delete Package', function () {
+            let packageName
+            beforeEach(function () {
+                packageName = `@flowfuse-${app.team.hashid}/three`
+                registryPackages = {
+                    [packageName]: {
+                        _id: packageName,
+                        name: packageName,
+                        _rev: '3-abc123',
+                        'dist-tags': { latest: '1.1.0' },
+                        versions: {
+                            '1.0.0': { name: packageName, version: '1.0.0' },
+                            '1.1.0': { name: packageName, version: '1.1.0' }
+                        }
+                    }
+                }
+            })
+            it('Owner can delete a package and the deletion is audit logged', async function () {
+                const response = await app.inject({
+                    method: 'DELETE',
+                    url: `/api/v1/teams/${app.team.hashid}/npm/packages/three`,
+                    cookies: { sid: TestObjects.tokens.bob }
+                })
+                response.statusCode.should.equal(200)
+                response.json().should.have.property('status', 'okay')
+                registryPackages.should.not.have.property(packageName)
+
+                const log = await app.db.models.AuditLog.findOne({
+                    where: { event: 'team.package.unpublished' },
+                    order: [['id', 'DESC']]
+                })
+                should.exist(log)
+                log.entityId.should.equal(app.team.id.toString())
+                JSON.parse(log.body).should.have.property('pkg', { name: packageName })
+            })
+            it('Member cannot delete a package', async function () {
+                const response = await app.inject({
+                    method: 'DELETE',
+                    url: `/api/v1/teams/${app.team.hashid}/npm/packages/three`,
+                    cookies: { sid: TestObjects.tokens.chris }
+                })
+                response.statusCode.should.equal(403)
+                registryPackages.should.have.property(packageName)
+            })
+            it('Returns 404 for a package that does not exist', async function () {
+                const response = await app.inject({
+                    method: 'DELETE',
+                    url: `/api/v1/teams/${app.team.hashid}/npm/packages/missing`,
+                    cookies: { sid: TestObjects.tokens.bob }
+                })
+                response.statusCode.should.equal(404)
+                response.json().should.have.property('code', 'not_found')
+                registryPackages.should.have.property(packageName)
+            })
+            it('Rejects a name that reaches outside the team scope', async function () {
+                const response = await app.inject({
+                    method: 'DELETE',
+                    url: `/api/v1/teams/${app.team.hashid}/npm/packages/${encodeURIComponent('@flowfuse-foo/two')}`,
+                    cookies: { sid: TestObjects.tokens.bob }
+                })
+                response.statusCode.should.equal(400)
             })
         })
     })

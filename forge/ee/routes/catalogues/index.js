@@ -1,4 +1,5 @@
 const axios = require('axios')
+const { unpublish } = require('libnpmpublish')
 const semver = require('semver')
 
 const subflow = require('./lib/subflow')
@@ -67,6 +68,70 @@ module.exports = async function (app) {
         } catch (err) {
             reply.status(500).send({ error: 'unknown_error', message: err.toString() })
         }
+    })
+
+    /**
+     * Delete one of the team's npm packages, including all of its versions
+     * @name /api/v1/teams/:teamId/npm/packages/:packageName
+     * @static
+     * @memberof forge.routes.api.team.npm
+     */
+    app.delete('/npm/packages/:packageName', {
+        preHandler: app.needsPermission('team:packages:manage'),
+        schema: {
+            summary: 'Deletes a private package owned by this team, including all of its versions',
+            tags: ['NPM Packages'],
+            params: {
+                type: 'object',
+                properties: {
+                    teamId: { type: 'string' },
+                    // The name without the team scope, the scope is always this team's
+                    packageName: { type: 'string', pattern: '^[a-z0-9][a-z0-9._~-]*$' }
+                }
+            },
+            response: {
+                200: {
+                    $ref: 'APIStatus'
+                },
+                '4xx': {
+                    $ref: 'APIError'
+                },
+                500: {
+                    $ref: 'APIError'
+                }
+            }
+        }
+    }, async (request, reply) => {
+        const registry = app.config.npmRegistry?.url
+        if (!registry) {
+            reply.status(412).send({ code: 'npm_not_configured', error: 'NPM not configured' })
+            return
+        }
+        const { username, password } = app.config.npmRegistry.admin
+        const name = `@flowfuse-${request.team.hashid}/${request.params.packageName}`
+
+        try {
+            // The registry treats deleting a missing package as a success, so check it exists first
+            const existing = await axios.get(`${registry}/${name.replace('/', '%2f')}`, {
+                auth: { username, password },
+                validateStatus: status => status === 200 || status === 404
+            })
+            if (existing.status === 404) {
+                reply.status(404).send({ code: 'not_found', error: 'Not Found' })
+                return
+            }
+
+            await unpublish(name, {
+                registry,
+                forceAuth: { auth: Buffer.from(`${username}:${password}`).toString('base64') }
+            })
+        } catch (err) {
+            reply.status(500).send({ code: 'unexpected_error', error: err.toString() })
+            return
+        }
+
+        await app.auditLog.Team.team.package.unpublished(request.session.User, null, request.team, { name })
+        reply.send({ status: 'okay' })
     })
 
     /**
