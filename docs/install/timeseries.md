@@ -26,7 +26,7 @@ Everything uses the QuestDB Wire Protocol (QWP), which needs QuestDB 10.0 or lat
 
 1. A team owner asks for a database through the API. FlowFuse asks the container driver to create one QuestDB server for that team, with a volume of its own and a generated user name and password.
 2. Hosted instances reach the server on the platform's internal network.
-3. Devices connect to a public host name, `<random name>.ts.<domain>`, which only lets `/ping`, `/write/v4` and `/read/v1` through. Everything else, including the REST API, the web console and ILP over HTTP, answers `404`.
+3. Devices connect to a public host name, `<random name>.<domain>`, which only lets `/ping`, `/write/v4` and `/read/v1` through. Everything else, including the REST API, the web console and ILP over HTTP, answers `404`.
 4. Team owners can instead connect a QuestDB server that they run. FlowFuse stores the details and never touches that server.
 
 The container driver creates and manages the servers, the same driver that runs the hosted instances (`@flowfuse/driver-docker` or `@flowfuse/driver-kubernetes`). There is no separate time-series driver. The feature offers managed servers when the driver supports them. The platform-wide settings are in the `timeseries` section of `flowforge.yml` and the driver's settings are in `driver.options.timeseries`.
@@ -71,7 +71,7 @@ driver:
   options:
     timeseries:
       namespace: flowfuse-timeseries
-      domain: example.com
+      domain: ts.example.com
 ```
 
 On Docker Compose and Helm, the platform's own configuration file is generated from variables or chart values, so you rarely edit this by hand. See the sections for [Docker](#docker) and [Kubernetes](#kubernetes).
@@ -99,7 +99,7 @@ The driver reads its own settings from `driver.options.timeseries`.
 
 | Key | Docker | Kubernetes | Description |
 |-----|--------|------------|-------------|
-| `domain` | Yes | Yes | Parent domain for the public host names. A team's server is `<random name>.ts.<domain>` |
+| `domain` | Yes | Yes | Parent domain for the public host names. A team's server is `<random name>.<domain>`. Docker Compose sets `ts.<DOMAIN>` and the Helm chart defaults to `ts.<forge.domain>` |
 | `network` | Yes | | Compose network the servers join. By default the network labelled `com.docker.compose.network=flowforge` is used |
 | `letsencrypt` | Yes | | Ask the nginx-proxy companion for a certificate for each team host name |
 | `tls` | Yes | | Whether team host names are served over HTTPS. Decides whether devices are given `wss` or `ws`. Defaults to the value of `letsencrypt` |
@@ -107,7 +107,7 @@ The driver reads its own settings from `driver.options.timeseries`.
 | `namespace` | | Yes | Namespace for the servers. Defaults to `flowfuse-timeseries` and must not be the platform's own namespace |
 | `storageClass` | | Yes | StorageClass for each team's volume. Defaults to the cluster default |
 | `snapshotClass` | | Yes | VolumeSnapshotClass for the snapshots. Defaults to the cluster default |
-| `ingressClass` | | Yes | Ingress class for the team host names |
+| `ingressClass` | | Yes | Ingress class for the team host names. The Helm value is `forge.timeseries.ingressClassName` |
 | `ingressAnnotations` | | Yes | Annotations added to each team's Ingress |
 | `tlsSecretName` | | Yes | TLS Secret for the team host names, typically a wildcard certificate for `*.<domain>` |
 | `nodeSelector`, `tolerations` | | Yes | Scheduling for the QuestDB pods |
@@ -198,8 +198,8 @@ Prerequisites:
 
 1. A StorageClass backed by block storage, such as EBS. QuestDB does not support NFS or EFS. Use `forge.timeseries.storageClass`, and a class with `allowVolumeExpansion: true` if teams will resize to bigger disks.
 2. `vm.max_map_count=1048576` on every node that runs QuestDB. It is a node setting and cannot be set from a pod. Set it in the node image or launch template, or with a privileged DaemonSet. Use `forge.timeseries.nodeSelector` and `tolerations` to keep QuestDB on nodes that have it.
-3. Wildcard DNS for `*.ts.<domain>` pointing at your ingress controller, and a wildcard certificate for it. Put the certificate in a Secret in the time-series namespace and name it in `forge.timeseries.tlsSecretName`.
-4. The namespace of your ingress controller, in `forge.timeseries.networkPolicy.ingressControllerNamespace` (default `ingress-nginx`). The NetworkPolicy admits the ingress controller from that namespace only.
+3. Wildcard DNS for `*.<domain>` pointing at your ingress controller, where `<domain>` is `forge.timeseries.domain` (by default `ts.<forge.domain>`), and a wildcard certificate for it. Put the certificate in a Secret in the time-series namespace and name it in `forge.timeseries.tlsSecretName`.
+4. The namespace of your ingress controller, in `forge.timeseries.ingressNamespace` (the driver defaults to `ingress-nginx`). The NetworkPolicy admits the ingress controller from that namespace only. The ingress controller must pass WebSocket upgrades and allow long read timeouts for the team host names.
 5. For backups, a CSI driver with snapshot support and a VolumeSnapshotClass. See [Backups](#backups).
 
 Enable the feature in your Helm values:
@@ -212,7 +212,7 @@ forge:
     tlsSecretName: ts-wildcard-tls
 ```
 
-The chart creates the namespace (when `createNamespace` is true), a Role that lets the platform manage the servers in it, and renders the driver settings into `driver.options.timeseries`. Every value is listed in the [Helm chart README](https://github.com/FlowFuse/helm/blob/main/helm/flowfuse/README.md).
+The chart creates the namespace (when `forge.timeseries.createNamespace` is true), a Role and RoleBinding that let the platform manage the servers in it, and renders the platform settings into the top-level `timeseries` block and the Kubernetes settings into `driver.options.timeseries`. With `forge.timeseries.shared` set, it renders neither the namespace nor the Role. Every value is listed in the [Helm chart README](https://github.com/FlowFuse/helm/blob/main/helm/flowfuse/README.md).
 
 The NetworkPolicy denies all other traffic to QuestDB pods. It admits the hosted instances' namespace, the platform's namespace and the ingress controller's namespace. The policy only takes effect if your cluster's network plugin enforces NetworkPolicy. Any instance can reach any team's server inside the cluster, so the per-team credentials are the boundary there. Hosted instances reach a server at `<service>.<namespace>.svc:9000`, since they run in another namespace.
 

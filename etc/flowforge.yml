@@ -177,7 +177,7 @@ rate_limits:
 #       #   instanceNamespace, forgeNamespace, ingressNamespace
 #       # docker: domain, network, letsencrypt, tls, vhostDir
 #       namespace: flowfuse-timeseries
-#       domain: example.com
+#       domain: ts.example.com
 
 #################################################
 # Create Default Admin                          #

@@ -137,7 +137,7 @@ For a managed database the answer depends on where Node-RED runs:
 | | Endpoint |
 |---|----------|
 | Hosted instances | `ws` directly to the server on the platform's internal network |
-| Devices | `wss` or `ws` to the database's public host name, `<random name>.ts.<platform domain>` |
+| Devices | `wss` or `ws` to the database's public host name, `<random name>.<time-series domain>`, set by the platform administrator |
 
 Writes and queries use the same endpoint. Devices never receive the internal addresses. An external database gives the same details to instances and devices, exactly as you entered them.
 
