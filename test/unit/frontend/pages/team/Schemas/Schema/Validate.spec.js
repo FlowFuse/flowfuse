@@ -42,7 +42,8 @@ function mountPage ({ query = {}, draft = true, published = true } = {}) {
                 'ff-data-table-row': { template: '<tr><slot /></tr>' },
                 'ff-data-table-cell': { template: '<td><slot /></td>' },
                 'ff-button': { props: ['to', 'disabled'], template: '<button :disabled="disabled"><slot /></button>' },
-                ToggleButtonGroup: { props: ['modelValue', 'buttons'], emits: ['update:modelValue'], template: '<div data-el="toggle" :data-value="modelValue"><button v-for="b in buttons" :key="b.value" :data-target="b.value" @click="$emit(\'update:modelValue\', b.value)">{{ b.title }}</button></div>' }
+                ToggleButtonGroup: { props: ['modelValue', 'buttons'], emits: ['update:modelValue'], template: '<div data-el="toggle" :data-value="modelValue"><button v-for="b in buttons" :key="b.value" :data-target="b.value" @click="$emit(\'update:modelValue\', b.value)">{{ b.title }}</button></div>' },
+                JsonEditor: { name: 'JsonEditor', props: ['modelValue', 'readOnly'], emits: ['update:modelValue'], template: '<textarea :value="modelValue" :data-read-only="readOnly" @input="$emit(\'update:modelValue\', $event.target.value)" />' }
             }
         }
     })
@@ -60,6 +61,13 @@ describe('Validate a message page', () => {
         vi.clearAllMocks()
         pause.held = false
         pause.calls = []
+    })
+
+    test('takes the message in an editable JSON editor', () => {
+        const { page } = mountPage()
+        const editor = page.findComponent({ name: 'JsonEditor' })
+        expect(editor.exists()).toBe(true)
+        expect(editor.attributes('data-read-only')).toBe('false')
     })
 
     test('checks against the draft by default, offering the latest published version too', () => {

@@ -109,6 +109,8 @@ onMounted(async () => {
         automaticLayout: true,
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
+        overviewRulerBorder: false,
+        hideCursorInOverviewRuler: true,
         fixedOverflowWidgets: true,
         useShadowDOM: false,
         scrollbar: { alwaysConsumeMouseWheel: false }
