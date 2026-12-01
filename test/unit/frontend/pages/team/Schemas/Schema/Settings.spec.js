@@ -197,7 +197,7 @@ describe('Schema settings tab', () => {
             schemas.deleteSchema.mockRejectedValue(apiError('Not Found', 'not_found'))
             const { onConfirm } = await confirmDelete(settings)
             await onConfirm()
-            expect(Alerts.emit).toHaveBeenCalledWith('Schema Temperature was already deleted.', 'warning')
+            expect(Alerts.emit).toHaveBeenCalledWith('Schema Temperature does not exist.', 'warning')
             // dropping the schema drops its unsaved draft edits too, so leaving doesn't ask about them
             expect(schemas.reset).toHaveBeenCalled()
             expect(router.push).toHaveBeenCalledWith({ name: 'team-schemas', params: { team_slug: 'team' } })
