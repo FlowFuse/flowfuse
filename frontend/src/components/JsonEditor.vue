@@ -17,10 +17,12 @@ const props = withDefaults(defineProps<{
     markers?: { offset: number, length: number, message: string }[]
     fit?: boolean
     schema?: Record<string, unknown> | null
+    ariaLabel?: string
 }>(), {
     markers: () => [],
     fit: false,
-    schema: null
+    schema: null,
+    ariaLabel: undefined
 })
 
 const text = defineModel<string>({ required: true })
@@ -85,6 +87,7 @@ onMounted(async () => {
         language: 'json',
         theme: 'flowfuse',
         readOnly: props.readOnly,
+        ariaLabel: props.ariaLabel,
         automaticLayout: true,
         minimap: { enabled: false },
         scrollBeyondLastLine: false,

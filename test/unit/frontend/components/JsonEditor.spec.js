@@ -69,6 +69,11 @@ describe('JsonEditor', () => {
         expect(options.schemas[0].uri).toBe(`${lastModelUri()}.schema.json`)
     })
 
+    test('gives the editor the label it is given, for screen readers', async () => {
+        await mountEditor({ ariaLabel: 'Message payload' })
+        expect(monaco.api.editor.create.mock.calls.at(-1)[1].ariaLabel).toBe('Message payload')
+    })
+
     test('checks no schema when none is given', async () => {
         await mountEditor()
         expect(lastOptions().schemas ?? []).toEqual([])

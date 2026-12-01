@@ -43,7 +43,7 @@ function mountPage ({ query = {}, draft = true, published = true } = {}) {
                 'ff-data-table-cell': { template: '<td><slot /></td>' },
                 'ff-button': { props: ['to', 'disabled'], template: '<button :disabled="disabled"><slot /></button>' },
                 ToggleButtonGroup: { props: ['modelValue', 'buttons'], emits: ['update:modelValue'], template: '<div data-el="toggle" :data-value="modelValue"><button v-for="b in buttons" :key="b.value" :data-target="b.value" @click="$emit(\'update:modelValue\', b.value)">{{ b.title }}</button></div>' },
-                JsonEditor: { name: 'JsonEditor', props: ['modelValue', 'readOnly', 'schema'], emits: ['update:modelValue'], template: '<textarea :value="modelValue" :data-read-only="readOnly" @input="$emit(\'update:modelValue\', $event.target.value)" />' }
+                JsonEditor: { name: 'JsonEditor', props: ['modelValue', 'readOnly', 'schema', 'ariaLabel'], emits: ['update:modelValue'], template: '<textarea :value="modelValue" :data-read-only="readOnly" @input="$emit(\'update:modelValue\', $event.target.value)" />' }
             }
         }
     })
@@ -68,6 +68,7 @@ describe('Validate a message page', () => {
         const editor = page.findComponent({ name: 'JsonEditor' })
         expect(editor.exists()).toBe(true)
         expect(editor.attributes('data-read-only')).toBe('false')
+        expect(editor.props('ariaLabel')).toBe('Message payload')
     })
 
     test('checks the message in the editor against the schema it is checked against', async () => {
