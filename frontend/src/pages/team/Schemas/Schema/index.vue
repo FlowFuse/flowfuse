@@ -19,6 +19,7 @@
                                 :disabled="!!saveBlocked" :title="saveBlocked || undefined" @click="saveDraft"
                             >
                                 Save draft
+                                <span v-if="saveBlocked" class="sr-only">({{ saveBlocked }})</span>
                             </ff-button>
                             <ff-button
                                 v-if="canPublish" data-action="publish" :disabled="!!publishBlocked"
