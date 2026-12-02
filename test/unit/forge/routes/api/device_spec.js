@@ -2824,6 +2824,57 @@ describe('Device API', async function () {
             body.features.should.have.property('shared-library', true)
             body.features.should.have.property('tables', true)
         })
+        describe('schemas feature', function () {
+            async function setEnableAllFeatures (enabled) {
+                const teamType = await app.db.models.TeamType.findOne({ where: { name: 'starter' } })
+                const properties = teamType.properties
+                properties.enableAllFeatures = enabled
+                teamType.properties = properties
+                await teamType.save()
+            }
+            async function getSchemasFeature () {
+                await setupProjectWithSnapshot(true)
+                const device = await createDevice({ name: 'Ad1', type: 'Ad1_type', team: TestObjects.ATeam.hashid, as: TestObjects.tokens.alice })
+                const dbDevice = await app.db.models.Device.byId(device.id)
+                dbDevice.setProject(TestObjects.deviceProject)
+                const deviceSettings = await TestObjects.deviceProject.getSetting('deviceSettings')
+                dbDevice.targetSnapshotId = deviceSettings?.targetSnapshot
+                await dbDevice.save()
+                const body = await getLiveSettings(device)
+                body.should.have.property('features').and.be.an.Object()
+                return body.features.schemas
+            }
+            let originalTeamTypeProperties
+            beforeEach(async function () {
+                const teamType = await app.db.models.TeamType.findOne({ where: { name: 'starter' } })
+                originalTeamTypeProperties = JSON.parse(JSON.stringify(teamType.properties))
+            })
+            afterEach(async function () {
+                const teamType = await app.db.models.TeamType.findOne({ where: { name: 'starter' } })
+                teamType.properties = originalTeamTypeProperties
+                await teamType.save()
+                app.config.features.register('schemas', false, true)
+            })
+            it('is true when the platform and team type enable schemas', async function () {
+                app.config.features.register('schemas', true, true)
+                await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                const schemas = await getSchemasFeature()
+                schemas.should.equal(true)
+            })
+            it('is false when the platform does not enable schemas', async function () {
+                app.config.features.register('schemas', false, true)
+                await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                const schemas = await getSchemasFeature()
+                schemas.should.equal(false)
+            })
+            it('is false when the team type does not enable schemas', async function () {
+                app.config.features.register('schemas', true, true)
+                await setEnableAllFeatures(false)
+                await enableTeamTypeFeatureFlag(app, false, 'schemas')
+                const schemas = await getSchemasFeature()
+                schemas.should.equal(false)
+            })
+        })
         it('device downloads settings with editor version specified', async function () {
             const device = await createDevice({ name: 'Ad1', type: 'Ad1_type', team: TestObjects.ATeam.hashid, as: TestObjects.tokens.alice })
             const dbDevice = await app.db.models.Device.byId(device.id)
