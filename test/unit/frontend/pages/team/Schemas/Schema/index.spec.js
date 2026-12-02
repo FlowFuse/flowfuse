@@ -12,15 +12,18 @@ import { useDataFarmSchemasStore } from '../../../../../../../frontend/src/store
 import { useUxDialogStore } from '../../../../../../../frontend/src/stores/ux-dialog.js'
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
-const edit = vi.hoisted(() => ({ text: '', notes: '' }))
+const edit = vi.hoisted(() => ({ text: '' }))
+const importJson = vi.hoisted(() => vi.fn())
 const routeGuard = vi.hoisted(() => ({ leave: null, update: null }))
 const route = vi.hoisted(() => ({ params: {} }))
 
 const EditorStub = {
-    props: ['schemaText', 'notes', 'editorProblems', 'markers', 'draft', 'latestPublished', 'readOnly'],
-    emits: ['update:schemaText', 'update:notes', 'update:editorProblems'],
-    template: '<div><button data-test="set-text" @click="$emit(\'update:schemaText\', edit.text)" /><button data-test="set-notes" @click="$emit(\'update:notes\', edit.notes)" /><span data-test="markers">{{ markers.length }}</span></div>',
-    data: () => ({ edit })
+    props: ['schemaText', 'editorProblems', 'markers', 'draft', 'latestPublished', 'readOnly'],
+    emits: ['update:schemaText', 'update:editorProblems'],
+    expose: ['canImport', 'importJson'],
+    template: '<div><button data-test="set-text" @click="$emit(\'update:schemaText\', edit.text)" /><span data-test="markers">{{ markers.length }}</span></div>',
+    data: () => ({ edit, canImport: true }),
+    methods: { importJson }
 }
 
 vi.mock('vue-router', () => ({
@@ -60,7 +63,9 @@ function mountPage (role, { draft = null, latestPublished = null, loadError = nu
             stubs: {
                 'ff-page': { template: '<div><slot name="header" /><slot /></div>' },
                 'ff-page-header': { template: '<div><slot name="status" /><slot name="context" /><slot name="tools" /></div>' },
-                'ff-button': { props: ['disabled', 'to'], template: '<button :disabled="disabled" :data-to="to && JSON.stringify(to)"><slot /></button>' },
+                'ff-button': { props: ['disabled', 'to', 'title'], template: '<button :disabled="disabled" :title="title" :data-to="to && JSON.stringify(to)"><slot /></button>' },
+                'ff-kebab-menu': { template: '<div><slot /></div>' },
+                'ff-kebab-item': { props: ['label'], emits: ['click'], template: '<button @click="$emit(\'click\')">{{ label }}</button>' },
                 'router-view': { setup: (_, { slots }) => () => slots.default({ Component: EditorStub }) },
                 StatusBadge: { props: ['text'], template: '<span data-el="schema-status">{{ text }}</span>' }
             }
@@ -153,9 +158,31 @@ describe('Team Schema page', () => {
 
     test('enables Save once the draft has unsaved edits', async () => {
         const { page } = mountPage(Roles.Member, { draft: DRAFT })
-        edit.notes = 'new notes'
-        await page.find('[data-test="set-notes"]').trigger('click')
+        expect(page.find('[data-action="save-draft"]').attributes('title')).toBe('No changes to save')
+        await setText(page, '{"type": "string"}')
         expect(page.find('[data-action="save-draft"]').attributes('disabled')).toBeUndefined()
+        expect(page.find('[data-action="save-draft"]').attributes('title')).toBeUndefined()
+    })
+
+    test('says why Save and Publish are disabled while the schema has problems', async () => {
+        const { page } = mountPage(Roles.Member, { draft: DRAFT })
+        await setText(page, JSON.stringify({ properties: { a: { $ref: '#' } } }))
+        expect(page.find('[data-action="save-draft"]').attributes('title')).toBe('Fix the problems in the schema first')
+        expect(page.find('[data-action="publish"]').attributes('title')).toBe('Fix the problems in the schema first')
+    })
+
+    test('imports a file into the Draft tab from the menu', async () => {
+        const { page } = mountPage(Roles.Member, { draft: DRAFT })
+        await flushPromises()
+        await page.find('[data-action="import-json"]').trigger('click')
+        expect(importJson).toHaveBeenCalled()
+    })
+
+    test('says that discarding deletes the draft and where the schema stays', async () => {
+        const { page } = mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED })
+        Dialog.showAsync.mockResolvedValue('cancel')
+        await page.find('[data-action="discard-draft"]').trigger('click')
+        expect(Dialog.showAsync).toHaveBeenCalledWith(expect.objectContaining({ text: 'Delete this draft? All its changes are lost, saved or not. The schema stays at version 1.2.0.' }))
     })
 
     test('disables Save and Publish when the draft uses a reference', async () => {
@@ -166,14 +193,6 @@ describe('Team Schema page', () => {
         expect(page.find('[data-action="publish"]').attributes('disabled')).toBeDefined()
     })
 
-    test('blocks Publish but not Save while the saved draft has problems from the backend', async () => {
-        const { page } = mountPage(Roles.Member, { draft: { ...DRAFT, problems: [{ path: '/type', message: 'must be equal to one of the allowed values' }] } })
-        edit.notes = 'new notes'
-        await page.find('[data-test="set-notes"]').trigger('click')
-        expect(page.find('[data-action="save-draft"]').attributes('disabled')).toBeUndefined()
-        expect(page.find('[data-action="publish"]').attributes('disabled')).toBeDefined()
-    })
-
     test('ignores a root $id the backend strips when deciding whether to save before publishing', async () => {
         const { page, schemas } = mountPage(Roles.Member, { draft: DRAFT })
         edit.text = JSON.stringify({ $id: 'urn:x', ...DRAFT.schema })
@@ -181,14 +200,6 @@ describe('Team Schema page', () => {
         await publishFrom(page)
         expect(schemas.saveDraft).not.toHaveBeenCalled()
         expect(schemas.publishDraft).toHaveBeenCalled()
-    })
-
-    test('keeps showing backend problems when only the notes change', async () => {
-        const { page } = mountPage(Roles.Member, { draft: { ...DRAFT, problems: [{ path: '/type', message: 'bad type' }] } })
-        edit.notes = 'new notes'
-        await page.find('[data-test="set-notes"]').trigger('click')
-        expect(page.find('[data-test="markers"]').text()).toBe('1')
-        expect(page.find('[data-action="publish"]').attributes('disabled')).toBeDefined()
     })
 
     test('hides backend problems while the document has unsaved edits', async () => {
@@ -305,32 +316,15 @@ describe('Team Schema page', () => {
         expect(dialogStore.updateDialogPayload).not.toHaveBeenCalledWith(expect.objectContaining({ error: 'The draft was published or discarded by another request' }))
     })
 
-    test('keeps unsaved notes when the same draft is reloaded', async () => {
-        const { page, schemas } = mountPage(Roles.Member, { draft: { ...DRAFT, notes: 'saved' } })
-        page.vm.notes = 'typed, not saved'
-        schemas.activeDraft = { ...DRAFT, notes: 'saved' }
-        await flushPromises()
-        expect(page.vm.notes).toBe('typed, not saved')
-    })
-
     test('shows an unsaved changes badge until the edits match the saved draft', async () => {
         const { page, schemas } = mountPage(Roles.Member, { draft: { ...DRAFT, notes: 'saved' } })
         await flushPromises()
         expect(page.find('[data-el="schema-unsaved"]').exists()).toBe(false)
-        edit.notes = 'new notes'
-        await page.find('[data-test="set-notes"]').trigger('click')
+        await setText(page, '{"type": "string"}')
         expect(page.find('[data-el="schema-unsaved"]').exists()).toBe(true)
-        schemas.activeDraft = { ...DRAFT, notes: 'new notes' }
+        schemas.activeDraft = { ...DRAFT, schema: { type: 'string' }, notes: 'saved' }
         await flushPromises()
         expect(page.find('[data-el="schema-unsaved"]').exists()).toBe(false)
-    })
-
-    test('clears the notes when the draft goes away', async () => {
-        const { page, schemas } = mountPage(Roles.Member, { draft: { ...DRAFT, notes: 'saved' } })
-        page.vm.notes = 'typed, not saved'
-        schemas.activeDraft = null
-        await flushPromises()
-        expect(page.vm.notes).toBe('')
     })
 
     test('goes back to the schema list when an action finds the schema gone', async () => {
@@ -512,15 +506,12 @@ describe('Team Schema page', () => {
             return false
         })
         Dialog.showAsync.mockResolvedValue('confirm')
-        edit.notes = 'my notes'
-        await page.find('[data-test="set-notes"]').trigger('click')
         await setText(page, '{"type": "string"}')
         await page.find('[data-action="save-draft"]').trigger('click')
         await flushPromises()
         expect(Alerts.emit).not.toHaveBeenCalledWith('New draft started with your changes.', 'confirmation')
         expect(Alerts.emit).toHaveBeenCalledWith('Someone else already started a new draft. Your changes are in the editor but are not saved.', 'warning')
         expect(JSON.parse(page.findComponent(EditorStub).props('schemaText'))).toEqual({ type: 'string' })
-        expect(page.findComponent(EditorStub).props('notes')).toBe('my notes')
         expect(page.find('[data-action="save-draft"]').attributes('disabled')).toBeUndefined()
     })
 
@@ -656,8 +647,10 @@ describe('Team Schema page', () => {
     describe('the actions each page gets', () => {
         const actions = (page) => page.findAll('[data-action]').map(button => button.attributes('data-action'))
 
-        test('the Draft tab has the draft buttons', () => {
-            expect(actions(mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED }).page)).toEqual(['discard-draft', 'save-draft', 'publish'])
+        test('the Draft tab has the draft buttons', async () => {
+            const { page } = mountPage(Roles.Member, { draft: DRAFT, latestPublished: PUBLISHED })
+            await flushPromises()
+            expect(actions(page)).toEqual(['save-draft', 'publish', 'import-json', 'discard-draft'])
         })
 
         test('the Published tab has no draft buttons, even when there is a draft', () => {

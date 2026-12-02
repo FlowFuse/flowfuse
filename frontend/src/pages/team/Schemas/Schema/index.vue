@@ -13,25 +13,23 @@
                 <template #tools>
                     <!-- each action shows only on the pages that have what it acts on -->
                     <div class="schema-header-tools flex gap-2">
-                        <ff-button
-                            v-if="editingDraft && onDraft" kind="secondary" data-action="discard-draft"
-                            @click="confirmDiscard"
-                        >
-                            Discard draft
-                        </ff-button>
                         <template v-if="editingDraft && onDraft">
                             <ff-button
                                 kind="secondary" data-action="save-draft"
-                                :disabled="!canSave || !hasUnsavedChanges" @click="saveDraft"
+                                :disabled="!!saveBlocked" :title="saveBlocked || undefined" @click="saveDraft"
                             >
                                 Save draft
                             </ff-button>
                             <ff-button
-                                v-if="canPublish" data-action="publish" :disabled="!canSave || problemCount > 0"
-                                @click="showPublishDialog"
+                                v-if="canPublish" data-action="publish" :disabled="!!publishBlocked"
+                                :title="publishBlocked || undefined" @click="showPublishDialog"
                             >
                                 Publish
                             </ff-button>
+                            <ff-kebab-menu data-el="draft-menu">
+                                <ff-kebab-item v-if="tab?.canImport" label="Import .json" data-action="import-json" @click="tab.importJson()" />
+                                <ff-kebab-item label="Discard draft" kind="danger" data-action="discard-draft" @click="confirmDiscard" />
+                            </ff-kebab-menu>
                         </template>
                         <ff-button
                             v-if="canEdit && (viewedVersion || (!draft && latestPublished && (onPublished || onVersions)))"
@@ -52,7 +50,7 @@
         <router-view v-slot="{ Component }">
             <component
                 :is="Component"
-                v-model:notes="notes"
+                ref="tab"
                 v-model:schema-text="schemaText"
                 v-model:editor-problems="editorProblems"
                 :markers="markers"
@@ -101,10 +99,10 @@ const { featuresCheck } = storeToRefs(useAccountSettingsStore())
 const { hasPermission } = usePermissions()
 const { team } = storeToRefs(useContextStore())
 
-const notes = ref('')
 const schemaText = ref('')
 const editorProblems = ref(0)
 const publishing = ref(false)
+const tab = ref<{ canImport?: boolean, importJson?: () => void } | null>(null)
 
 watch(() => route.params.schemaId, async (schemaId) => {
     try {
@@ -115,7 +113,6 @@ watch(() => route.params.schemaId, async (schemaId) => {
     }
 }, { immediate: true })
 watch([schemaHydrated, () => schema.value?.id, () => !!draft.value, () => latestPublished.value?.version], () => {
-    notes.value = draft.value?.notes ?? ''
     schemaText.value = JSON.stringify(draft.value?.schema ?? latestPublished.value?.schema ?? {}, null, 2)
     // the editor's count was for the text this replaces, and the editor may not be on screen to count again
     editorProblems.value = 0
@@ -178,12 +175,15 @@ const schemaChanged = computed(() => {
     const { $id: _rootId, ...schema } = parsedSchema.value
     return canonicalJson(schema) !== canonicalJson(draft.value.schema)
 })
-const hasUnsavedChanges = computed(() => schemaChanged.value || (!!draft.value && notes.value !== (draft.value.notes ?? '')))
+const hasUnsavedChanges = schemaChanged
 const draftProblems = computed(() => draft.value && !schemaChanged.value ? locateDraftProblems(schemaText.value, draft.value.problems) : [])
 const shapeProblems = computed(() => findShapeProblems(schemaText.value))
 const markers = computed(() => [...shapeProblems.value, ...referenceProblems.value, ...draftProblems.value])
 // Monaco only counts these markers once it has loaded
 const problemCount = computed(() => Math.max(editorProblems.value, markers.value.length))
+const FIX_PROBLEMS = 'Fix the problems in the schema first'
+const saveBlocked = computed(() => !canSave.value ? FIX_PROBLEMS : !hasUnsavedChanges.value ? 'No changes to save' : '')
+const publishBlocked = computed(() => !canSave.value || problemCount.value > 0 ? FIX_PROBLEMS : '')
 
 const badge = computed(() => {
     if (draft.value && !viewedVersion.value) return { status: 'info', text: 'Draft' }
@@ -212,8 +212,8 @@ async function confirmDiscard () {
     const result = await Dialog.showAsync({
         header: 'Discard draft',
         text: latestPublished.value
-            ? `Discard your changes? The schema goes back to version ${latestPublished.value.version}.`
-            : 'Discard this draft? The schema has no published version to go back to.',
+            ? `Delete this draft? All its changes are lost, saved or not. The schema stays at version ${latestPublished.value.version}.`
+            : 'Delete this draft? All its changes are lost, saved or not, and the schema has no published version.',
         confirmLabel: 'Discard',
         kind: 'danger'
     })
@@ -251,7 +251,6 @@ async function offerNewDraft (changes: { schema: Record<string, unknown>, notes:
         // once it has taken that draft's text, so they are not lost and it is up to the user to save over it.
         await nextTick()
         schemaText.value = JSON.stringify(changes.schema, null, 2)
-        notes.value = changes.notes
         Alerts.emit('Someone else already started a new draft. Your changes are in the editor but are not saved.', 'warning')
     } catch (err) {
         if (movedOn()) return
@@ -260,7 +259,7 @@ async function offerNewDraft (changes: { schema: Record<string, unknown>, notes:
 }
 
 async function saveDraft () {
-    const changes = { schema: parsedSchema.value!, notes: notes.value }
+    const changes = { schema: parsedSchema.value!, notes: draft.value?.notes ?? '' }
     try {
         await schemasStore.saveDraft(changes)
         Alerts.emit('Draft saved.', 'confirmation')
@@ -286,7 +285,7 @@ const publishDialogVersions = () => ({ latestVersion: latestPublished.value?.ver
 
 function showPublishDialog () {
     if (publishing.value) return Alerts.emit('A publish is still in progress.', 'warning')
-    let form = { version: '', notes: notes.value }
+    let form = { version: '', notes: draft.value?.notes ?? '' }
     // set when the dialog is cancelled while a publish is still running, which can't be taken back
     let cancelled = false
     Dialog.show({
@@ -295,7 +294,7 @@ function showPublishDialog () {
         closeOnConfirm: false,
         is: {
             component: markRaw(PublishSchemaDialog),
-            payload: { ...publishDialogVersions(), draftNotes: notes.value, error: '', publishing: false },
+            payload: { ...publishDialogVersions(), draftNotes: form.notes, error: '', publishing: false },
             on: {
                 change: (value: { version: string, notes: string }) => {
                     form = value
@@ -311,7 +310,7 @@ async function publish (payload: { version: string, notes: string }, dialogCance
     if (publishing.value) return
     publishing.value = true
     dialogStore.updateDialogPayload({ publishing: true })
-    const unsaved = hasUnsavedChanges.value ? { schema: parsedSchema.value!, notes: notes.value } : null
+    const unsaved = hasUnsavedChanges.value ? { schema: parsedSchema.value!, notes: draft.value?.notes ?? '' } : null
     try {
         if (unsaved) await schemasStore.saveDraft(unsaved)
         await schemasStore.publishDraft(payload)
