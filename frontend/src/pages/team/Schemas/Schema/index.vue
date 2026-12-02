@@ -26,6 +26,7 @@
                                 :title="publishBlocked || undefined" @click="showPublishDialog"
                             >
                                 Publish
+                                <span v-if="publishBlocked" class="sr-only">({{ publishBlocked }})</span>
                             </ff-button>
                             <ff-kebab-menu data-el="draft-menu">
                                 <ff-kebab-item v-if="tab?.canImport" label="Import .json" data-action="import-json" @click="tab.importJson()" />
