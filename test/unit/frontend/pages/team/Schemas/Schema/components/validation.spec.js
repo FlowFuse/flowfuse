@@ -106,6 +106,17 @@ describe('validation rows', () => {
 })
 
 describe('example from the schema', () => {
+    // Not checked against the backend, which only accepts references once #9356 is merged
+    const REFERENCES = {
+        $defs: {
+            reading: { $anchor: 'reading', type: 'number', minimum: 1 },
+            sensor: { type: 'object', required: ['id', 'unit'], properties: { id: { type: 'string' }, unit: { $ref: '#/$defs/unit' } } },
+            unit: { type: 'string', enum: ['Cel', 'degF'] }
+        },
+        type: 'object',
+        required: ['a', 'b', 'list', 'sensor'],
+        properties: { a: { $ref: '#/$defs/reading' }, b: { $ref: '#reading' }, list: { type: 'array', items: { $ref: '#/$defs/reading' } }, sensor: { $ref: '#/$defs/sensor', description: 'Where it came from' } }
+    }
     const FIXTURES = {
         'every type and constraint': SCHEMA,
         formats: { type: 'object', required: ['at', 'day', 'mail', 'link', 'id'], properties: { at: { type: 'string', format: 'date-time' }, day: { type: 'string', format: 'date' }, mail: { type: 'string', format: 'email' }, link: { type: 'string', format: 'uri' }, id: { type: 'string', format: 'uuid' } } },
@@ -128,6 +139,19 @@ describe('example from the schema', () => {
     test('fills the fields listed next to a oneOf or anyOf, and the first branch', () => {
         expect(exampleFromSchema(FIXTURES['fields next to anyOf'])).toEqual({ id: 'text', kind: 'text' })
         expect(exampleFromSchema(FIXTURES['fields next to oneOf branches'])).toEqual({ id: 'text', kind: 'a' })
+    })
+
+    test('fills a $ref with an example of what it points to', () => {
+        expect(exampleFromSchema(REFERENCES)).toEqual({ a: 1, b: 1, list: [1], sensor: { id: 'text', unit: 'Cel' } })
+    })
+
+    test('lets the target of a $ref decide a value it shares with a type next to it', () => {
+        expect(exampleFromSchema({ $defs: { n: { type: 'number', minimum: 5 } }, type: 'object', properties: { a: { $ref: '#/$defs/n', type: 'integer' } } })).toEqual({ a: 5 })
+    })
+
+    test('gives up on a $ref that points nowhere or leads back to itself', () => {
+        expect(exampleFromSchema({ type: 'object', properties: { a: { $ref: '#/$defs/missing' } } })).toEqual({ a: null })
+        expect(exampleFromSchema({ type: 'object', properties: { child: { $ref: '#' } } })).toEqual({ child: { child: null } })
     })
 
     test('prefers examples, then the default, the const and the first allowed value', () => {

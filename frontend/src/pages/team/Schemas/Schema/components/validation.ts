@@ -1,4 +1,4 @@
-import { escapePointer, isObject } from './pointer'
+import { escapePointer, isObject, unescapePointer } from './pointer'
 import { COMBINATORS, type Schema, typeLabel, typesOf } from './schemaTypes'
 
 import type { ValidationError } from '@/api/schemas'
@@ -185,7 +185,45 @@ function sampleNumber (schema: Schema, integer: boolean): number {
  * A string with a `pattern` too involved to follow is a placeholder to replace.
  */
 export function exampleFromSchema (schema: Schema): unknown {
-    return sample(schema) ?? null
+    return sample(schema, { root: schema, following: new Set() }) ?? null
+}
+
+interface Context {
+    root: Schema
+    // targets being filled through a `$ref`, so one that leads back to itself stops
+    following: Set<Schema>
+}
+
+function findAnchor (value: unknown, name: string): Schema | undefined {
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            const found = findAnchor(item, name)
+            if (found) return found
+        }
+    } else if (isObject(value)) {
+        if (value.$anchor === name) return value as Schema
+        for (const child of Object.values(value)) {
+            const found = findAnchor(child, name)
+            if (found) return found
+        }
+    }
+    return undefined
+}
+
+function resolveReference (root: Schema, ref: string): Schema | undefined {
+    if (!ref.startsWith('#')) return undefined
+    if (ref !== '#' && !ref.startsWith('#/')) return findAnchor(root, ref.slice(1))
+    let target: unknown = root
+    try {
+        for (const segment of ref === '#' ? [] : ref.slice(2).split('/')) {
+            const name = unescapePointer(decodeURIComponent(segment))
+            if (!isObject(target) || !Object.hasOwn(target, name)) return undefined
+            target = target[name]
+        }
+    } catch {
+        return undefined
+    }
+    return isObject(target) ? target as Schema : undefined
 }
 
 // Two examples for the same value: objects are combined, otherwise the later one wins unless it has nothing to say
@@ -195,7 +233,7 @@ function combine (first: unknown, second: unknown): unknown {
 }
 
 // Undefined when the schema says nothing about the value, so that a branch with only `required` doesn't replace it
-function sample (schema: Schema): unknown {
+function sample (schema: Schema, context: Context): unknown {
     if (!isObject(schema)) return undefined
     if (Array.isArray(schema.examples) && schema.examples.length) return schema.examples[0]
     if (Object.hasOwn(schema, 'default')) return schema.default
@@ -208,21 +246,30 @@ function sample (schema: Schema): unknown {
         const branches = schema[keyword]
         if (Array.isArray(branches) && branches.length) parts.push(branches[0])
     }
-    return parts.reduce((merged: unknown, part) => combine(merged, sample(part)), sampleOwnType(schema))
+    return parts.reduce((merged: unknown, part) => combine(merged, sample(part, context)), combine(sampleOwnType(schema, context), sampleReference(schema, context)))
 }
 
-function sampleOwnType (schema: Schema): unknown {
+function sampleReference (schema: Schema, context: Context): unknown {
+    const target = typeof schema.$ref === 'string' ? resolveReference(context.root, schema.$ref) : undefined
+    if (!target || context.following.has(target)) return undefined
+    context.following.add(target)
+    const value = sample(target, context)
+    context.following.delete(target)
+    return value
+}
+
+function sampleOwnType (schema: Schema, context: Context): unknown {
     const types = typesOf(schema)
     const type = types.find(candidate => candidate !== 'null') ?? types[0] ?? (isObject(schema.properties) ? 'object' : undefined)
     switch (type) {
     case 'object':
-        return Object.fromEntries(Object.entries(schema.properties ?? {}).map(([name, child]) => [name, exampleFromSchema(child)]))
+        return Object.fromEntries(Object.entries(schema.properties ?? {}).map(([name, child]) => [name, sample(child, context) ?? null]))
     case 'array': {
         const count = Math.max(1, typeof schema.minItems === 'number' ? schema.minItems : 1)
         const items = schema.items
         if (!isObject(items)) return []
         // with unique items, a fixed value per item would repeat, so one item is all that is given
-        return Array.from({ length: schema.uniqueItems ? 1 : count }, () => exampleFromSchema(items))
+        return Array.from({ length: schema.uniqueItems ? 1 : count }, () => sample(items, context) ?? null)
     }
     case 'string': {
         if (typeof schema.format === 'string' && SAMPLE_FORMATS[schema.format]) return SAMPLE_FORMATS[schema.format]
