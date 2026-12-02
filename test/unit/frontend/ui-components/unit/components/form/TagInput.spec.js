@@ -16,14 +16,43 @@ describe('Form > TagInput', () => {
         expect(input.find('input').attributes('aria-label')).toBe('Allowed values')
     })
 
-    it('adds the typed value on Enter, without repeating one', async () => {
+    it('adds the typed value on Enter', async () => {
         const input = mountInput()
         await input.find('input').setValue('c')
         await input.find('input').trigger('keydown', { key: 'Enter' })
         expect(emitted(input)).toEqual(['a', 'b', 'c'])
+        expect(input.find('input').element.value).toBe('')
+    })
+
+    it('says a value is already added, keeping it in the input until it changes', async () => {
+        const input = mountInput()
         await input.find('input').setValue('a')
         await input.find('input').trigger('keydown', { key: 'Enter' })
-        expect(input.emitted('update:modelValue')).toHaveLength(1)
+        expect(input.emitted('update:modelValue')).toBeUndefined()
+        expect(input.find('[role="alert"]').text()).toBe('Already added.')
+        expect(input.find('input').element.value).toBe('a')
+        expect(input.find('input').attributes('aria-invalid')).toBe('true')
+        await input.find('input').setValue('ab')
+        expect(input.find('[role="alert"]').exists()).toBe(false)
+    })
+
+    it('refuses a value the parent says cannot be added', async () => {
+        const input = mount(TagInput, { props: { modelValue: ['1'], validate: (value, existing) => `${value} after ${existing.join()}` } })
+        await input.find('input').setValue('x')
+        expect(input.vm.commit()).toBe(false)
+        await input.vm.$nextTick()
+        expect(input.find('[role="alert"]').text()).toBe('x after 1')
+        expect(input.emitted('update:modelValue')).toBeUndefined()
+    })
+
+    it('mutes a tag the parent has a note on, with the note on hover and for screen readers', () => {
+        const input = mount(TagInput, { props: { modelValue: ['a', 'b'], note: value => value === 'b' ? 'Check this.' : '' } })
+        const [a, b] = input.findAll('.ff-tag-input__tag')
+        expect(a.classes()).not.toContain('ff-tag-input__tag--noted')
+        expect(a.attributes('title')).toBeUndefined()
+        expect(b.classes()).toContain('ff-tag-input__tag--noted')
+        expect(b.attributes('title')).toBe('Check this.')
+        expect(b.find('.sr-only').text()).toBe('(Check this.)')
     })
 
     it('keeps a comma as part of the value', async () => {

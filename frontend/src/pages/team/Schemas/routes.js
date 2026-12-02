@@ -64,6 +64,11 @@ export default [
                                 component: SchemaVersions
                             },
                             {
+                                // Compare used to live under Versions, so a link kept from then opens it
+                                path: 'compare',
+                                redirect: to => ({ name: 'team-schema-compare', params: to.params, query: to.query })
+                            },
+                            {
                                 name: 'team-schema-version',
                                 path: ':version',
                                 component: SchemaVersion

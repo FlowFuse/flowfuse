@@ -24,7 +24,7 @@
             </label>
             <div v-if="takesAllowedValues" class="field-panel__item field-panel__item--wide">
                 <span class="field-panel__label">Allowed values</span>
-                <ff-tag-input ref="allowedValues" v-model="form.allowedValues" aria-label="Allowed values" placeholder="Add a value" data-form="field-allowed-values" />
+                <ff-tag-input ref="allowedValues" v-model="form.allowedValues" aria-label="Allowed values" placeholder="Add a value" :validate="allowedValueProblem" :note="storedValueNoteFor" data-form="field-allowed-values" />
             </div>
             <template v-if="form.type === 'number' || form.type === 'integer'">
                 <label class="field-panel__item"><span class="field-panel__label">Minimum</span><ff-text-input v-model="form.minimum" data-form="field-minimum" /></label>
@@ -63,7 +63,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { ANY_TYPE, FIELD_TYPES, ITEM_TYPES, STRING_FORMATS, allowedValuesFor, applyForm, formFor, formProblem } from './builderEdits'
+import { ANY_TYPE, FIELD_TYPES, ITEM_TYPES, STRING_FORMATS, allowedValuesFor, applyForm, formFor, formProblem, storedValueNote, valueProblem } from './builderEdits'
 import type { Schema } from './schemaTypes'
 
 defineOptions({ name: 'FieldEditPanel' })
@@ -72,11 +72,20 @@ const props = defineProps<{ root: Schema, pointer: string }>()
 const emit = defineEmits<{ apply: [result: { root: Schema, pointer: string }], cancel: [] }>()
 
 const form = ref(formFor(props.root, props.pointer))
-const allowedValues = ref<{ commit: () => void } | null>(null)
+const allowedValues = ref<{ commit: () => boolean } | null>(null)
 
 // Allowed values are dropped with the other constraints a new type doesn't take: text can't be a number's value
 watch(() => form.value.type, type => {
     form.value.allowedValues = allowedValuesFor(type, form.value.allowedValues)
+})
+
+// A stored value whose tag is removed is forgotten, so typing it back stores it as the field's type
+watch(() => form.value.allowedValues, values => {
+    for (const text of [...form.value.storedValues.keys()]) {
+        if (!values.includes(text)) {
+            form.value.storedValues.delete(text)
+        }
+    }
 })
 
 // a field that states no type takes any value, and can be left that way
@@ -96,10 +105,14 @@ const formatOptions = [{ value: ANY, label: 'Any' }, ...withCurrent(STRING_FORMA
 
 const takesAllowedValues = computed(() => ['string', 'number', 'integer'].includes(form.value.type))
 const problem = computed(() => formProblem(props.root, props.pointer, form.value))
+const allowedValueProblem = (value: string, existing: string[]) => valueProblem(form.value.type, value, existing)
+// A value stored as something the field's type can't match is pointed out on its tag. After a type change every value
+// is saved as the new type, so none is.
+const startType = form.value.type
+const storedValueNoteFor = (text: string) => form.value.type === startType && form.value.storedValues.has(text) ? storedValueNote(form.value.type, form.value.storedValues.get(text)) : ''
 
 function apply () {
-    allowedValues.value?.commit()
-    if (problem.value) {
+    if (allowedValues.value?.commit() === false || problem.value) {
         return
     }
     emit('apply', applyForm(props.root, props.pointer, form.value))

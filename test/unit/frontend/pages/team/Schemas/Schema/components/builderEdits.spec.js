@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { addField, allowedValuesFor, applyForm, deleteField, formFor, formProblem, moveField, moveFieldTo, nestedPaths, removeField, restoreField, setOtherFieldsAllowed } from '../../../../../../../../frontend/src/pages/team/Schemas/Schema/components/builderEdits.ts'
+import { addField, allowedValuesFor, applyForm, deleteField, formFor, formProblem, moveField, moveFieldTo, nestedPaths, removeField, restoreField, setOtherFieldsAllowed, storedValueNote, valueProblem } from '../../../../../../../../frontend/src/pages/team/Schemas/Schema/components/builderEdits.ts'
 
 const SCHEMA = () => ({
     type: 'object',
@@ -136,6 +136,42 @@ describe('builder edits', () => {
         expect(problem('/properties/value', { allowedValues: ['1', 'two'] })).toBe('Allowed values must be numbers.')
         expect(problem('/properties/value', { type: 'integer', allowedValues: ['1.5'] })).toBe('Allowed values must be whole numbers.')
         expect(problem('/properties/value', { type: 'integer', allowedValues: ['1', '2'] })).toBe('')
+    })
+
+    test('takes numbers only as JSON writes them, so 0x10 is not read as 16', () => {
+        expect(problem('/properties/value', { minimum: '0x10' })).toBe('minimum must be a number.')
+        expect(problem('/properties/value', { maximum: '1e3' })).toBe('')
+        expect(problem('/properties/value', { allowedValues: ['0b11'] })).toBe('Allowed values must be numbers.')
+    })
+
+    test('says why a typed allowed value cannot be added', () => {
+        expect(valueProblem('number', '0x10')).toBe('Enter a number.')
+        expect(valueProblem('integer', '1.5')).toBe('Enter a whole number.')
+        expect(valueProblem('number', '1.0', ['1'])).toBe('Already added.')
+        expect(valueProblem('string', '1.0', ['1'])).toBe('')
+        expect(valueProblem('number', '-2.5e3', ['1'])).toBe('')
+    })
+
+    test('keeps an allowed value that was already there as it was stored, unless the type changes', () => {
+        const root = { type: 'object', properties: { code: { type: 'string', enum: ['D-100', 200] }, level: { type: 'number', enum: [1, 2] } } }
+        expect(edit('/properties/code', { allowedValues: ['D-100', '200', 'D-300'] }, root).properties.code.enum).toEqual(['D-100', 200, 'D-300'])
+        expect(edit('/properties/level', { type: 'string', allowedValues: ['1', '2'] }, root).properties.level).toEqual({ type: 'string', enum: ['1', '2'] })
+    })
+
+    test('says why no message can match an allowed value as it is stored', () => {
+        expect(storedValueNote('string', 200)).toBe('Stored as a number, so no text matches it. Remove it and add it again to store it as text.')
+        expect(storedValueNote('number', '12')).toBe('Stored as text, so no number matches it. Remove it and add it again to store it as a number.')
+        expect(storedValueNote('integer', true)).toBe('Stored as true or false, so no number matches it. Remove it and add it again to store it as a number.')
+        expect(storedValueNote('integer', 1.5)).toBe('Not a whole number, so no message matches it.')
+        expect(storedValueNote('string', 'D-100')).toBe('')
+        expect(storedValueNote('integer', 3)).toBe('')
+    })
+
+    test('stores a value removed from the form and typed back as the field\'s type', () => {
+        const root = { type: 'object', properties: { code: { type: 'string', enum: ['D-100', 200] } } }
+        const form = formFor(root, '/properties/code')
+        form.storedValues.delete('200')
+        expect(applyForm(root, '/properties/code', form).root.properties.code.enum).toEqual(['D-100', '200'])
     })
 
     test('ignores limits the type does not show', () => {

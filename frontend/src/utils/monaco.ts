@@ -9,6 +9,8 @@ function applyDiagnostics () {
     // The 2020-12 meta-schema isn't bundled, so a "$schema" key would otherwise raise a load warning
     jsonDefaults?.setDiagnosticsOptions({
         validate: true,
+        // A message that doesn't match its schema fails, so it is underlined as an error rather than a warning
+        schemaValidation: 'error',
         enableSchemaRequest: false,
         schemaRequest: 'ignore',
         schemas: [...schemasByModel].map(([uri, schema]) => ({ uri: `${uri}.schema.json`, fileMatch: [uri], schema }))
@@ -40,13 +42,31 @@ export async function loadMonaco (): Promise<typeof Monaco> {
     return api
 }
 
+// A theme colour as Monaco takes it: hex only, so the rgba() of the dark theme's tokens becomes #rrggbbaa
+function themeColor (token: string): string {
+    const value = getComputedStyle(document.documentElement).getPropertyValue(token).trim()
+    const rgba = value.match(/^rgba?\(([^)]+)\)$/)
+    if (!rgba) {
+        return value
+    }
+    const [r, g, b, a = 1] = rgba[1].split(',').map(Number)
+    return '#' + [r, g, b, Math.round(a * 255)].map(part => part.toString(16).padStart(2, '0')).join('')
+}
+
 export function setMonacoTheme (monaco: typeof Monaco, dark: boolean) {
     monaco.editor.defineTheme('flowfuse', {
         base: dark ? 'vs-dark' : 'vs',
         inherit: true,
         rules: [],
         colors: {
-            'editor.background': getComputedStyle(document.documentElement).getPropertyValue('--ff-color-bg-surface').trim()
+            'editor.background': themeColor('--ff-color-bg-surface'),
+            // the diff in the app's own diff colours, as the snapshot diff has them
+            'diffEditor.insertedLineBackground': themeColor('--ff-color-diff-added-line-bg'),
+            'diffEditor.insertedTextBackground': themeColor('--ff-color-diff-added-word-bg'),
+            'diffEditorGutter.insertedLineBackground': themeColor('--ff-color-diff-added-num-bg'),
+            'diffEditor.removedLineBackground': themeColor('--ff-color-diff-removed-line-bg'),
+            'diffEditor.removedTextBackground': themeColor('--ff-color-diff-removed-word-bg'),
+            'diffEditorGutter.removedLineBackground': themeColor('--ff-color-diff-removed-num-bg')
         }
     })
     monaco.editor.setTheme('flowfuse')
