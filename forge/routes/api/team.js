@@ -565,6 +565,10 @@ module.exports = async function (app) {
             reply.code(400).send({ code: 'invalid_team_type', error: 'unknown team type' })
             return
         }
+        if (app.billing && teamType.getProperty('billing.requireContact', false) && !request.session.User?.admin) {
+            reply.code(403).send({ code: 'contact_required', error: 'Contact required for this team type' })
+            return
+        }
 
         let trialMode = false
         if (app.license.active() && app.billing && request.body.trial) {
