@@ -205,5 +205,57 @@ describe('FlowFuse - Library', () => {
             cy.get('[data-action="publish-package"]').should('exist')
             cy.get('[data-el="registry-count"]').contains('1 package')
         })
+
+        it('lets an owner delete a package once they type its full name', () => {
+            const name = '@flowfuse-KbQ8Wa7EdZ/node-red-example'
+            interceptNPMPackages(npmPackages)
+            cy.intercept('DELETE', '/api/*/teams/*/npm/packages/*', { status: 'okay' }).as('deletePackage')
+            cy.get('[data-el="ff-tab"]').contains('Custom Nodes').click()
+
+            cy.get(`[data-el="registry-entry"][data-package="${name}"]`).within(() => {
+                cy.get('[data-el="kebab-menu"]').click()
+            })
+            cy.get('[data-el="kebab-options"] [data-action="delete-package"]').click()
+
+            cy.get('[data-el="platform-dialog"]').should('be.visible').within(() => {
+                // the test team doesn't have the Bill of Materials, so it shows the general warning
+                cy.contains("doesn't remove it from the Hosted and Remote Instances")
+                cy.get('[data-action="dialog-confirm"]').should('be.disabled')
+
+                cy.get('[data-form="delete-package-name"] input').type('node-red-example')
+                cy.get('[data-action="dialog-confirm"]').should('be.disabled')
+
+                cy.get('[data-form="delete-package-name"] input').clear().type(name)
+                cy.get('[data-action="dialog-confirm"]').should('not.be.disabled')
+            })
+
+            cy.intercept('/api/*/teams/*/npm/packages', { body: {} }).as('reloadPackages')
+            cy.get('[data-el="platform-dialog"] [data-action="dialog-confirm"]').click()
+
+            cy.wait('@deletePackage').its('request.url').should('match', /\/npm\/packages\/node-red-example$/)
+            cy.wait('@reloadPackages')
+            cy.get('[data-el="platform-dialog"]').should('not.be.visible')
+            cy.get('[data-el="registry-entry"]').should('not.exist')
+        })
+
+        it('keeps the dialog open and shows the error when the delete fails', () => {
+            const name = '@flowfuse-KbQ8Wa7EdZ/node-red-example'
+            interceptNPMPackages(npmPackages)
+            cy.intercept('DELETE', '/api/*/teams/*/npm/packages/*', {
+                statusCode: 500,
+                body: { code: 'unexpected_error', error: 'Registry unavailable' }
+            }).as('deletePackage')
+            cy.get('[data-el="ff-tab"]').contains('Custom Nodes').click()
+
+            cy.get('[data-el="registry-entry"] [data-el="kebab-menu"]').click()
+            cy.get('[data-el="kebab-options"] [data-action="delete-package"]').click()
+            cy.get('[data-el="platform-dialog"] [data-form="delete-package-name"] input').type(name)
+            cy.get('[data-el="platform-dialog"] [data-action="dialog-confirm"]').click()
+
+            cy.wait('@deletePackage')
+            cy.get('[data-el="platform-dialog"]').should('be.visible')
+            cy.get('[data-el="delete-package-error"]').should('contain', 'Registry unavailable')
+            cy.get('[data-el="platform-dialog"] [data-action="dialog-confirm"]').should('not.be.disabled')
+        })
     })
 })

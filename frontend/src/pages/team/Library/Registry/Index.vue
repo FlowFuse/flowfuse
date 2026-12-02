@@ -76,7 +76,13 @@
         <div v-else class="mt-3 space-y-2">
             <label class="block text-lg font-medium" data-el="registry-count">{{ registry.length }} package<template v-if="registry.length > 1">s</template></label>
             <ul class="ff-registry-list">
-                <RegistryEntry v-for="pkg in registry" :key="pkg.name" :pkg="pkg" />
+                <RegistryEntry
+                    v-for="pkg in registry"
+                    :key="pkg.name"
+                    :pkg="pkg"
+                    :can-delete="canDelete"
+                    @delete="confirmDelete"
+                />
             </ul>
         </div>
     </div>
@@ -86,7 +92,8 @@
 
 <script>
 import { ArrowPathIcon, ArrowUpCircleIcon } from '@heroicons/vue/24/outline'
-import { mapState } from 'pinia'
+import { mapActions, mapState } from 'pinia'
+import { markRaw } from 'vue'
 
 import TeamAPI from '../../../../api/team.js'
 
@@ -94,13 +101,18 @@ import EmptyState from '../../../../components/EmptyState.vue'
 import SectionTopMenu from '../../../../components/SectionTopMenu.vue'
 import FeatureUnavailable from '../../../../components/banners/FeatureUnavailable.vue'
 import FeatureUnavailableToTeam from '../../../../components/banners/FeatureUnavailableToTeam.vue'
+import usePermissions from '../../../../composables/Permissions.js'
+import Alerts from '../../../../services/alerts.js'
+import Dialog from '../../../../services/dialog.js'
 
 import RegistryEntry from './components/RegistryEntry.vue'
 
+import DeletePackageDialog from './dialogs/DeletePackage.vue'
 import PublishNodeDialog from './dialogs/PublishNode.vue'
 
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
+import { useUxDialogStore } from '@/stores/ux-dialog.js'
 
 export default {
     name: 'NodeRegistry',
@@ -113,6 +125,10 @@ export default {
         ArrowPathIcon,
         FeatureUnavailable,
         FeatureUnavailableToTeam
+    },
+    setup () {
+        const { hasPermission } = usePermissions()
+        return { hasPermission }
     },
     data () {
         return {
@@ -129,6 +145,9 @@ export default {
         canPublish () {
             // user has access to publish
             return true
+        },
+        canDelete () {
+            return this.hasPermission('team:packages:manage')
         },
         registry () {
             return Object.values(this.registryByPackage)
@@ -150,6 +169,36 @@ export default {
         },
         publish () {
             this.$refs.publishNodeDialog.show()
+        },
+        ...mapActions(useUxDialogStore, ['updateDialogPayload']),
+        confirmDelete (pkg) {
+            Dialog.show({
+                header: 'Delete package',
+                kind: 'danger',
+                confirmLabel: 'Delete',
+                disablePrimary: true,
+                closeOnConfirm: false,
+                is: {
+                    component: markRaw(DeletePackageDialog),
+                    payload: { name: pkg.name, teamId: this.team.id, deleting: false, error: '' }
+                }
+            }, () => this.deletePackage(pkg))
+        },
+        async deletePackage (pkg) {
+            this.updateDialogPayload({ deleting: true, error: '' })
+            try {
+                await TeamAPI.deleteTeamPackage(this.team.id, pkg.name.split('/').pop())
+                Alerts.emit(`'${pkg.name}' deleted.`, 'confirmation')
+            } catch (err) {
+                if (err.response?.status !== 404) {
+                    this.updateDialogPayload({ deleting: false, error: err.response?.data?.error || 'Something went wrong deleting the package, please try again.' })
+                    return
+                }
+                // someone else deleted it in the meantime
+                Alerts.emit(`'${pkg.name}' was already deleted.`, 'info')
+            }
+            Dialog.close()
+            this.loadRegistry()
         }
     }
 }
