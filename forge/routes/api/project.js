@@ -1036,6 +1036,7 @@ module.exports = async function (app) {
             projectComms: app.config.features.enabled('projectComms') && team.getFeatureProperty('projectComms', true),
             teamBroker: app.config.features.enabled('teamBroker') && team.getFeatureProperty('teamBroker', true),
             tables: app.config.features.enabled('tables') && team.getFeatureProperty('tables', false),
+            schemas: app.config.features.enabled('schemas') && team.getFeatureProperty('schemas', false),
             teamNPM: teamNPMEnabled
         }
         reply.send(settings)
