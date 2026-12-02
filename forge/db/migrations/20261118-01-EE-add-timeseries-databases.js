@@ -16,7 +16,6 @@ module.exports = {
             kind: { type: DataTypes.STRING, allowNull: false },
             state: { type: DataTypes.STRING, allowNull: false },
             stateDetail: { type: DataTypes.TEXT },
-            tier: { type: DataTypes.STRING },
             image: { type: DataTypes.STRING },
             endpoints: { type: DataTypes.TEXT },
             credentials: { type: DataTypes.TEXT },

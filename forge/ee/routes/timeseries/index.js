@@ -93,9 +93,7 @@ module.exports = async function (app) {
                             properties: {
                                 managed: { type: 'boolean' },
                                 external: { type: 'boolean' },
-                                shared: { type: 'boolean' },
-                                tiers: { type: 'array', items: { type: 'string' } },
-                                defaultTier: { type: 'string', nullable: true }
+                                shared: { type: 'boolean' }
                             }
                         }
                     }
@@ -110,9 +108,7 @@ module.exports = async function (app) {
             platform: {
                 managed: app.timeseries.canManage,
                 external: app.timeseries.externalEnabled,
-                shared: app.timeseries.shared,
-                tiers: Object.keys(app.timeseries.tiers),
-                defaultTier: app.timeseries.defaultTier ?? null
+                shared: app.timeseries.shared
             }
         })
     })
@@ -131,7 +127,6 @@ module.exports = async function (app) {
                 properties: {
                     name: { type: 'string', maxLength: 100 },
                     kind: { type: 'string', enum: ['managed', 'external'] },
-                    tier: { type: 'string' },
                     qwp: connectionInput.properties.qwp,
                     check: { type: 'boolean' }
                 },
@@ -225,7 +220,7 @@ module.exports = async function (app) {
     })
 
     /**
-     * Managed: change tier. External: change name or connection details.
+     * Rename, or for an external server change its connection details.
      * @name /api/v1/teams/:teamId/timeseries/:databaseId
      */
     app.put('/:databaseId', {
@@ -237,42 +232,32 @@ module.exports = async function (app) {
                 type: 'object',
                 properties: {
                     name: { type: 'string', maxLength: 100 },
-                    tier: { type: 'string' },
                     qwp: connectionInput.properties.qwp
                 },
                 additionalProperties: false
             },
             response: {
                 200: { $ref: 'TimeseriesDatabaseSummary' },
-                202: { $ref: 'TimeseriesDatabaseSummary' },
                 '4xx': { $ref: 'APIError' }
             }
         }
     }, async (request, reply) => {
         const database = request.timeseriesDatabase
         const updates = new app.auditLog.formatters.UpdatesCollection()
-        let status = 200
-        let summary
         if (database.kind === 'external' && request.body.qwp) {
             await app.timeseries.updateExternal(database, request.body)
             updates.push('connection', 'hidden', 'changed')
-        } else if (request.body.tier && request.body.tier !== database.tier) {
-            const previous = database.tier
-            await app.timeseries.resize(database, request.body.tier)
-            summary = app.db.views.TimeseriesDatabase.summary(database)
-            updates.push('tier', previous, request.body.tier)
-            status = 202
         }
         if (request.body.name && request.body.name !== database.name) {
             updates.push('name', database.name, request.body.name)
             database.name = request.body.name
             await database.save()
         }
-        summary = summary ? { ...summary, name: database.name } : app.db.views.TimeseriesDatabase.summary(database)
+        const summary = app.db.views.TimeseriesDatabase.summary(database)
         if (updates.length) {
             await app.auditLog.Team.timeseries.database.updated(request.session.User, null, request.team, database, updates)
         }
-        reply.status(status).send(summary)
+        reply.send(summary)
     })
 
     /**

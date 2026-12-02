@@ -364,13 +364,6 @@ module.exports = {
             throw new Error('Driver does not implement time-series API')
         }
     },
-    resizeTimeseriesDatabase: async (database, tier, previousTier) => {
-        if (this._driver.resizeTimeseriesDatabase) {
-            return this._driver.resizeTimeseriesDatabase(database, tier, previousTier)
-        } else {
-            throw new Error('Driver does not implement time-series API')
-        }
-    },
     rotateTimeseriesCredentials: async (database, credentials) => {
         if (this._driver.rotateTimeseriesCredentials) {
             return this._driver.rotateTimeseriesCredentials(database, credentials)

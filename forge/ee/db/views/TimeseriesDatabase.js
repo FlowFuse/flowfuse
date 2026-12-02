@@ -8,7 +8,6 @@ module.exports = function (app) {
             kind: { type: 'string', enum: ['managed', 'external'] },
             state: { type: 'string' },
             stateDetail: { type: 'string', nullable: true },
-            tier: { type: 'string', nullable: true },
             createdAt: { type: 'string' },
             updatedAt: { type: 'string' }
         },
@@ -42,7 +41,6 @@ module.exports = function (app) {
             kind: { type: 'string' },
             state: { type: 'string' },
             stateDetail: { type: 'string', nullable: true },
-            tier: { type: 'string', nullable: true },
             createdAt: { type: 'string' },
             updatedAt: { type: 'string' },
             connection: {
@@ -65,7 +63,6 @@ module.exports = function (app) {
             kind: database.kind,
             state: database.state,
             stateDetail: database.stateDetail ?? null,
-            tier: database.tier ?? null,
             createdAt: database.createdAt?.toISOString?.() ?? database.createdAt,
             updatedAt: database.updatedAt?.toISOString?.() ?? database.updatedAt
         }

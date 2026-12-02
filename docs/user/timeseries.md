@@ -17,10 +17,12 @@ This feature is in development. It is only available to Enterprise teams, and on
 
 A team can have one time-series database. It is a [QuestDB](https://questdb.io/) server that stores timestamped data such as sensor readings and metrics, and answers SQL queries about it.
 
-FlowFuse talks to QuestDB with the QuestDB Wire Protocol (QWP), which needs QuestDB 10.0 or later. QWP is a WebSocket on QuestDB's HTTP port, so one `ws` or `wss` endpoint per team serves both jobs:
+FlowFuse needs QuestDB 10.0 or later. The FlowFuse Node-RED nodes use the QuestDB Wire Protocol (QWP), a WebSocket on QuestDB's HTTP port, so one endpoint per team serves both jobs:
 
 - **Writes** go to `/write/v4`.
 - **Queries** go to `/read/v1`, and run SQL.
+
+A managed server also answers REST `/exec` and ILP over HTTP `/write`, so you can use any ILP, REST or QWP client against it. A client or `nr-questdb` configuration that works with a QuestDB server you run works with the managed one, and the other way round, when you change only the URL and the credentials.
 
 The team has one of two kinds of database:
 
@@ -37,20 +39,20 @@ You manage the database through the FlowFuse API, using a [personal access token
 
 ## Creating a managed server
 
-Send a `POST` to the endpoint with an optional name and tier:
+Send a `POST` to the endpoint with an optional name:
 
 ```bash
 curl -X POST https://forge.example.com/api/v1/teams/<team id>/timeseries \
      -H "Authorization: Bearer <token>" \
      -H "Content-Type: application/json" \
-     -d '{ "name": "Factory data", "tier": "small" }'
+     -d '{ "name": "Factory data" }'
 ```
 
 The response is `202`. The server is created in the background and its `state` is `provisioning` until it is ready, which usually takes from a few seconds to a few minutes, depending on whether the platform has to pull the QuestDB image. Poll `GET /api/v1/teams/<team id>/timeseries` until the state is `ready`. If creation fails, the state is `error` and `stateDetail` says why. Delete the database and create it again.
 
-The tiers come from the platform. Each tier sets the CPU, memory and, on Kubernetes, disk size of the server. `GET /api/v1/teams/<team id>/timeseries` lists the available tiers and the default in its `platform` section. If you leave `tier` out, the platform's default tier is used.
+Every managed server has the same size, set by the platform administrator. The default is 1 CPU, 2 GiB of memory and 20 GiB of disk. Other sizes may come later.
 
-A managed database is private to its team and always uses a username and password that FlowFuse generates. The username is unique to the database.
+A managed database is private to its team and always uses a username and password that FlowFuse generates. The username is unique to the database. The server's host name is based on the team's hash id, `<team hash id, lowercase>.<time-series domain>`.
 
 ## Connecting your own server
 
@@ -132,14 +134,7 @@ You can change the connection details or the name later with `PUT /api/v1/teams/
 
 Node-RED instances and devices find the database automatically. Their token is used to ask the platform for the details of the team's database. Only instance and device tokens get an answer. A browser session or a personal access token does not receive the credentials this way.
 
-For a managed database the answer depends on where Node-RED runs:
-
-| | Endpoint |
-|---|----------|
-| Hosted instances | `ws` directly to the server on the platform's internal network |
-| Devices | `wss` or `ws` to the database's public host name, `<random name>.<time-series domain>`, set by the platform administrator |
-
-Writes and queries use the same endpoint. Devices never receive the internal addresses. An external database gives the same details to instances and devices, exactly as you entered them.
+For a managed database, hosted instances and devices get the same details: the database's public host name, `<team hash id, lowercase>.<time-series domain>`, over `wss` (or `ws` on a platform without TLS), with the generated username and password. Writes and queries use the same endpoint. An external database gives the same details to instances and devices, exactly as you entered them.
 
 While the database is not `ready`, instances and devices are told it is unavailable, together with its state. The Node-RED nodes wait and ask again.
 
@@ -166,13 +161,6 @@ Writes and queries that use the old password are rejected. The QuestDB nodes fet
 
 Rotation does not apply to external databases. Change the password on your own server, then update the saved details with `PUT`.
 
-## Resizing
-
-Change the tier with `PUT /api/v1/teams/<team id>/timeseries/<id>` and a body of `{ "tier": "medium" }`. The response is `202` and the state is `provisioning` while the change is applied.
-
-- On Kubernetes, the server restarts to apply the new CPU and memory, which takes it offline for between half a minute and two minutes. Writes in that window fail, so flows must retry or buffer. The disk can only grow. A tier with a smaller disk is refused and the state becomes `error` with the reason in `stateDetail`.
-- On Docker, the CPU and memory limits change in place. The disk is the host's disk and has no per-team size.
-
 ## Suspended databases
 
 The platform stops a managed server, and keeps its data, in three cases:
@@ -195,8 +183,8 @@ A team cannot be deleted while it has a managed database. Delete the database fi
 
 ## Limits
 
-1. Only `/ping`, `/write/v4` and `/read/v1` are reachable on a managed database's public host name. The QuestDB web console and the REST API (`/exec`) are not available from outside the platform. Run SQL over QWP, from a Node-RED query node or any QWP client.
-2. A team has one database.
+1. Every endpoint on a managed database's public host name needs the database's username and password. PGWire (the PostgreSQL protocol) and TCP ILP are turned off.
+2. A team has one database, and there is one size for all teams.
 3. QuestDB's open source edition has one user. Every instance and device in the team uses the same credentials, so the team is the boundary of access.
 
 ## Keeping the disk from filling
@@ -215,7 +203,7 @@ When the disk of a managed server fills up:
 2. QuestDB stays up and still reports itself healthy, so the database's state in FlowFuse remains `ready`.
 3. Data that was acknowledged before the disk filled is not lost, but QuestDB may stop making it visible to queries until space is freed and the table is resumed.
 
-To recover, free space first, then resume the tables. Connect with a QWP client using the connection details from `GET /api/v1/teams/<team id>/timeseries/<id>` and drop old data with `ALTER TABLE ... DROP PARTITION` or `DROP TABLE`. Then run `ALTER TABLE <table> RESUME WAL` on every table that QuestDB suspended. Writes do not resume by themselves, and restarting the server does not help. Resuming needs free space of the same order as the largest partitions being merged, so a table that is nearly full may suspend again. The platform administrator can add disk space or help with recovery. The administrator's steps are in [Time-series databases](../install/timeseries.md#when-the-disk-is-full).
+To recover, free space first, then resume the tables. Connect with the web console, REST `/exec` or a QWP client using the connection details from `GET /api/v1/teams/<team id>/timeseries/<id>` and drop old data with `ALTER TABLE ... DROP PARTITION` or `DROP TABLE`. Then run `ALTER TABLE <table> RESUME WAL` on every table that QuestDB suspended. Writes do not resume by themselves, and restarting the server does not help. Resuming needs free space of the same order as the largest partitions being merged, so a table that is nearly full may suspend again. The platform administrator can add disk space or help with recovery. The administrator's steps are in [Time-series databases](../install/timeseries.md#when-the-disk-is-full).
 
 ## API endpoints
 
@@ -223,18 +211,18 @@ All endpoints are under `/api/v1/teams/<team id>/timeseries`. Team members can r
 
 | Method and path | Who | Purpose |
 |-----------------|-----|---------|
-| `GET /` | Member | The team's database, and what the platform supports (tiers, whether managed and external are available) |
+| `GET /` | Member | The team's database, and what the platform supports (whether managed and external are available) |
 | `POST /` | Owner | Create a managed server, or connect an external one with `kind: "external"` |
 | `POST /check` | Owner | Check external server details without saving them |
 | `GET /<id>` | Member | The database. Owners also get the connection details a device would use, credentials included, once the database is ready |
-| `PUT /<id>` | Owner | Change the tier of a managed server, or the name and connection details of an external one |
+| `PUT /<id>` | Owner | Rename a database, or change the connection details of an external one |
 | `POST /<id>/rotate-credentials` | Owner | New passwords for a managed server |
 | `POST /<id>/resume` | Owner | Start a server that was suspended when a trial ended |
 | `POST /<id>/upgrade` | Platform administrator | Move a managed server to another image. See [Time-series databases](../install/timeseries.md#upgrading-the-questdb-image) |
 | `DELETE /<id>` | Owner | Delete a managed server and its data, or disconnect an external one |
 
-Creating, resizing, rotating, resuming and deleting a managed server return straight away with `202` and finish in the background. Poll `GET /` to follow the `state`.
+Creating, rotating, resuming and deleting a managed server return straight away with `202` and finish in the background. Poll `GET /` to follow the `state`.
 
 The states are `provisioning`, `ready`, `error`, `suspended` and `deleting`.
 
-Errors carry a `code`. The common ones are `invalid_tier`, `invalid_request` (a field failed validation), `not_supported` (the platform does not offer this), `already_exists` (the team already has a database), `not_ready` (the database is not in the `ready` state) and `not_resumable`.
+Errors carry a `code`. The common ones are `invalid_request` (a field failed validation), `not_supported` (the platform does not offer this), `already_exists` (the team already has a database), `not_ready` (the database is not in the `ready` state) and `not_resumable`.

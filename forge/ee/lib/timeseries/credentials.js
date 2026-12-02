@@ -1,7 +1,6 @@
 const crypto = require('crypto')
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-const SLUG_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
 function randomString (length, alphabet) {
     // Rejection sampling keeps every character equally likely
@@ -18,22 +17,22 @@ function randomString (length, alphabet) {
 }
 
 /**
- * Lowercase, DNS-safe and unguessable name for a managed server. Used for Kubernetes and
- * Docker resource names and the external hostname. Team hashids are mixed case, so they
- * can't be used where names are case-insensitive.
+ * Name of a team's managed server, used for Kubernetes and Docker resource names and the
+ * external hostname. It is the team's hashid, which never changes (the team slug can).
+ * Hashids are mixed case and DNS and Kubernetes names are not, so it is lowercased.
+ * @param {Object} team
  */
-function generateSlug () {
-    // Starts with a letter so it's valid everywhere a name is
-    return randomString(1, 'abcdefghijklmnopqrstuvwxyz') + randomString(11, SLUG_ALPHABET)
+function serverId (team) {
+    return team.hashid.toLowerCase()
 }
 
 /**
  * Credentials for a new managed server, used as its HTTP basic login
- * @param {string} slug
+ * @param {string} id the server id, see serverId
  */
-function generateManagedCredentials (slug) {
+function generateManagedCredentials (id) {
     return {
-        username: `t_${slug}`,
+        username: `t_${id}`,
         password: randomString(24, ALPHABET)
     }
 }
@@ -49,7 +48,7 @@ async function ensureSecret (app) {
 }
 
 module.exports = {
-    generateSlug,
+    serverId,
     generateManagedCredentials,
     ensureSecret,
     randomString

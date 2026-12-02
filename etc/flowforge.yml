@@ -144,9 +144,7 @@ rate_limits:
 # timeseries:
 #   enabled: false
 #   image: questdb/questdb:10.2.0
-#   defaultTier: small
-#   tiers:
-#     small: { cpu: 0.5, memory: 2Gi, storage: 20Gi }
+#   size: { cpu: 1, memory: 2Gi, storage: 20Gi }  # one size for every team
 #   snapshots:                       # kubernetes volume snapshots, nightly
 #     enabled: false
 #     retention: { daily: 7, weekly: 4 }
@@ -172,10 +170,11 @@ rate_limits:
 #   type: kubernetes
 #   options:
 #     timeseries:
+#       # Servers are reached at <team hash id>.<domain> by instances and devices alike.
+#       # domain defaults to ts.<base domain of this platform> and replaces it when set.
 #       # kubernetes: namespace (default flowfuse-timeseries), domain, storageClass, snapshotClass,
-#       #   ingressClass, ingressAnnotations, tlsSecretName, nodeSelector, tolerations,
-#       #   instanceNamespace, forgeNamespace, ingressNamespace
-#       # docker: domain, network, letsencrypt, tls, vhostDir, externalPort
+#       #   ingressClass (Traefik), ingressAnnotations, tlsSecretName, nodeSelector, tolerations
+#       # docker: domain, network, tls, externalPort (tls and externalPort are for local development)
 #       namespace: flowfuse-timeseries
 #       domain: ts.example.com
 

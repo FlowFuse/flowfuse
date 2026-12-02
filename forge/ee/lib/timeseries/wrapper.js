@@ -10,10 +10,12 @@
  */
 const { parseExternal, connectionFor, sharedConnection, ValidationError } = require('./connection')
 const connectionCheck = require('./connectionCheck')
-const { generateSlug, generateManagedCredentials } = require('./credentials')
+const { serverId, generateManagedCredentials } = require('./credentials')
 const { snapshotsToDelete } = require('./snapshots')
 
 const DEFAULT_IMAGE = 'questdb/questdb:10.2.0'
+// One size for every team. Storage is the volume size on Kubernetes and is not enforced by the Docker driver.
+const DEFAULT_SIZE = { cpu: 1, memory: '2Gi', storage: '20Gi' }
 
 class TimeseriesError extends Error {
     constructor (code, message, statusCode = 400) {
@@ -78,12 +80,8 @@ class Timeseries {
         return this.config.image || DEFAULT_IMAGE
     }
 
-    get tiers () {
-        return this.config.tiers || {}
-    }
-
-    get defaultTier () {
-        return this.config.defaultTier || Object.keys(this.tiers)[0]
+    get size () {
+        return { ...DEFAULT_SIZE, ...this.config.size }
     }
 
     /**
@@ -122,26 +120,19 @@ class Timeseries {
         }
     }
 
-    async createManaged (team, { name, tier } = {}) {
+    async createManaged (team, { name } = {}) {
         if (!this.canManage) {
             throw new TimeseriesError('not_supported', 'This platform does not create time-series databases')
         }
-        tier = tier || this.defaultTier
-        if (!this.tiers[tier]) {
-            throw new TimeseriesError('invalid_tier', `Unknown tier: ${tier}`)
-        }
         await this.ensureNoDatabase(team)
-        const slug = generateSlug()
         const database = this.M.TimeseriesDatabase.build({
             name: name || 'Time-series',
             kind: 'managed',
             state: 'provisioning',
-            tier,
             image: this.image,
-            meta: { slug },
             TeamId: team.id
         })
-        database.setCredentials(generateManagedCredentials(slug))
+        database.setCredentials(generateManagedCredentials(serverId(team)))
         await database.save()
         database.Team = team
         this.background(() => this.provision(team, database))
@@ -152,7 +143,7 @@ class Timeseries {
         try {
             const result = await this.containers.createTimeseriesDatabase(database, {
                 credentials: database.getCredentials(),
-                tier: this.tiers[database.tier],
+                size: this.size,
                 image: database.image
             })
             await this.setState(database, 'ready', null, {
@@ -208,34 +199,9 @@ class Timeseries {
         }
     }
 
-    async resize (database, tier) {
-        this.ensureManagedReady(database)
-        if (!this.tiers[tier]) {
-            throw new TimeseriesError('invalid_tier', `Unknown tier: ${tier}`)
-        }
-        const previous = database.tier
-        await this.setState(database, 'provisioning', `Resizing from ${previous} to ${tier}`)
-        this.background(async () => {
-            try {
-                await this.containers.resizeTimeseriesDatabase(database, this.tiers[tier], this.tiers[previous])
-                await this.setState(database, 'ready', null, { tier })
-            } catch (err) {
-                // A refused resize (e.g. a StorageClass that can't expand volumes) leaves the
-                // server running on its previous tier, so it stays usable
-                const running = await this.containers.getTimeseriesDatabaseState(database).catch(() => 'unknown')
-                if (running === 'running') {
-                    await this.setState(database, 'ready', `Resize to ${tier} failed: ${err.message}`)
-                } else {
-                    await this.setState(database, 'error', err.message)
-                }
-            }
-        })
-        return database
-    }
-
     async rotateCredentials (database) {
         this.ensureManagedReady(database)
-        const credentials = generateManagedCredentials(database.meta.slug)
+        const credentials = generateManagedCredentials(serverId(database.Team))
         await this.setState(database, 'provisioning', 'Rotating credentials')
         this.background(async () => {
             try {
@@ -397,7 +363,7 @@ class Timeseries {
     /**
      * What the config endpoint returns to a team's instances and devices
      * @param {Object} team
-     * @param {'internal'|'external'} audience
+     * @param {'internal'|'external'} audience only matters for the shared server
      */
     async connectionForTeam (team, audience) {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
@@ -405,7 +371,7 @@ class Timeseries {
             if (database.state !== 'ready') {
                 return { available: false, state: database.state }
             }
-            return { available: true, state: database.state, ...connectionFor(database, audience) }
+            return { available: true, state: database.state, ...connectionFor(database) }
         }
         if (this.shared) {
             return { available: true, ...sharedConnection(this.config.shared, audience) }
@@ -415,7 +381,7 @@ class Timeseries {
 
     /** Connection details shown to team owners: what a device would use */
     connectionForOwner (database) {
-        return connectionFor(database, 'external')
+        return connectionFor(database)
     }
 
     async check (input) {
@@ -446,9 +412,9 @@ class Timeseries {
             where: { kind: 'managed' },
             include: [{ model: this.M.Team }]
         })
-        let slugs = null
+        let ids = null
         try {
-            slugs = new Set(await this.containers.listTimeseriesDatabases())
+            ids = new Set(await this.containers.listTimeseriesDatabases())
         } catch (err) {
             this.app.log.error(`Timeseries server listing failed: ${err.message}`)
         }
@@ -457,7 +423,7 @@ class Timeseries {
                 await this.provision(database.Team, database)
             } else if (database.state === 'deleting') {
                 await this.deprovision(database)
-            } else if (database.state === 'ready' && slugs && !slugs.has(database.meta?.slug)) {
+            } else if (database.state === 'ready' && ids && !ids.has(serverId(database.Team))) {
                 this.app.log.warn(`Timeseries server for team ${database.Team.hashid} is missing, recreating it`)
                 await this.setState(database, 'provisioning', 'Recreating after restart')
                 await this.provision(database.Team, database)
@@ -470,18 +436,18 @@ class Timeseries {
                 this.app.log.error(`Timeseries feature check failed for team ${database.Team.hashid}: ${err.message}`)
             }
         }
-        this.logOrphans(databases, slugs)
+        this.logOrphans(databases, ids)
     }
 
     /** Servers that exist without a row are only reported: their volumes may hold customer data */
-    logOrphans (databases, slugs) {
-        if (!slugs) {
+    logOrphans (databases, ids) {
+        if (!ids) {
             return
         }
-        const known = new Set(databases.map(database => database.meta?.slug))
-        for (const slug of slugs) {
-            if (!known.has(slug)) {
-                this.app.log.warn(`Timeseries server ${slug} has no database row, leaving it in place`)
+        const known = new Set(databases.map(database => serverId(database.Team)))
+        for (const id of ids) {
+            if (!known.has(id)) {
+                this.app.log.warn(`Timeseries server ${id} has no database row, leaving it in place`)
             }
         }
     }

@@ -106,19 +106,17 @@ function qwpConnection ({ protocol, host, port, authType = 'none', username, pas
 
 /**
  * @param {Object} database TimeseriesDatabase instance
- * @param {'internal'|'external'} audience internal for hosted instances, external for devices
  * @returns {{qwp: Object}}
  */
-function connectionFor (database, audience) {
+function connectionFor (database) {
     const credentials = database.getCredentials()
     if (database.kind === 'external') {
         return { qwp: qwpConnection({ ...database.endpoints.qwp, ...credentials }) }
     }
 
-    const { internal, external } = database.endpoints
-    const endpoint = audience === 'internal' ? { protocol: 'ws', host: internal.host, port: internal.port } : external
+    // Instances and devices use the same public address
     return {
-        qwp: qwpConnection({ ...endpoint, authType: 'basic', username: credentials.username, password: credentials.password })
+        qwp: qwpConnection({ ...database.endpoints.external, authType: 'basic', username: credentials.username, password: credentials.password })
     }
 }
 

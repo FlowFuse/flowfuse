@@ -59,6 +59,9 @@ describe('Timeseries API', function () {
         return response
     }
 
+    // Servers are named after the team hashid, lowercased
+    const serverId = () => TestObjects.team.hashid.toLowerCase()
+
     async function removeAll () {
         await app.timeseries.settle()
         await app.db.models.TimeseriesDatabase.destroy({ where: {} })
@@ -70,11 +73,7 @@ describe('Timeseries API', function () {
             timeseries: {
                 enabled: true,
                 image: 'questdb/questdb:9.0.1',
-                defaultTier: 'small',
-                tiers: {
-                    small: { cpu: '1', memory: '2Gi', storage: '20Gi' },
-                    medium: { cpu: '2', memory: '8Gi', storage: '100Gi' }
-                }
+                size: { cpu: '1', memory: '2Gi', storage: '20Gi' }
             }
         })
         TestObjects.team = app.team
@@ -101,7 +100,6 @@ describe('Timeseries API', function () {
         await removeAll()
         stubDriver.state.options.fail = false
         stubDriver.state.options.failUpgrade = false
-        stubDriver.state.options.failResize = false
         stubDriver.state.options.failBackup = false
         delete app.config.timeseries.snapshots
         stubDriver.state.snapshots = []
@@ -134,7 +132,7 @@ describe('Timeseries API', function () {
             response.statusCode.should.equal(200)
             const body = response.json()
             body.databases.should.have.length(0)
-            body.platform.should.match({ managed: true, external: true, shared: false, tiers: ['small', 'medium'], defaultTier: 'small' })
+            body.platform.should.match({ managed: true, external: true, shared: false })
         })
 
         it('returns 404 when the team type does not include the feature', async function () {
@@ -147,7 +145,7 @@ describe('Timeseries API', function () {
             const response = await inject('POST', '', 'bob', { name: 'Sensors' })
             response.statusCode.should.equal(202)
             const { database } = response.json()
-            database.should.match({ name: 'Sensors', kind: 'managed', state: 'provisioning', tier: 'small' })
+            database.should.match({ name: 'Sensors', kind: 'managed', state: 'provisioning' })
 
             await app.timeseries.settle()
             const list = (await inject('GET', '', 'chris')).json()
@@ -155,8 +153,7 @@ describe('Timeseries API', function () {
 
             const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
             row.credentials.should.not.match(/t_/)
-            row.getCredentials().username.should.equal(`t_${row.meta.slug}`)
-            row.meta.slug.should.match(/^[a-z][a-z0-9]{11}$/)
+            row.getCredentials().username.should.equal(`t_${serverId()}`)
         })
 
         it('logs the creation in the team audit log', async function () {
@@ -178,12 +175,6 @@ describe('Timeseries API', function () {
             response.json().code.should.equal('already_exists')
         })
 
-        it('refuses an unknown tier', async function () {
-            const response = await inject('POST', '', 'bob', { tier: 'huge' })
-            response.statusCode.should.equal(400)
-            response.json().code.should.equal('invalid_tier')
-        })
-
         it('marks the server as errored when the driver fails', async function () {
             stubDriver.state.options.fail = true
             await inject('POST', '', 'bob', {})
@@ -197,8 +188,7 @@ describe('Timeseries API', function () {
             await app.timeseries.settle()
 
             const owner = (await inject('GET', `/${database.id}`, 'bob')).json()
-            const slug = (await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)).meta.slug
-            owner.connection.qwp.should.match({ protocol: 'wss', host: `${slug}.ts.example.com`, port: 443, authType: 'basic', username: `t_${slug}`, tlsVerify: true })
+            owner.connection.qwp.should.match({ protocol: 'wss', host: `${serverId()}.ts.example.com`, port: 443, authType: 'basic', username: `t_${serverId()}`, tlsVerify: true })
             owner.connection.should.not.have.property('pgwire')
 
             const member = (await inject('GET', `/${database.id}`, 'chris')).json()
@@ -215,46 +205,20 @@ describe('Timeseries API', function () {
             stubDriver.state.calls.map(call => call[0]).should.containEql('remove')
         })
 
-        it('resizes and rotates credentials of a managed server', async function () {
+        it('rotates credentials of a managed server', async function () {
             const { database } = (await inject('POST', '', 'bob', {})).json()
             await app.timeseries.settle()
             const before = (await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)).getCredentials()
 
-            const resized = await inject('PUT', `/${database.id}`, 'bob', { tier: 'medium' })
-            resized.statusCode.should.equal(202)
-            await app.timeseries.settle()
             const rotated = await inject('POST', `/${database.id}/rotate-credentials`, 'bob')
             rotated.statusCode.should.equal(202)
             await app.timeseries.settle()
 
             const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
-            row.tier.should.equal('medium')
             row.state.should.equal('ready')
             row.getCredentials().password.should.not.equal(before.password)
             row.getCredentials().username.should.equal(before.username)
-            stubDriver.state.servers[row.meta.slug].credentials.should.eql(row.getCredentials())
-        })
-
-        it('keeps a server that is still running ready on its previous tier when a resize fails', async function () {
-            const row = await createReady()
-            stubDriver.state.options.failResize = true
-            ;(await inject('PUT', `/${row.hashid}`, 'bob', { tier: 'medium' })).statusCode.should.equal(202)
-            await app.timeseries.settle()
-            await row.reload()
-            row.state.should.equal('ready')
-            row.tier.should.equal('small')
-            row.stateDetail.should.match(/Resize to medium failed: stub resize failure/)
-        })
-
-        it('marks a server errored when a resize fails and it is not running', async function () {
-            const row = await createReady()
-            stubDriver.state.options.failResize = true
-            stubDriver.state.servers[row.meta.slug].running = false
-            ;(await inject('PUT', `/${row.hashid}`, 'bob', { tier: 'medium' })).statusCode.should.equal(202)
-            await app.timeseries.settle()
-            await row.reload()
-            row.state.should.equal('error')
-            row.stateDetail.should.match(/stub resize failure/)
+            stubDriver.state.servers[serverId()].credentials.should.eql(row.getCredentials())
         })
 
         it('connects an external server without calling the driver', async function () {
@@ -478,7 +442,7 @@ describe('Timeseries API', function () {
             await row.reload()
             row.state.should.equal('ready')
             row.image.should.equal('questdb/questdb:9.0.2')
-            stubDriver.state.calls.should.containEql(['upgrade', row.meta.slug, 'questdb/questdb:9.0.2'])
+            stubDriver.state.calls.should.containEql(['upgrade', serverId(), 'questdb/questdb:9.0.2'])
             ;(await auditEvents()).should.containEql('team.timeseries.upgraded')
         })
 
@@ -558,12 +522,13 @@ describe('Timeseries API', function () {
     describe('reconcile missing servers', function () {
         it('recreates a ready server the driver no longer lists', async function () {
             const row = await createReady()
-            delete stubDriver.state.servers[row.meta.slug]
+            const createsBefore = stubDriver.state.calls.filter(call => call[0] === 'create').length
+            delete stubDriver.state.servers[serverId()]
             await app.timeseries.reconcile()
             await row.reload()
             row.state.should.equal('ready')
-            stubDriver.state.servers.should.have.property(row.meta.slug)
-            stubDriver.state.calls.filter(call => call[0] === 'create' && call[1] === row.meta.slug).should.have.length(2)
+            stubDriver.state.servers.should.have.property(serverId())
+            stubDriver.state.calls.filter(call => call[0] === 'create').should.have.length(createsBefore + 1)
         })
     })
 
@@ -580,7 +545,7 @@ describe('Timeseries API', function () {
         })
 
         it('backs up every ready managed server and prunes to the retention', async function () {
-            const row = await createReady()
+            await createReady()
             enableBackups({ daily: 2, weekly: 0 })
             app.timeseries.backupsEnabled.should.be.true()
             for (let i = 0; i < 4; i++) {
@@ -588,7 +553,7 @@ describe('Timeseries API', function () {
             }
             stubDriver.state.calls.filter(call => call[0] === 'backup').should.have.length(4)
             stubDriver.state.snapshots.should.have.length(2)
-            stubDriver.state.snapshots.forEach(snapshot => snapshot.slug.should.equal(row.meta.slug))
+            stubDriver.state.snapshots.forEach(snapshot => snapshot.slug.should.equal(serverId()))
         })
 
         it('runs from the housekeeper task', async function () {
@@ -614,30 +579,16 @@ describe('Timeseries API', function () {
     })
 
     describe('config endpoint', function () {
-        it('gives a hosted instance the internal endpoints of a managed server', async function () {
+        it('gives instances and devices the same public endpoint', async function () {
             await inject('POST', '', 'bob', {})
             await app.timeseries.settle()
-            const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
-            const response = await getConfig(TestObjects.instanceToken)
-            response.statusCode.should.equal(200)
-            const body = response.json()
-            body.should.match({
-                available: true,
-                qwp: { protocol: 'ws', host: `ts-${row.meta.slug}`, port: 9000, authType: 'basic', username: `t_${row.meta.slug}`, password: row.getCredentials().password }
-            })
-            body.qwp.should.not.have.property('tlsVerify')
-            body.should.not.have.property('pgwire')
-        })
-
-        it('gives a device the external endpoint', async function () {
-            await inject('POST', '', 'bob', {})
-            await app.timeseries.settle()
-            const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
-            const response = await getConfig(TestObjects.deviceToken)
-            response.json().should.match({
-                available: true,
-                qwp: { protocol: 'wss', host: `${row.meta.slug}.ts.example.com`, port: 443, authType: 'basic', username: `t_${row.meta.slug}`, tlsVerify: true }
-            })
+            for (const token of [TestObjects.instanceToken, TestObjects.deviceToken]) {
+                const response = await getConfig(token)
+                response.json().should.match({
+                    available: true,
+                    qwp: { protocol: 'wss', host: `${serverId()}.ts.example.com`, port: 443, authType: 'basic', username: `t_${serverId()}`, tlsVerify: true }
+                })
+            }
         })
 
         it('gives instances and devices the external server as entered', async function () {

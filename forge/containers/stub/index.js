@@ -503,74 +503,66 @@ module.exports = {
     sendBrokerAgentCommand: async (broker, command) => {},
 
     // Time-series databases
-    createTimeseriesDatabase: async (database, { credentials, tier, image }) => {
-        const slug = database.meta.slug
+    createTimeseriesDatabase: async (database, { credentials, size, image }) => {
+        const slug = database.Team.hashid.toLowerCase()
         timeseriesState.calls.push(['create', slug])
         if (timeseriesState.options.fail) {
             throw new Error('stub create failure')
         }
-        timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials, tier, image, running: true }
+        timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials, size, image, running: true }
         return {
             endpoints: {
-                internal: { host: `ts-${slug}`, port: 9000 },
                 external: { protocol: 'wss', host: `${slug}.ts.example.com`, port: 443 }
             },
             meta: { stub: true }
         }
     },
     removeTimeseriesDatabase: async (database) => {
-        timeseriesState.calls.push(['remove', database.meta.slug])
-        delete timeseriesState.servers[database.meta.slug]
+        timeseriesState.calls.push(['remove', database.Team.hashid.toLowerCase()])
+        delete timeseriesState.servers[database.Team.hashid.toLowerCase()]
     },
     suspendTimeseriesDatabase: async (database) => {
-        timeseriesState.calls.push(['suspend', database.meta.slug])
-        timeseriesState.servers[database.meta.slug].running = false
+        timeseriesState.calls.push(['suspend', database.Team.hashid.toLowerCase()])
+        timeseriesState.servers[database.Team.hashid.toLowerCase()].running = false
     },
     resumeTimeseriesDatabase: async (database) => {
-        timeseriesState.calls.push(['resume', database.meta.slug])
-        timeseriesState.servers[database.meta.slug].running = true
-    },
-    resizeTimeseriesDatabase: async (database, tier) => {
-        timeseriesState.calls.push(['resize', database.meta.slug])
-        if (timeseriesState.options.failResize) {
-            throw new Error('stub resize failure')
-        }
-        timeseriesState.servers[database.meta.slug].tier = tier
+        timeseriesState.calls.push(['resume', database.Team.hashid.toLowerCase()])
+        timeseriesState.servers[database.Team.hashid.toLowerCase()].running = true
     },
     rotateTimeseriesCredentials: async (database, credentials) => {
-        timeseriesState.calls.push(['rotateCredentials', database.meta.slug])
-        timeseriesState.servers[database.meta.slug].credentials = credentials
+        timeseriesState.calls.push(['rotateCredentials', database.Team.hashid.toLowerCase()])
+        timeseriesState.servers[database.Team.hashid.toLowerCase()].credentials = credentials
     },
     upgradeTimeseriesDatabase: async (database, image) => {
-        timeseriesState.calls.push(['upgrade', database.meta.slug, image])
+        timeseriesState.calls.push(['upgrade', database.Team.hashid.toLowerCase(), image])
         if (timeseriesState.options.failUpgrade) {
             throw new Error('stub upgrade failure')
         }
-        timeseriesState.servers[database.meta.slug].image = image
+        timeseriesState.servers[database.Team.hashid.toLowerCase()].image = image
     },
     listTimeseriesDatabases: async () => Object.keys(timeseriesState.servers),
     getTimeseriesDatabaseState: async (database) => {
-        const server = timeseriesState.servers[database.meta.slug]
+        const server = timeseriesState.servers[database.Team.hashid.toLowerCase()]
         if (!server) {
             return 'unknown'
         }
         return server.running ? 'running' : 'stopped'
     },
     backupTimeseriesDatabase: async (database) => {
-        timeseriesState.calls.push(['backup', database.meta.slug])
+        timeseriesState.calls.push(['backup', database.Team.hashid.toLowerCase()])
         if (timeseriesState.options.failBackup) {
             throw new Error('stub backup failure')
         }
         timeseriesState.snapshotCount++
         // Unique names and strictly increasing times, so retention always has one order to keep
         timeseriesState.snapshots.push({
-            name: `ts-${database.meta.slug}-${timeseriesState.snapshotCount}`,
-            slug: database.meta.slug,
+            name: `ts-${database.Team.hashid.toLowerCase()}-${timeseriesState.snapshotCount}`,
+            slug: database.Team.hashid.toLowerCase(),
             createdAt: new Date(Date.now() + timeseriesState.snapshotCount)
         })
     },
     listTimeseriesSnapshots: async (database) => {
-        return timeseriesState.snapshots.filter(snapshot => snapshot.slug === database.meta.slug)
+        return timeseriesState.snapshots.filter(snapshot => snapshot.slug === database.Team.hashid.toLowerCase())
     },
     deleteTimeseriesSnapshot: async (database, name) => {
         timeseriesState.calls.push(['deleteSnapshot', name])

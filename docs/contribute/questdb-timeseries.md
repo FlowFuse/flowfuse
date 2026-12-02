@@ -21,7 +21,7 @@ Each team has at most one time-series database, stored in the `TimeseriesDatabas
 
 A third mode has no row: `timeseries.shared` is one server that every team without a database uses.
 
-Every server speaks the QuestDB Wire Protocol (QWP, QuestDB 10.0+): a WebSocket on the HTTP port, `/write/v4` for ingest and `/read/v1` for queries, with HTTP basic or bearer auth.
+Every server is QuestDB 10.0 or later with its HTTP port reachable behind basic or bearer auth: REST `/exec`, ILP over HTTP `/write`, and the QuestDB Wire Protocol (QWP) at `/write/v4` for ingest and `/read/v1` for queries. The Node-RED nodes use QWP. PGWire and TCP ILP are disabled on managed servers.
 
 Node-RED instances and devices read the details from `GET /api/v1/timeseries/config`. The Node-RED nodes are in a separate package, `@flowfuse/nr-questdb`, which is private while it is in development.
 
@@ -32,7 +32,7 @@ forge/ee/lib/timeseries/
   index.js              init(app): registers the feature, ensures timeseriesSecret, installs the team hooks
   wrapper.js            Timeseries class: state machine, background tasks, reconcile, backups,
                         connection details per audience. Calls app.containers
-  credentials.js        slug and credential generation, the timeseriesSecret setting
+  credentials.js        server id (team hash id) and credential generation, the timeseriesSecret setting
   connection.js         validation of external server input, and the payloads the config endpoint returns
   connectionCheck.js    /ping and a QWP select 1 against external servers, with address rules
   snapshots.js          retention rules for volume snapshots
@@ -66,38 +66,36 @@ Related changes outside the module:
 | `kind` | `managed` or `external` |
 | `state` | See [States](#states) |
 | `stateDetail` | Progress message, error text, or the reason a server is suspended |
-| `tier` | Key into `timeseries.tiers`. Managed only |
 | `image` | The image the server runs, so upgrades are tracked per team. Managed only |
-| `endpoints` | JSON. Managed: `{ internal: { host, port }, external: { protocol, host, port } }`. External: `{ qwp: { protocol, host, port, tlsVerify, tlsCa } }` as entered, without credentials |
+| `endpoints` | JSON. Managed: `{ external: { protocol, host, port } }`, used by instances and devices alike. External: `{ qwp: { protocol, host, port, tlsVerify, tlsCa } }` as entered, without credentials |
 | `credentials` | The whole credentials object as one encrypted string, read and written only through `getCredentials()` and `setCredentials()`. Managed: `{ username, password }`. External: `{ authType, username, password, token }` |
-| `meta` | JSON. `slug`, plus driver data such as the container id |
+| `meta` | JSON. Driver data such as the container id |
 
 Credentials are encrypted with the `timeseriesSecret` platform setting, which is generated on first start.
 
-A managed server's identity is its slug, a random 12 character lowercase name. It names the Docker container and volume, the Kubernetes objects (`ts-<slug>`) and the public host name. Team hashids are mixed case, so they cannot be used where names are case-insensitive. Managed credentials use the user name `t_<slug>` as the server's HTTP basic login.
+A managed server's identity is the team's hash id, lowercased because hashids are mixed case and DNS and Kubernetes names are not (`serverId(team)` in `credentials.js`). It names the Docker container and volume (`ts-<id>`), the Kubernetes objects and the public host name `<id>.<domain>`. The domain is `driver.options.timeseries.domain`, which defaults to `ts.<instance base domain>`. Kubernetes objects carry the labels `flowfuse.com/component=timeseries`, `flowfuse.com/team=<team hashid>` and `flowfuse.com/timeseries=<id>`. Managed credentials use the user name `t_<id>` as the server's HTTP basic login.
 
 ## Container driver API
 
 Time-series servers are created by the container driver, `app.containers`, the same one that runs hosted instances. `forge/containers/wrapper.js` forwards each method below to the driver and throws `Driver does not implement time-series API` when the driver lacks it, like the broker agent methods. `app.containers.supportsTimeseries()` is true when the driver has `createTimeseriesDatabase`, and that is what `canManage` reads. There is no separate time-series driver setting.
 
-`database` is the `TimeseriesDatabase` row with `Team` loaded, `database.meta.slug` is the server's slug and `database.image` the image to run. `tier` is `{ cpu, memory, storage }` from `timeseries.tiers`. Drivers read their own settings from `app.config.driver.options.timeseries`.
+`database` is the `TimeseriesDatabase` row with `Team` loaded, `database.Team.hashid` gives the server id and `database.image` is the image to run. `size` is `{ cpu, memory, storage }` from `timeseries.size`, one size for every team. Drivers read their own settings from `app.config.driver.options.timeseries`.
 
 | Method | Description |
 |--------|-------------|
-| `createTimeseriesDatabase(database, { credentials, tier, image })` | Create the resources, wait until `/ping` answers, and return `{ endpoints, meta }`. Idempotent, and removes only what the call created on failure |
+| `createTimeseriesDatabase(database, { credentials, size, image })` | Create the resources, wait until `/ping` answers, and return `{ endpoints, meta }`, where `endpoints` is `{ external: { protocol, host, port } }` only. Idempotent, and removes only what the call created on failure |
 | `removeTimeseriesDatabase(database)` | Delete the resources, including the volume. Not found is fine |
 | `suspendTimeseriesDatabase(database)` | Stop the server and keep the volume |
 | `resumeTimeseriesDatabase(database)` | Start it again and wait until it is healthy |
-| `resizeTimeseriesDatabase(database, tier, previousTier)` | Apply a new tier. Kubernetes grows the volume and refuses to shrink. Docker changes CPU and memory |
 | `rotateTimeseriesCredentials(database, credentials)` | Apply new credentials and restart on the same data |
 | `upgradeTimeseriesDatabase(database, image)` | Recreate the server on the same volume with the new image |
-| `listTimeseriesDatabases()` | Slugs of every server the driver can see, whether or not there is a row |
+| `listTimeseriesDatabases()` | Ids of every server the driver can see, whether or not there is a row |
 | `getTimeseriesDatabaseState(database)` | `running`, `stopped`, `starting`, `error` or `unknown` |
 | `backupTimeseriesDatabase(database, credentials)` | Kubernetes only. `CHECKPOINT CREATE`, VolumeSnapshot, wait, `CHECKPOINT RELEASE` |
 | `listTimeseriesSnapshots(database)` | Kubernetes only. `{ name, createdAt }` for retention |
 | `deleteTimeseriesSnapshot(database, name)` | Kubernetes only |
 
-The driver is also responsible for the network side: on Kubernetes the servers run in their own namespace with a NetworkPolicy and an Ingress, and on Docker the nginx-proxy vhost file. Only `/ping`, `/write/v4` and `/read/v1` are exposed outside the platform, with WebSocket upgrades allowed.
+The driver is also responsible for the network side. On Kubernetes the servers run in their own namespace behind a Traefik Ingress that routes every path of the host to the Service. There is no NetworkPolicy and no namespace setting for the forge, instances or ingress controller. On Docker the container gets `VIRTUAL_HOST`, `VIRTUAL_PORT` and `LETSENCRYPT_HOST` env vars for nginx-proxy, and no files are written. Instances and devices both use the public host name. Inside Kubernetes the ready wait and backups use `http://ts-<id>.<namespace>.svc:9000`, which is not exposed in `endpoints`. Both drivers keep the time-series code in `lib/timeseries.js`, where `createApi(context)` returns the methods above.
 
 ## States
 
@@ -122,7 +120,7 @@ An external database is created in `ready` and has no other state. Deleting it r
 
 | State | `stateDetail` |
 |-------|---------------|
-| `provisioning` | `null` after create, `Resizing from <tier> to <tier>`, `Rotating credentials`, `Upgrading to <image>`, `Resuming` (after a trial) or `Recreating after restart` (reconcile) |
+| `provisioning` | `null` after create, `Rotating credentials`, `Upgrading to <image>`, `Resuming` (after a trial) or `Recreating after restart` (reconcile) |
 | `ready` | `null` |
 | `error` | The error message of the operation that failed, or `Delete failed: <message>` |
 | `suspended` | The reason: `team_suspended`, `trial_ended` or `feature_disabled` |
@@ -130,11 +128,11 @@ An external database is created in `ready` and has no other state. Deleting it r
 
 An operation that fails leaves the row in `error` and does not undo itself, apart from `create`, which rolls back what it made. There is no retry route. The owner deletes the database and creates it again.
 
-Only a `ready` managed server can be resized, rotated or upgraded. Anything else raises `not_ready`.
+Only a `ready` managed server can be rotated or upgraded. Anything else raises `not_ready`.
 
 ## Background tasks
 
-Routes return straight away. Every driver call for create, resize, rotate, delete, resume and upgrade runs in the background, which the wrapper starts with `background(fn)`. It waits one tick first, so the response always describes the state before the operation. The UI or the caller polls `GET /`.
+Routes return straight away. Every driver call for create, rotate, delete, resume and upgrade runs in the background, which the wrapper starts with `background(fn)`. It waits one tick first, so the response always describes the state before the operation. The UI or the caller polls `GET /`.
 
 Every background promise is added to a set by `track()`, which logs and swallows errors. `settle()` waits until the set is empty. `shutdown()` calls `settle()`, and tests call it to wait for an operation to finish.
 
@@ -143,7 +141,7 @@ Every background promise is added to a set by `track()`, which logs and swallows
 `reconcile()` runs in the background from `init()`. For managed servers it:
 
 1. Provisions again any row left in `provisioning`, and deletes again any row left in `deleting`.
-2. Sets a `ready` row back to `provisioning` and creates it again when `listTimeseriesDatabases()` no longer has its slug.
+2. Sets a `ready` row back to `provisioning` and creates it again when `listTimeseriesDatabases()` no longer has its id.
 3. Runs `syncFeature()` for every team, so a team that lost the feature while the platform was down gets its server suspended.
 4. Logs servers the driver lists that have no row (`has no database row, leaving it in place`). Orphans are never deleted, because the volume may hold customer data.
 
@@ -186,6 +184,6 @@ The route tests use the `stub` container driver and call `app.timeseries.settle(
 
 The following checks are not automated. Run them by hand when you change a driver, the Helm chart or the Compose file:
 
-1. **kind:** install the Helm chart with `forge.timeseries.enabled`, create a team server, and check write and query from an instance, then from a device through the Ingress. Check the Ingress answers only `/ping`, `/write/v4` and `/read/v1`. Rotate, resize, suspend, upgrade and delete. Check that the NetworkPolicy blocks a pod in another namespace.
-2. **Docker Compose:** start the stack with `--profile timeseries`, and make the same checks through nginx-proxy, including that other paths return `404`.
+1. **kind:** install the Helm chart with `forge.timeseries.enabled`, create a team server, and check write and query from an instance, then from a device through the Ingress. Check REST `/exec`, ILP over HTTP and QWP all answer behind basic auth and that PGWire and TCP ILP do not. Rotate, suspend, upgrade and delete.
+2. **Docker Compose:** start the stack with `--profile timeseries`, and make the same checks through nginx-proxy, including WebSocket upgrades for QWP.
 3. **Snapshots:** they need a cluster with a CSI snapshot driver. kind has none, so the task can only be checked up to the snapshot request there.

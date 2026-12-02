@@ -45,34 +45,25 @@ describe('Timeseries: connection details', function () {
             kind: 'managed',
             credentials: { username: 't_abc', password: 'pw' },
             endpoints: {
-                internal: { host: 'ts-abc.flowfuse-timeseries.svc', port: 9000 },
                 external: { protocol: 'wss', host: 'abc.ts.example.com', port: 443 }
             }
         })
 
-        it('gives hosted instances the internal endpoint over ws', function () {
-            connectionFor(managed, 'internal').should.eql({
-                qwp: { protocol: 'ws', host: 'ts-abc.flowfuse-timeseries.svc', port: 9000, authType: 'basic', username: 't_abc', password: 'pw' }
-            })
-        })
-
-        it('gives devices the external endpoint', function () {
-            connectionFor(managed, 'external').should.eql({
+        it('gives instances and devices the public endpoint', function () {
+            connectionFor(managed).should.eql({
                 qwp: { protocol: 'wss', host: 'abc.ts.example.com', port: 443, authType: 'basic', username: 't_abc', password: 'pw', tlsVerify: true }
             })
         })
 
-        it('returns an external server as entered to both audiences, leaving out what does not apply', function () {
+        it('returns an external server as entered, leaving out what does not apply', function () {
             const { endpoints, credentials } = parseExternal({ qwp: { protocol: 'ws', host: 'questdb', authType: 'bearer', token: 'tok', username: 'ignored', tlsCa: 'PEM' } })
             const external = database({ kind: 'external', endpoints, credentials })
-            for (const audience of ['internal', 'external']) {
-                connectionFor(external, audience).should.eql({ qwp: { protocol: 'ws', host: 'questdb', port: 9000, authType: 'bearer', token: 'tok' } })
-            }
+            connectionFor(external).should.eql({ qwp: { protocol: 'ws', host: 'questdb', port: 9000, authType: 'bearer', token: 'tok' } })
         })
 
         it('keeps the CA of an external wss server', function () {
             const { endpoints, credentials } = parseExternal({ qwp: { protocol: 'wss', host: 'questdb', tlsVerify: false, tlsCa: 'PEM' } })
-            const connection = connectionFor(database({ kind: 'external', endpoints, credentials }), 'external')
+            const connection = connectionFor(database({ kind: 'external', endpoints, credentials }))
             connection.qwp.should.match({ protocol: 'wss', authType: 'none', tlsVerify: false, tlsCa: 'PEM' })
         })
     })
