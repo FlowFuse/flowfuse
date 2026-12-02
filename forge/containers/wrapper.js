@@ -392,27 +392,6 @@ module.exports = {
             throw new Error('Driver does not implement time-series API')
         }
     },
-    backupTimeseriesDatabase: async (database, credentials) => {
-        if (this._driver.backupTimeseriesDatabase) {
-            return this._driver.backupTimeseriesDatabase(database, credentials)
-        } else {
-            throw new Error('Driver does not implement time-series API')
-        }
-    },
-    listTimeseriesSnapshots: async (database) => {
-        if (this._driver.listTimeseriesSnapshots) {
-            return this._driver.listTimeseriesSnapshots(database)
-        } else {
-            throw new Error('Driver does not implement time-series API')
-        }
-    },
-    deleteTimeseriesSnapshot: async (database, name) => {
-        if (this._driver.deleteTimeseriesSnapshot) {
-            return this._driver.deleteTimeseriesSnapshot(database, name)
-        } else {
-            throw new Error('Driver does not implement time-series API')
-        }
-    },
     resources: async (project) => {
         if (this._driver.resources) {
             return this._driver.resources(project)

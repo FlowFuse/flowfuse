@@ -30,19 +30,17 @@ Node-RED instances and devices read the details from `GET /api/v1/timeseries/con
 ```text
 forge/ee/lib/timeseries/
   index.js              init(app): registers the feature, ensures timeseriesSecret, installs the team hooks
-  wrapper.js            Timeseries class: state machine, background tasks, reconcile, backups,
+  wrapper.js            Timeseries class: state machine, background tasks, reconcile,
                         connection details per audience. Calls app.containers
   credentials.js        server id (team hash id) and credential generation, the timeseriesSecret setting
   connection.js         validation of external server input, and the payloads the config endpoint returns
   connectionCheck.js    /ping and a QWP select 1 against external servers, with address rules
-  snapshots.js          retention rules for volume snapshots
 forge/containers/wrapper.js          forwards the time-series methods to the container driver
 forge/containers/stub/index.js       in-memory implementation for tests
 forge/ee/db/models/TimeseriesDatabase.js
 forge/ee/db/views/TimeseriesDatabase.js
 forge/ee/routes/timeseries/index.js      team routes
 forge/ee/routes/timeseries/config.js     /api/v1/timeseries/config
-forge/housekeeper/tasks/timeseriesBackup.js
 forge/db/migrations/20261118-01-EE-add-timeseries-databases.js
 ```
 
@@ -91,11 +89,8 @@ Time-series servers are created by the container driver, `app.containers`, the s
 | `upgradeTimeseriesDatabase(database, image)` | Recreate the server on the same volume with the new image |
 | `listTimeseriesDatabases()` | Ids of every server the driver can see, whether or not there is a row |
 | `getTimeseriesDatabaseState(database)` | `running`, `stopped`, `starting`, `error` or `unknown` |
-| `backupTimeseriesDatabase(database, credentials)` | Kubernetes only. `CHECKPOINT CREATE`, VolumeSnapshot, wait, `CHECKPOINT RELEASE` |
-| `listTimeseriesSnapshots(database)` | Kubernetes only. `{ name, createdAt }` for retention |
-| `deleteTimeseriesSnapshot(database, name)` | Kubernetes only |
 
-The driver is also responsible for the network side. On Kubernetes the servers run in their own namespace behind a Traefik Ingress that routes every path of the host to the Service. There is no NetworkPolicy and no namespace setting for the forge, instances or ingress controller. On Docker the container gets `VIRTUAL_HOST`, `VIRTUAL_PORT` and `LETSENCRYPT_HOST` env vars for nginx-proxy, and no files are written. Instances and devices both use the public host name. Inside Kubernetes the ready wait and backups use `http://ts-<id>.<namespace>.svc:9000`, which is not exposed in `endpoints`. Both drivers keep the time-series code in `lib/timeseries.js`, where `createApi(context)` returns the methods above.
+The driver is also responsible for the network side. On Kubernetes the servers run in their own namespace behind a Traefik Ingress that routes every path of the host to the Service. There is no NetworkPolicy and no namespace setting for the forge, instances or ingress controller. On Docker the container gets `VIRTUAL_HOST`, `VIRTUAL_PORT` and `LETSENCRYPT_HOST` env vars for nginx-proxy, and no files are written. Instances and devices both use the public host name. Inside Kubernetes the ready wait uses `http://ts-<id>.<namespace>.svc:9000`, which is not exposed in `endpoints`. Both drivers keep the time-series code in `lib/timeseries.js`, where `createApi(context)` returns the methods above.
 
 ## States
 
@@ -163,10 +158,6 @@ A server suspended for `trial_ended` is not resumed by an event. The owner calls
 
 `Team.beforeDestroy` refuses to delete a team that owns a managed server. It looks the model up on the team's own Sequelize instance, because EE models are not in the core model registry.
 
-## Backups
-
-`forge/housekeeper/tasks/timeseriesBackup.js` runs nightly at a random time between 01:00 and 03:59 and calls `backupAll()` when `timeseries.snapshots.enabled` is set and the container driver supports time-series servers. For every ready managed server it calls `backupTimeseriesDatabase()`, lists the snapshots, and deletes the ones `snapshotsToDelete()` selects. A failure for one server is logged and the others carry on.
-
 ## External servers
 
 `connection.js` validates every field, because the values end up in Node-RED settings on instances and devices. `connectionCheck.js` connects to hosts a team owner typed in, so it resolves the host first and refuses private, loopback, link-local, CGNAT, multicast, reserved and IPv4-mapped addresses unless `timeseries.external.allowPrivateNetworks` is set. It then calls `/ping` and runs `select 1` with `connectQwpNodeEgress`, both pinned to the address it checked. Errors are reduced to a short code. Do not return raw errors from it.
@@ -180,10 +171,9 @@ npx mocha --exit test/unit/forge/ee/lib/timeseries/ test/unit/forge/ee/routes/ti
   --require test/lib/fast-bcrypt.js --require test/lib/fastify-schema-cache.js --timeout 10000
 ```
 
-The route tests use the `stub` container driver and call `app.timeseries.settle()` to wait for background work. Its failure switches (`fail`, `failUpgrade`, `failBackup`) live in `timeseriesState.options`. The Docker and Kubernetes code is in the container driver repositories, with its own tests.
+The route tests use the `stub` container driver and call `app.timeseries.settle()` to wait for background work. Its failure switches (`fail`, `failUpgrade`) live in `timeseriesState.options`. The Docker and Kubernetes code is in the container driver repositories, with its own tests.
 
 The following checks are not automated. Run them by hand when you change a driver, the Helm chart or the Compose file:
 
 1. **kind:** install the Helm chart with `forge.timeseries.enabled`, create a team server, and check write and query from an instance, then from a device through the Ingress. Check REST `/exec`, ILP over HTTP and QWP all answer behind basic auth and that PGWire and TCP ILP do not. Rotate, suspend, upgrade and delete.
 2. **Docker Compose:** start the stack with `--profile timeseries`, and make the same checks through nginx-proxy, including WebSocket upgrades for QWP.
-3. **Snapshots:** they need a cluster with a CSI snapshot driver. kind has none, so the task can only be checked up to the snapshot request there.

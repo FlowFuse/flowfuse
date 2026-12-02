@@ -7,7 +7,6 @@ const FF_UTIL = require('flowforge-test-utils')
 const { Roles } = FF_UTIL.require('forge/lib/roles')
 const stubContainers = FF_UTIL.require('forge/containers/stub/index.js')
 const { imageMajor } = FF_UTIL.require('forge/ee/lib/timeseries/wrapper.js')
-const backupTask = FF_UTIL.require('forge/housekeeper/tasks/timeseriesBackup.js')
 
 const externalServer = {
     kind: 'external',
@@ -100,9 +99,6 @@ describe('Timeseries API', function () {
         await removeAll()
         stubDriver.state.options.fail = false
         stubDriver.state.options.failUpgrade = false
-        stubDriver.state.options.failBackup = false
-        delete app.config.timeseries.snapshots
-        stubDriver.state.snapshots = []
         stubDriver.state.servers = {}
         await app.team.reload()
         if (app.team.suspended) {
@@ -529,52 +525,6 @@ describe('Timeseries API', function () {
             row.state.should.equal('ready')
             stubDriver.state.servers.should.have.property(serverId())
             stubDriver.state.calls.filter(call => call[0] === 'create').should.have.length(createsBefore + 1)
-        })
-    })
-
-    describe('backups', function () {
-        function enableBackups (retention) {
-            app.config.timeseries.snapshots = { enabled: true, retention }
-        }
-
-        it('is off unless snapshots are enabled', async function () {
-            await createReady()
-            app.timeseries.backupsEnabled.should.be.false()
-            await backupTask.run(app)
-            stubDriver.state.calls.filter(call => call[0] === 'backup').should.have.length(0)
-        })
-
-        it('backs up every ready managed server and prunes to the retention', async function () {
-            await createReady()
-            enableBackups({ daily: 2, weekly: 0 })
-            app.timeseries.backupsEnabled.should.be.true()
-            for (let i = 0; i < 4; i++) {
-                await app.timeseries.backupAll()
-            }
-            stubDriver.state.calls.filter(call => call[0] === 'backup').should.have.length(4)
-            stubDriver.state.snapshots.should.have.length(2)
-            stubDriver.state.snapshots.forEach(snapshot => snapshot.slug.should.equal(serverId()))
-        })
-
-        it('runs from the housekeeper task', async function () {
-            await createReady()
-            enableBackups()
-            await backupTask.run(app)
-            stubDriver.state.snapshots.should.have.length(1)
-        })
-
-        it('skips servers that are not ready and carries on after a failure', async function () {
-            const row = await createReady()
-            enableBackups()
-            stubDriver.state.options.failBackup = true
-            await app.timeseries.backupAll()
-            stubDriver.state.snapshots.should.have.length(0)
-            stubDriver.state.options.failBackup = false
-            await app.timeseries.suspendTeam(TestObjects.team, 'trial_ended')
-            await app.timeseries.backupAll()
-            stubDriver.state.snapshots.should.have.length(0)
-            await row.reload()
-            row.state.should.equal('suspended')
         })
     })
 

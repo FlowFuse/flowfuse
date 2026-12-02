@@ -1,13 +1,12 @@
 ---
 navTitle: Time-series databases
 meta:
-   description: Enable per-team QuestDB time-series databases on a self-hosted FlowFuse platform with Docker or Kubernetes. Configure the container driver, external servers, backups and disk-full recovery.
+   description: Enable per-team QuestDB time-series databases on a self-hosted FlowFuse platform with Docker or Kubernetes. Configure the container driver, external servers and disk-full recovery.
    tags:
       - timeseries
       - questdb
       - docker
       - kubernetes
-      - backup
 ---
 
 # Time-series databases
@@ -18,7 +17,7 @@ This feature is in development and requires an Enterprise licence.
 
 FlowFuse can give each team its own [QuestDB](https://questdb.io/) server for time-series data. Node-RED instances and devices in the team find it automatically. See [Time-Series Database](../user/timeseries.md) for what team members see.
 
-This page is for the platform administrator. It covers enabling the feature, every setting, the prerequisites for Docker and Kubernetes, upgrades, backups and what to do when a disk fills up.
+This page is for the platform administrator. It covers enabling the feature, every setting, the prerequisites for Docker and Kubernetes, upgrades and what to do when a disk fills up.
 
 ## How it works
 
@@ -55,11 +54,6 @@ timeseries:
     cpu: 1
     memory: 2Gi
     storage: 20Gi
-  snapshots:
-    enabled: false
-    retention:
-      daily: 7
-      weekly: 4
   external:
     enabled: true
     allowPrivateNetworks: false
@@ -79,9 +73,6 @@ On Docker Compose and Helm, the platform's own configuration file is generated f
 | `timeseries.enabled` | `false` | Turns the feature on |
 | `timeseries.image` | `questdb/questdb:10.2.0` | QuestDB image for new servers. It must be QuestDB 10.0 or later |
 | `timeseries.size` | `{ cpu: 1, memory: 2Gi, storage: 20Gi }` | The size of every managed server. `cpu` is in cores, and `memory` and `storage` are Kubernetes quantities. Teams cannot choose a size or resize. Small, medium and large sizes may come later |
-| `timeseries.snapshots.enabled` | `false` | Take nightly volume snapshots, see [Backups](#backups) |
-| `timeseries.snapshots.retention.daily` | `7` | Newest snapshots to keep |
-| `timeseries.snapshots.retention.weekly` | `4` | Weeks to keep one older snapshot for |
 | `timeseries.external.enabled` | `true` | Let team owners connect their own server |
 | `timeseries.external.allowPrivateNetworks` | `false` | Let the connection check reach private addresses, below |
 | `timeseries.shared` | not set | One server shared by every team, below |
@@ -100,7 +91,6 @@ The driver reads its own settings from `driver.options.timeseries`.
 | `externalPort` | Yes | | Port clients connect to when nginx-proxy is published on a port other than 80 or 443. Defaults to 443 with TLS, otherwise 80. For local development |
 | `namespace` | | Yes | Namespace for the servers. Defaults to `flowfuse-timeseries` and must not be the platform's own namespace |
 | `storageClass` | | Yes | StorageClass for each team's volume. Defaults to the cluster default |
-| `snapshotClass` | | Yes | VolumeSnapshotClass for the snapshots. Defaults to the cluster default |
 | `ingressClass` | | Yes | Ingress class for the team host names, normally Traefik. The Helm value is `forge.timeseries.ingressClassName` |
 | `ingressAnnotations` | | Yes | Annotations added to each team's Ingress |
 | `tlsSecretName` | | Yes | TLS Secret for the team host names, typically a wildcard certificate for `*.<domain>` |
@@ -192,7 +182,6 @@ Prerequisites:
 1. A StorageClass backed by block storage, such as EBS. QuestDB does not support NFS or EFS. Use `forge.timeseries.storageClass`, .
 2. `vm.max_map_count=1048576` on every node that runs QuestDB. It is a node setting and cannot be set from a pod. Set it in the node image or launch template, or with a privileged DaemonSet. Use `forge.timeseries.nodeSelector` and `tolerations` to keep QuestDB on nodes that have it.
 3. Wildcard DNS for `*.<domain>` pointing at your ingress controller, where `<domain>` is `forge.timeseries.domain` (by default `ts.<forge.domain>`), and a wildcard certificate for it. Put the certificate in a Secret in the time-series namespace and name it in `forge.timeseries.tlsSecretName`. Traefik passes WebSocket upgrades without extra settings.
-4. For backups, a CSI driver with snapshot support and a VolumeSnapshotClass. See [Backups](#backups).
 
 Enable the feature in your Helm values:
 
@@ -206,9 +195,9 @@ forge:
 
 The chart creates the namespace (when `forge.timeseries.createNamespace` is true), a Role and RoleBinding that let the platform manage the servers in it, and renders the platform settings into the top-level `timeseries` block and the Kubernetes settings into `driver.options.timeseries`. With `forge.timeseries.shared` set, it renders neither the namespace nor the Role. Every value is listed in the [Helm chart README](https://github.com/FlowFuse/helm/blob/main/helm/flowfuse/README.md).
 
-Each server has an Ingress that routes every path of its host to the Service. Instances and devices both connect through the public host name, so there is no NetworkPolicy and no namespace setting for the platform, the instances or the ingress controller. The per-team credentials are the boundary. The platform itself uses the in-cluster Service address, `http://ts-<team hash id>.<namespace>.svc:9000`, to wait for readiness and to run backups.
+Each server has an Ingress that routes every path of its host to the Service. Instances and devices both connect through the public host name, so there is no NetworkPolicy and no namespace setting for the platform, the instances or the ingress controller. The per-team credentials are the boundary. The platform itself uses the in-cluster Service address, `http://ts-<team hash id>.<namespace>.svc:9000`, to wait for readiness.
 
-If you run the platform on Kubernetes without the Helm chart, the platform's service account needs create, get, list, update and delete on Deployments, Services, Secrets, PersistentVolumeClaims and Ingresses in the time-series namespace, read access to Pods, and the VolumeSnapshot permissions if you use backups.
+If you run the platform on Kubernetes without the Helm chart, the platform's service account needs create, get, list, update and delete on Deployments, Services, Secrets, PersistentVolumeClaims and Ingresses in the time-series namespace, read access to Pods.
 
 ## Upgrading the QuestDB image
 
@@ -227,155 +216,7 @@ QuestDB data written by one major version cannot always be read by an older one.
 
 ## Backups
 
-QuestDB's open source edition has no built-in backup. FlowFuse uses QuestDB's checkpoint feature to make a volume consistent, and takes a snapshot of the volume while the checkpoint is held. `CHECKPOINT CREATE` and `CHECKPOINT RELEASE` run over the server's REST API, from the platform on Kubernetes and from another container on Docker.
-
-### Kubernetes: nightly snapshots
-
-When snapshots are enabled, a housekeeping task runs once a night, at a random time between 01:00 and 03:59 server time. For each ready managed server the driver:
-
-1. Runs `CHECKPOINT CREATE` on the server.
-2. Creates a VolumeSnapshot of the team's volume, named `ts-<team hash id>-<yyyymmddhhmmss>` in UTC, in the time-series namespace.
-3. Waits until the snapshot has been taken, or has failed.
-4. Runs `CHECKPOINT RELEASE`. It always does, even when the snapshot failed.
-
-The platform then deletes old snapshots. Retention keeps the newest 7 snapshots, plus the newest snapshot from each of the 4 most recent weeks among the older ones. One team failing does not stop the others, and failures are logged. Suspended servers are not snapshotted.
-
-To turn it on, you need a CSI driver that supports snapshots, with the snapshot controller installed, and a VolumeSnapshotClass:
-
-```yaml
-forge:
-  timeseries:
-    snapshots:
-      enabled: true
-      volumeSnapshotClass: csi-snapshots
-```
-
-This adds the VolumeSnapshot permissions to the platform's Role. If `volumeSnapshotClass` is empty, the cluster's default class is used.
-
-The snapshots stay in your storage system. Whether they survive losing the volume's availability zone or the whole storage system depends on your CSI driver.
-
-### Kubernetes: restore runbook
-
-::warning
-These steps have not yet been tested end to end on a real CSI driver. The nightly snapshot task has been checked up to the point where the cluster takes the snapshot, and a restore has not. Rehearse it on a test team before you rely on it.
-::
-
-Restoring is an administrator task. The snapshot must come from the same QuestDB major version as the server that will use it.
-
-1. Find the team's server and its snapshots. `<namespace>` is the timeseries namespace, `flowfuse-timeseries` by default.
-
-    ```bash
-    kubectl get deployment -n <namespace> -l flowfuse.com/team=<team id>
-    kubectl get volumesnapshot -n <namespace> -l flowfuse.com/timeseries=<team hash id>
-    ```
-
-    The Deployment is named `ts-<team hash id>`.
-
-2. Create a volume from the snapshot you want. Use the same StorageClass as the original volume, and a size at least as big as it.
-
-    ```yaml
-    apiVersion: v1
-    kind: PersistentVolumeClaim
-    metadata:
-      name: ts-<team hash id>-restore
-      namespace: <namespace>
-    spec:
-      accessModes: [ReadWriteOnce]
-      storageClassName: <storage class>
-      resources:
-        requests:
-          storage: 20Gi
-      dataSource:
-        apiGroup: snapshot.storage.k8s.io
-        kind: VolumeSnapshot
-        name: <snapshot name>
-    ```
-
-3. Stop QuestDB. Writes from instances and devices fail until it is back.
-
-    ```bash
-    kubectl scale deployment ts-<team hash id> -n <namespace> --replicas=0
-    ```
-
-4. Tell QuestDB to recover from the snapshot by creating an empty `_restore` file in the root of the new volume. QuestDB's user id is 10001. Run a short pod that mounts the new volume, wait for it to finish, then delete it.
-
-    ```yaml
-    apiVersion: v1
-    kind: Pod
-    metadata:
-      name: ts-<team hash id>-restore-trigger
-      namespace: <namespace>
-    spec:
-      restartPolicy: Never
-      securityContext:
-        runAsUser: 10001
-        runAsGroup: 10001
-        fsGroup: 10001
-      containers:
-        - name: touch
-          image: busybox:1.36
-          command: ["touch", "/var/lib/questdb/_restore"]
-          volumeMounts:
-            - name: data
-              mountPath: /var/lib/questdb
-      volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: ts-<team hash id>-restore
-    ```
-
-5. Point the Deployment at the new volume. The data volume is the first entry in the pod's volumes.
-
-    ```bash
-    kubectl patch deployment ts-<team hash id> -n <namespace> --type json \
-      -p '[{"op":"replace","path":"/spec/template/spec/volumes/0/persistentVolumeClaim/claimName","value":"ts-<team hash id>-restore"}]'
-    ```
-
-6. Start QuestDB again and wait for it.
-
-    ```bash
-    kubectl scale deployment ts-<team hash id> -n <namespace> --replicas=1
-    kubectl rollout status deployment ts-<team hash id> -n <namespace>
-    ```
-
-7. Check the result. The pod's logs should show QuestDB recovering from the snapshot. Then open the QuestDB web console through `kubectl port-forward -n <namespace> svc/ts-<team hash id> 9000:9000`, sign in with the team's credentials, and check that your tables and recent rows are there, and that `SELECT * FROM wal_tables()` shows no suspended table.
-
-8. Keep the old volume until you are sure of the result, then delete it.
-
-After a restore, the platform still refers to the volume as `ts-<team hash id>`. Deleting the team's database removes only that old volume, so delete the `-restore` volume by hand when you remove the database. Moving the data back to a volume with the original name avoids this, at the cost of a second restore.
-
-### Docker: host-level backup
-
-The Docker driver has no scheduled backups. Back up the team's named volume, `ts-<team hash id>`, from the host. Find the credentials in the container's environment:
-
-```bash
-docker inspect ts-<team hash id> --format '{{range .Config.Env}}{{println .}}{{end}}' | grep QDB_HTTP
-```
-
-1. Hold a checkpoint, so the files on disk are consistent. QuestDB's image has no `curl`, so run it from another container on the same network:
-
-    ```bash
-    docker run --rm --network <compose network> curlimages/curl -s -G \
-      -u '<user>:<password>' --data-urlencode 'query=CHECKPOINT CREATE' \
-      http://ts-<team hash id>:9000/exec
-    ```
-
-2. Copy the volume while the checkpoint is held:
-
-    ```bash
-    docker run --rm -v ts-<team hash id>:/data:ro -v /path/to/backups:/backup alpine \
-      tar czf /backup/ts-<team hash id>-$(date +%Y%m%d).tgz -C /data .
-    ```
-
-3. Release the checkpoint, even if the copy failed. Only one checkpoint can exist at a time.
-
-    ```bash
-    docker run --rm --network <compose network> curlimages/curl -s -G \
-      -u '<user>:<password>' --data-urlencode 'query=CHECKPOINT RELEASE' \
-      http://ts-<team hash id>:9000/exec
-    ```
-
-These steps follow QuestDB's documentation and have not been tested as a complete procedure with FlowFuse. To restore, stop the container, replace the contents of the volume with the backup, create an empty `_restore` file in the root of the volume, and start the container. The backup and the server must use the same QuestDB major version.
+Backing up the data is the operator's responsibility, for example by snapshotting each team's volume with your platform's own tooling.
 
 ## Monitoring
 

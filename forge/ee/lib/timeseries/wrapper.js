@@ -11,7 +11,6 @@
 const { parseExternal, connectionFor, sharedConnection, ValidationError } = require('./connection')
 const connectionCheck = require('./connectionCheck')
 const { serverId, generateManagedCredentials } = require('./credentials')
-const { snapshotsToDelete } = require('./snapshots')
 
 const DEFAULT_IMAGE = 'questdb/questdb:10.2.0'
 // One size for every team. Storage is the volume size on Kubernetes and is not enforced by the Docker driver.
@@ -334,30 +333,6 @@ class Timeseries {
             }
         })
         return database
-    }
-
-    get backupsEnabled () {
-        return this.config.snapshots?.enabled === true && this.canManage
-    }
-
-    /** Snapshots every ready managed server and prunes old snapshots. One team failing does not stop the others. */
-    async backupAll () {
-        if (!this.backupsEnabled) {
-            return
-        }
-        const databases = await this.M.TimeseriesDatabase.readyManaged()
-        for (const database of databases) {
-            try {
-                await this.containers.backupTimeseriesDatabase(database, database.getCredentials())
-                const snapshots = await this.containers.listTimeseriesSnapshots(database)
-                const names = snapshotsToDelete(snapshots, this.config.snapshots.retention, new Date())
-                for (const name of names) {
-                    await this.containers.deleteTimeseriesSnapshot(database, name)
-                }
-            } catch (err) {
-                this.app.log.error(`Timeseries backup failed for ${database.hashid}: ${err.message}`)
-            }
-        }
     }
 
     /**

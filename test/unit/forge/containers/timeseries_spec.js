@@ -12,10 +12,7 @@ const methods = {
     rotateTimeseriesCredentials: [{ id: 1 }, { username: 'u', password: 'p' }],
     upgradeTimeseriesDatabase: [{ id: 1 }, 'questdb/questdb:10.2.0'],
     listTimeseriesDatabases: [],
-    getTimeseriesDatabaseState: [{ id: 1 }],
-    backupTimeseriesDatabase: [{ id: 1 }, { username: 'u', password: 'p' }],
-    listTimeseriesSnapshots: [{ id: 1 }],
-    deleteTimeseriesSnapshot: [{ id: 1 }, 'snapshot-1']
+    getTimeseriesDatabaseState: [{ id: 1 }]
 }
 
 describe('Container Wrapper: time-series API', function () {

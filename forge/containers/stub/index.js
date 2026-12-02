@@ -22,12 +22,10 @@ const files = {}
 
 /**
  * In-memory time-series servers. `options` holds failure switches for tests: `fail` makes
- * create fail, `failUpgrade` and `failBackup` do the same for those calls.
+ * create fail, and `failUpgrade` does the same for upgrade.
  */
 const timeseriesState = {
     servers: {},
-    snapshots: [],
-    snapshotCount: 0,
     calls: [],
     options: {}
 }
@@ -51,8 +49,6 @@ module.exports = {
         this._app = app
 
         timeseriesState.servers = {}
-        timeseriesState.snapshots = []
-        timeseriesState.snapshotCount = 0
         timeseriesState.calls = []
         timeseriesState.options = { ...app.config.driver?.options?.timeseries }
 
@@ -547,26 +543,6 @@ module.exports = {
             return 'unknown'
         }
         return server.running ? 'running' : 'stopped'
-    },
-    backupTimeseriesDatabase: async (database) => {
-        timeseriesState.calls.push(['backup', database.Team.hashid.toLowerCase()])
-        if (timeseriesState.options.failBackup) {
-            throw new Error('stub backup failure')
-        }
-        timeseriesState.snapshotCount++
-        // Unique names and strictly increasing times, so retention always has one order to keep
-        timeseriesState.snapshots.push({
-            name: `ts-${database.Team.hashid.toLowerCase()}-${timeseriesState.snapshotCount}`,
-            slug: database.Team.hashid.toLowerCase(),
-            createdAt: new Date(Date.now() + timeseriesState.snapshotCount)
-        })
-    },
-    listTimeseriesSnapshots: async (database) => {
-        return timeseriesState.snapshots.filter(snapshot => snapshot.slug === database.Team.hashid.toLowerCase())
-    },
-    deleteTimeseriesSnapshot: async (database, name) => {
-        timeseriesState.calls.push(['deleteSnapshot', name])
-        timeseriesState.snapshots = timeseriesState.snapshots.filter(snapshot => snapshot.name !== name)
     },
 
     // Resources API
