@@ -11,6 +11,8 @@ const MAX_PAYLOAD_DEPTH = 64
 const MAX_VALIDATION_ERRORS = 100
 // AJV's compile time grows with the square of the number of different `$ref` targets
 const MAX_REFERENCE_TARGETS = 1000
+// AJV compiles each level of a `$ref` chain recursively, so a long chain overflows the stack
+const MAX_EXPANDED_DEPTH = 128
 
 // Annotation keywords that are not part of JSON Schema but are accepted in a document
 const ANNOTATION_KEYWORDS = ['unit']
@@ -155,59 +157,6 @@ function resolveReference (ref, subschemas, anchors) {
     }
 }
 
-function appliedSubschemas (schema, targets) {
-    const applied = childSubschemas(schema, '').map(([subschema]) => subschema)
-    if (targets.has(schema)) {
-        applied.push(targets.get(schema))
-    }
-    return applied.filter(isPlainObject)
-}
-
-// Tarjan's strongly connected components, so a `$ref` is recursive when its target is in its own component
-function cycleComponents (starts, targets) {
-    const index = new Map()
-    const low = new Map()
-    const component = new Map()
-    const open = []
-    const enter = (schema) => {
-        index.set(schema, index.size)
-        low.set(schema, index.get(schema))
-        open.push(schema)
-        return { schema, next: appliedSubschemas(schema, targets), at: 0 }
-    }
-    for (const start of starts) {
-        if (index.has(start)) {
-            continue
-        }
-        const work = [enter(start)]
-        while (work.length > 0) {
-            const frame = work[work.length - 1]
-            if (frame.at < frame.next.length) {
-                const child = frame.next[frame.at++]
-                if (!index.has(child)) {
-                    work.push(enter(child))
-                } else if (!component.has(child)) {
-                    low.set(frame.schema, Math.min(low.get(frame.schema), index.get(child)))
-                }
-                continue
-            }
-            work.pop()
-            if (work.length > 0) {
-                const parent = work[work.length - 1].schema
-                low.set(parent, Math.min(low.get(parent), low.get(frame.schema)))
-            }
-            if (low.get(frame.schema) === index.get(frame.schema)) {
-                let member
-                do {
-                    member = open.pop()
-                    component.set(member, frame.schema)
-                } while (member !== frame.schema)
-            }
-        }
-    }
-    return component
-}
-
 function ownBytes (schema, isRoot) {
     const children = childSubschemas(schema, '').map(([subschema]) => subschema).filter(isPlainObject)
     if (isRoot && Object.hasOwn(schema, '$defs')) {
@@ -217,27 +166,43 @@ function ownBytes (schema, isRoot) {
     return children.reduce((bytes, child) => bytes - serializedBytes(child), serializedBytes(schema) - replaced)
 }
 
-// Bounds validation work, which shared `$ref` targets could otherwise grow exponentially
-function expandedBytes (root, targets) {
+// Walks from the top, as validation does, so a subschema reached again before it is counted means a loop
+function expandReferences (root, targets, refPaths) {
     const size = new Map()
-    const work = [root]
-    while (work.length > 0) {
-        const schema = work[work.length - 1]
-        if (size.has(schema)) {
-            work.pop()
-            continue
+    const depth = new Map()
+    const open = new Map()
+    const edges = (schema) => {
+        const next = childSubschemas(schema, '').map(([child]) => [child, false])
+        if (targets.has(schema)) {
+            next.push([targets.get(schema), true])
         }
-        const children = appliedSubschemas(schema, targets)
-        const pending = children.filter(child => !size.has(child))
-        if (pending.length > 0) {
-            work.push(...pending)
-            continue
-        }
-        const total = children.reduce((sum, child) => sum + size.get(child), ownBytes(schema, schema === root))
-        size.set(schema, Math.min(total, MAX_DOCUMENT_BYTES + 1))
-        work.pop()
+        return next.filter(([child]) => isPlainObject(child))
     }
-    return size.get(root)
+    const stack = [{ schema: root, next: edges(root), at: 0, viaRef: false }]
+    open.set(root, 0)
+    while (stack.length > 0) {
+        const frame = stack[stack.length - 1]
+        if (frame.at < frame.next.length) {
+            const [child, viaRef] = frame.next[frame.at++]
+            if (open.has(child)) {
+                // Report at a `$ref` in the loop, as plain subschemas only ever lead downwards
+                const start = open.get(child)
+                const entered = viaRef ? stack.length - 1 : start + stack.slice(start + 1).findIndex(f => f.viaRef)
+                return { loop: refPaths.get(stack[entered].schema) }
+            }
+            if (!size.has(child)) {
+                open.set(child, stack.length)
+                stack.push({ schema: child, next: edges(child), at: 0, viaRef })
+            }
+            continue
+        }
+        stack.pop()
+        open.delete(frame.schema)
+        const total = frame.next.reduce((sum, [child]) => sum + size.get(child), ownBytes(frame.schema, frame.schema === root))
+        size.set(frame.schema, Math.min(total, MAX_DOCUMENT_BYTES + 1))
+        depth.set(frame.schema, frame.next.reduce((deepest, [child]) => Math.max(deepest, depth.get(child) + 1), 1))
+    }
+    return { bytes: size.get(root), depth: depth.get(root) }
 }
 
 function referenceProblems (doc) {
@@ -271,18 +236,23 @@ function referenceProblems (doc) {
             targets.set(schema, target)
         }
     }
-    const component = cycleComponents(targets.keys(), targets)
-    for (const { path, schema } of refs) {
-        if (targets.has(schema) && component.get(schema) === component.get(targets.get(schema))) {
-            problems.push({ path: `${path}/$ref`, message: '$ref leads back to the schema holding it, and recursive references are not supported' })
-        }
+    if (problems.length > 0 || refs.length === 0) {
+        return problems
     }
-    if (problems.length === 0 && new Set(targets.values()).size > MAX_REFERENCE_TARGETS) {
-        problems.push({ path: '', message: `$ref points to more than ${MAX_REFERENCE_TARGETS} different subschemas` })
-    } else if (problems.length === 0 && refs.length > 0 && expandedBytes(doc, targets) > MAX_DOCUMENT_BYTES) {
-        problems.push({ path: '', message: `The schema is larger than ${MAX_DOCUMENT_BYTES / 1024} KB once its references are expanded` })
+    if (new Set(targets.values()).size > MAX_REFERENCE_TARGETS) {
+        return [{ path: '', message: `$ref points to more than ${MAX_REFERENCE_TARGETS} different subschemas` }]
     }
-    return problems
+    const { loop, bytes, depth } = expandReferences(doc, targets, new Map(refs.map(({ path, schema }) => [schema, path])))
+    if (loop !== undefined) {
+        return [{ path: `${loop}/$ref`, message: '$ref leads back to the schema holding it, and recursive references are not supported' }]
+    }
+    if (depth > MAX_EXPANDED_DEPTH) {
+        return [{ path: '', message: `The schema is nested more than ${MAX_EXPANDED_DEPTH} levels deep once its references are expanded` }]
+    }
+    if (bytes > MAX_DOCUMENT_BYTES) {
+        return [{ path: '', message: `The schema is larger than ${MAX_DOCUMENT_BYTES / 1024} KB once its references are expanded` }]
+    }
+    return []
 }
 
 /**
@@ -458,6 +428,7 @@ module.exports = {
     MAX_PAYLOAD_DEPTH,
     MAX_VALIDATION_ERRORS,
     MAX_REFERENCE_TARGETS,
+    MAX_EXPANDED_DEPTH,
     SchemaDocumentError,
     checkDocument,
     removeId,

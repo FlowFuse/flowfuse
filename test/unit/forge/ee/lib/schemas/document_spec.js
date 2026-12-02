@@ -8,6 +8,7 @@ const {
     MAX_PAYLOAD_DEPTH,
     MAX_VALIDATION_ERRORS,
     MAX_REFERENCE_TARGETS,
+    MAX_EXPANDED_DEPTH,
     SchemaDocumentError,
     checkDocument,
     removeId,
@@ -184,6 +185,18 @@ describe('Schema document checks', function () {
             checkDocument(smallRefs).problems.should.eql([])
         })
 
+        it('reports a schema nested deeper than the limit once its references are expanded', function () {
+            const chain = hops => {
+                const $defs = { [`d${hops}`]: { type: 'number' } }
+                for (let i = 0; i < hops; i++) {
+                    $defs[`d${i}`] = { type: 'object', properties: { x: { $ref: `#/$defs/d${i + 1}` } } }
+                }
+                return { $defs, $ref: '#/$defs/d0' }
+            }
+            checkDocument(chain(30)).problems.should.eql([])
+            checkDocument(chain(500)).problems.should.eql([{ path: '', message: `The schema is nested more than ${MAX_EXPANDED_DEPTH} levels deep once its references are expanded` }])
+        })
+
         it('reports $ref to more different subschemas than the limit', function () {
             const targets = count => {
                 const doc = { $defs: {}, allOf: [] }
@@ -217,8 +230,7 @@ describe('Schema document checks', function () {
         it('reports recursive references, which could make validation never end', function () {
             const problems = doc => checkDocument(doc).problems.map(p => [p.path, p.message])
             problems({ type: 'array', items: { $ref: '#' }, contains: { $ref: '#' } }).should.eql([
-                ['/items/$ref', '$ref leads back to the schema holding it, and recursive references are not supported'],
-                ['/contains/$ref', '$ref leads back to the schema holding it, and recursive references are not supported']
+                ['/items/$ref', '$ref leads back to the schema holding it, and recursive references are not supported']
             ])
             problems({ $defs: { node: { type: 'object', properties: { next: { $ref: '#/$defs/node' } } } }, $ref: '#/$defs/node' }).map(p => p[0]).should.eql(['/$defs/node/properties/next/$ref'])
             checkDocument({ $defs: { a: { items: { $ref: '#' } } }, type: 'string' }).problems.should.eql([])
@@ -228,7 +240,12 @@ describe('Schema document checks', function () {
             const problems = doc => checkDocument(doc).problems.map(p => p.path)
             problems({ $ref: '#' }).should.eql(['/$ref'])
             problems({ $defs: { a: { $ref: '#/$defs/a' } }, $ref: '#/$defs/a' }).should.eql(['/$defs/a/$ref'])
-            problems({ $defs: { a: { $ref: '#/$defs/b' }, b: { allOf: [{ $ref: '#a' }] }, c: { $anchor: 'a', $ref: '#/$defs/a' } } }).should.eql(['/$defs/a/$ref', '/$defs/b/allOf/0/$ref', '/$defs/c/$ref'])
+            problems({ $defs: { a: { $ref: '#/$defs/b' }, b: { allOf: [{ $ref: '#a' }] }, c: { $anchor: 'a', $ref: '#/$defs/a' } }, $ref: '#/$defs/a' }).should.eql(['/$defs/c/$ref'])
+            problems({ $defs: { p: { items: { $ref: '#/$defs/p' } } }, $ref: '#/$defs/p/items' }).should.eql(['/$defs/p/items/$ref'])
+        })
+
+        it('leaves a loop in $defs alone until something uses it, as it never runs', function () {
+            checkDocument({ $defs: { a: { $ref: '#/$defs/a' } }, type: 'string' }).problems.should.eql([])
         })
 
         it('does not treat data or property names as references', function () {
