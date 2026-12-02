@@ -298,9 +298,9 @@ describe('Schema builder', () => {
         expect(builder.find('[data-el="builder-trail"]').exists()).toBe(false)
     })
 
-    test('shows the error of a field using a reference, with a way to the JSON', async () => {
-        const builder = mountBuilder('{"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}}}')
-        expect(builder.find('[data-el="builder-row-problem"]').text()).toBe('$ref is not supported yet')
+    test('shows the error of a field using a reference outside the schema, with a way to the JSON', async () => {
+        const builder = mountBuilder('{"type": "object", "properties": {"a": {"$ref": "other.json"}}}')
+        expect(builder.find('[data-el="builder-row-problem"]').text()).toBe('$ref can only point inside this schema')
         await builder.find('[data-action="builder-edit-in-json"]').trigger('click')
         expect(builder.emitted('edit-json')).toHaveLength(1)
     })
