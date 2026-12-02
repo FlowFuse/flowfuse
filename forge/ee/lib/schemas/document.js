@@ -9,12 +9,14 @@ const MAX_DOCUMENT_DEPTH = 32
 const MAX_PAYLOAD_BYTES = 1024 * 1024
 const MAX_PAYLOAD_DEPTH = 64
 const MAX_VALIDATION_ERRORS = 100
+// AJV's compile time grows with the square of the number of different `$ref` targets
+const MAX_REFERENCE_TARGETS = 1000
 
 // Annotation keywords that are not part of JSON Schema but are accepted in a document
 const ANNOTATION_KEYWORDS = ['unit']
 
-// Not supported until schemas can reference each other. `$id` is only allowed at the top level.
-const REFERENCE_KEYWORDS = ['$ref', '$dynamicRef', '$recursiveRef', '$defs', 'definitions', '$anchor', '$dynamicAnchor', '$recursiveAnchor', '$id']
+// A nested `$id` would let a `$ref` leave the document
+const TOP_LEVEL_KEYWORDS = ['$schema', '$id', '$defs']
 
 // Keywords whose value is a subschema, a list of subschemas or a map of subschemas.
 // Only these are walked, so a property named `$ref` or a `$ref` inside `default` is not a reference.
@@ -28,7 +30,7 @@ const ACCEPTED_KEYWORDS = new Set([
     ...SUBSCHEMA_LIST_KEYWORDS,
     ...SUBSCHEMA_MAP_KEYWORDS,
     ...ANNOTATION_KEYWORDS,
-    '$comment',
+    '$comment', '$ref', '$anchor',
     'type', 'enum', 'const',
     'multipleOf', 'maximum', 'exclusiveMaximum', 'minimum', 'exclusiveMinimum',
     'maxLength', 'minLength', 'pattern', 'format',
@@ -43,7 +45,7 @@ const ACCEPTED_KEYWORDS = new Set([
  */
 class SchemaDocumentError extends Error {
     /**
-     * @param {'references_not_supported' | 'document_too_large' | 'document_too_deep' | 'payload_too_large' | 'payload_too_deep' | 'invalid_schema'} code
+     * @param {'external_references_not_supported' | 'document_too_large' | 'document_too_deep' | 'payload_too_large' | 'payload_too_deep' | 'invalid_schema'} code
      * @param {string} message
      * @param {string} [path] JSON Pointer into the document
      */
@@ -96,30 +98,191 @@ function checkLimits (doc) {
     }
 }
 
-function walkSchema (schema, path, visit) {
-    if (!isPlainObject(schema)) {
-        return
-    }
-    visit(schema, path)
+function childSubschemas (schema, path) {
+    const children = []
     for (const keyword of SUBSCHEMA_KEYWORDS) {
         if (Object.hasOwn(schema, keyword)) {
-            walkSchema(schema[keyword], `${path}/${keyword}`, visit)
+            children.push([schema[keyword], `${path}/${keyword}`])
         }
     }
     for (const keyword of SUBSCHEMA_LIST_KEYWORDS) {
         if (Array.isArray(schema[keyword])) {
-            schema[keyword].forEach((subschema, index) => {
-                walkSchema(subschema, `${path}/${keyword}/${index}`, visit)
-            })
+            schema[keyword].forEach((subschema, index) => children.push([subschema, `${path}/${keyword}/${index}`]))
         }
     }
     for (const keyword of SUBSCHEMA_MAP_KEYWORDS) {
         if (Object.hasOwn(schema, keyword) && isPlainObject(schema[keyword])) {
             for (const [name, subschema] of Object.entries(schema[keyword])) {
-                walkSchema(subschema, `${path}/${keyword}/${escapePointer(name)}`, visit)
+                children.push([subschema, `${path}/${keyword}/${escapePointer(name)}`])
             }
         }
     }
+    return children
+}
+
+function walkSchema (schema, path, visit) {
+    if (typeof schema === 'boolean') {
+        visit(schema, path)
+        return
+    }
+    if (!isPlainObject(schema)) {
+        return
+    }
+    visit(schema, path)
+    const children = childSubschemas(schema, path)
+    if (path === '' && isPlainObject(schema.$defs)) {
+        for (const [name, subschema] of Object.entries(schema.$defs)) {
+            children.push([subschema, `/$defs/${escapePointer(name)}`])
+        }
+    }
+    for (const [subschema, subpath] of children) {
+        walkSchema(subschema, subpath, visit)
+    }
+}
+
+// Only walked subschemas, so a `$ref` into `default` can't skip the checks
+function resolveReference (ref, subschemas, anchors) {
+    const fragment = ref.slice(1)
+    if (fragment !== '' && !fragment.startsWith('/')) {
+        return anchors.get(fragment)?.schema
+    }
+    try {
+        // Per segment, as AJV does, so an encoded `/` stays inside one name
+        const names = fragment.split('/').map(segment => decodeURIComponent(segment).replace(/~1/g, '/').replace(/~0/g, '~'))
+        return subschemas.get(names.map(escapePointer).join('/'))
+    } catch {
+        return undefined
+    }
+}
+
+function appliedSubschemas (schema, targets) {
+    const applied = childSubschemas(schema, '').map(([subschema]) => subschema)
+    if (targets.has(schema)) {
+        applied.push(targets.get(schema))
+    }
+    return applied.filter(isPlainObject)
+}
+
+// Tarjan's strongly connected components, so a `$ref` is recursive when its target is in its own component
+function cycleComponents (starts, targets) {
+    const index = new Map()
+    const low = new Map()
+    const component = new Map()
+    const open = []
+    const enter = (schema) => {
+        index.set(schema, index.size)
+        low.set(schema, index.get(schema))
+        open.push(schema)
+        return { schema, next: appliedSubschemas(schema, targets), at: 0 }
+    }
+    for (const start of starts) {
+        if (index.has(start)) {
+            continue
+        }
+        const work = [enter(start)]
+        while (work.length > 0) {
+            const frame = work[work.length - 1]
+            if (frame.at < frame.next.length) {
+                const child = frame.next[frame.at++]
+                if (!index.has(child)) {
+                    work.push(enter(child))
+                } else if (!component.has(child)) {
+                    low.set(frame.schema, Math.min(low.get(frame.schema), index.get(child)))
+                }
+                continue
+            }
+            work.pop()
+            if (work.length > 0) {
+                const parent = work[work.length - 1].schema
+                low.set(parent, Math.min(low.get(parent), low.get(frame.schema)))
+            }
+            if (low.get(frame.schema) === index.get(frame.schema)) {
+                let member
+                do {
+                    member = open.pop()
+                    component.set(member, frame.schema)
+                } while (member !== frame.schema)
+            }
+        }
+    }
+    return component
+}
+
+function ownBytes (schema, isRoot) {
+    const children = childSubschemas(schema, '').map(([subschema]) => subschema).filter(isPlainObject)
+    if (isRoot && Object.hasOwn(schema, '$defs')) {
+        children.push(schema.$defs)
+    }
+    const replaced = typeof schema.$ref === 'string' ? serializedBytes({ $ref: schema.$ref }) : 0
+    return children.reduce((bytes, child) => bytes - serializedBytes(child), serializedBytes(schema) - replaced)
+}
+
+// Bounds validation work, which shared `$ref` targets could otherwise grow exponentially
+function expandedBytes (root, targets) {
+    const size = new Map()
+    const work = [root]
+    while (work.length > 0) {
+        const schema = work[work.length - 1]
+        if (size.has(schema)) {
+            work.pop()
+            continue
+        }
+        const children = appliedSubschemas(schema, targets)
+        const pending = children.filter(child => !size.has(child))
+        if (pending.length > 0) {
+            work.push(...pending)
+            continue
+        }
+        const total = children.reduce((sum, child) => sum + size.get(child), ownBytes(schema, schema === root))
+        size.set(schema, Math.min(total, MAX_DOCUMENT_BYTES + 1))
+        work.pop()
+    }
+    return size.get(root)
+}
+
+function referenceProblems (doc) {
+    const problems = []
+    const subschemas = new Map()
+    const anchors = new Map()
+    const refs = []
+    walkSchema(doc, '', (schema, path) => {
+        subschemas.set(path, schema)
+        if (typeof schema.$anchor === 'string') {
+            const first = anchors.get(schema.$anchor)
+            if (first) {
+                problems.push({ path: `${path}/$anchor`, message: `${schema.$anchor} is already the anchor at ${first.path || 'the top level'}` })
+            } else {
+                anchors.set(schema.$anchor, { path, schema })
+            }
+        }
+        if (typeof schema.$ref === 'string') {
+            if (!schema.$ref.startsWith('#')) {
+                throw new SchemaDocumentError('external_references_not_supported', '$ref can only point inside this schema', `${path}/$ref`)
+            }
+            refs.push({ path, schema })
+        }
+    })
+    const targets = new Map()
+    for (const { path, schema } of refs) {
+        const target = resolveReference(schema.$ref, subschemas, anchors)
+        if (target === undefined) {
+            problems.push({ path: `${path}/$ref`, message: `${schema.$ref} does not point to a subschema of this schema` })
+        } else {
+            targets.set(schema, target)
+        }
+    }
+    const component = cycleComponents(targets.keys(), targets)
+    for (const { path, schema } of refs) {
+        if (targets.has(schema) && component.get(schema) === component.get(targets.get(schema))) {
+            problems.push({ path: `${path}/$ref`, message: '$ref leads back to the schema holding it, and recursive references are not supported' })
+        }
+    }
+    if (problems.length === 0 && new Set(targets.values()).size > MAX_REFERENCE_TARGETS) {
+        problems.push({ path: '', message: `$ref points to more than ${MAX_REFERENCE_TARGETS} different subschemas` })
+    } else if (problems.length === 0 && refs.length > 0 && expandedBytes(doc, targets) > MAX_DOCUMENT_BYTES) {
+        problems.push({ path: '', message: `The schema is larger than ${MAX_DOCUMENT_BYTES / 1024} KB once its references are expanded` })
+    }
+    return problems
 }
 
 /**
@@ -156,22 +319,15 @@ function createAjv () {
         code: { regExp: re2RegExp }
     })
     addFormats(ajv)
+    // AJV resolves `$anchor` but strict mode doesn't know it
+    ajv.addKeyword('$anchor')
     for (const keyword of ANNOTATION_KEYWORDS) {
         ajv.addKeyword({ keyword, schemaType: 'string' })
     }
     return ajv
 }
 
-/**
- * Check a schema document.
- *
- * Throws a `SchemaDocumentError` for a document that cannot be saved at all: one that is not an object,
- * one over the size or depth limits, or one using references. Anything else that stops the document
- * compiling is returned as a problem, so a draft can be saved while it is being written.
- * @param {*} doc the parsed document
- * @returns {{ problems: { path: string, message: string }[] }}
- */
-function checkDocument (doc) {
+function compileDocument (doc) {
     if (!isPlainObject(doc)) {
         throw new SchemaDocumentError('invalid_schema', 'The schema must be a JSON object')
     }
@@ -182,11 +338,11 @@ function checkDocument (doc) {
     let unsupported = false
     walkSchema(doc, '', (schema, path) => {
         for (const keyword of Object.keys(schema)) {
-            if (path === '' && (keyword === '$schema' || keyword === '$id')) {
+            if (path === '' && TOP_LEVEL_KEYWORDS.includes(keyword)) {
                 continue
             }
-            if (REFERENCE_KEYWORDS.includes(keyword)) {
-                throw new SchemaDocumentError('references_not_supported', `${keyword} is not supported`, `${path}/${escapePointer(keyword)}`)
+            if (keyword === '$id') {
+                throw new SchemaDocumentError('external_references_not_supported', '$id is only allowed at the top level', `${path}/$id`)
             }
             if (!ACCEPTED_KEYWORDS.has(keyword)) {
                 unsupported = true
@@ -211,8 +367,9 @@ function checkDocument (doc) {
         }
     })
 
-    if (unsupported) {
-        return { problems }
+    const references = referenceProblems(doc)
+    if (unsupported || references.length > 0) {
+        return { problems: [...problems, ...references] }
     }
 
     if (Object.hasOwn(doc, '$schema') && doc.$schema !== SCHEMA_DIALECT) {
@@ -228,11 +385,24 @@ function checkDocument (doc) {
         return { problems }
     }
     try {
-        ajv.compile(doc)
+        return { problems, validate: ajv.compile(doc) }
     } catch (err) {
         problems.push({ path: '', message: err.message })
     }
     return { problems }
+}
+
+/**
+ * Check a schema document.
+ *
+ * Throws a `SchemaDocumentError` for a document that cannot be saved at all: one that is not an object,
+ * one over the size or depth limits, or one with references outside it. Anything else that stops the document
+ * compiling is returned as a problem, so a draft can be saved while it is being written.
+ * @param {*} doc the parsed document
+ * @returns {{ problems: { path: string, message: string }[] }}
+ */
+function checkDocument (doc) {
+    return { problems: compileDocument(doc).problems }
 }
 
 /**
@@ -263,11 +433,10 @@ function validatePayload (doc, payload) {
     if (serializedBytes(payload) > MAX_PAYLOAD_BYTES) {
         throw new SchemaDocumentError('payload_too_large', `The payload is larger than ${MAX_PAYLOAD_BYTES / 1024 / 1024} MB`)
     }
-    const { problems } = checkDocument(doc)
+    const { problems, validate } = compileDocument(doc)
     if (problems.length > 0) {
         throw new SchemaDocumentError('invalid_schema', 'The schema has problems and cannot be used for validation', problems[0].path)
     }
-    const validate = createAjv().compile(doc)
     if (validate(payload)) {
         return { valid: true, errors: [] }
     }
@@ -288,6 +457,7 @@ module.exports = {
     MAX_PAYLOAD_BYTES,
     MAX_PAYLOAD_DEPTH,
     MAX_VALIDATION_ERRORS,
+    MAX_REFERENCE_TARGETS,
     SchemaDocumentError,
     checkDocument,
     removeId,
