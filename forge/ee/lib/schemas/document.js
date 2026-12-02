@@ -100,21 +100,16 @@ function checkLimits (doc) {
     }
 }
 
-function childSubschemas (schema, path) {
+// Key order, so a duplicate anchor is reported at the later one
+function childSubschemas (schema, path, includeDefs = false) {
     const children = []
-    for (const keyword of SUBSCHEMA_KEYWORDS) {
-        if (Object.hasOwn(schema, keyword)) {
-            children.push([schema[keyword], `${path}/${keyword}`])
-        }
-    }
-    for (const keyword of SUBSCHEMA_LIST_KEYWORDS) {
-        if (Array.isArray(schema[keyword])) {
-            schema[keyword].forEach((subschema, index) => children.push([subschema, `${path}/${keyword}/${index}`]))
-        }
-    }
-    for (const keyword of SUBSCHEMA_MAP_KEYWORDS) {
-        if (Object.hasOwn(schema, keyword) && isPlainObject(schema[keyword])) {
-            for (const [name, subschema] of Object.entries(schema[keyword])) {
+    for (const [keyword, value] of Object.entries(schema)) {
+        if (SUBSCHEMA_KEYWORDS.includes(keyword)) {
+            children.push([value, `${path}/${keyword}`])
+        } else if (SUBSCHEMA_LIST_KEYWORDS.includes(keyword) && Array.isArray(value)) {
+            value.forEach((subschema, index) => children.push([subschema, `${path}/${keyword}/${index}`]))
+        } else if ((SUBSCHEMA_MAP_KEYWORDS.includes(keyword) || (includeDefs && keyword === '$defs')) && isPlainObject(value)) {
+            for (const [name, subschema] of Object.entries(value)) {
                 children.push([subschema, `${path}/${keyword}/${escapePointer(name)}`])
             }
         }
@@ -131,13 +126,7 @@ function walkSchema (schema, path, visit) {
         return
     }
     visit(schema, path)
-    const children = childSubschemas(schema, path)
-    if (path === '' && isPlainObject(schema.$defs)) {
-        for (const [name, subschema] of Object.entries(schema.$defs)) {
-            children.push([subschema, `/$defs/${escapePointer(name)}`])
-        }
-    }
-    for (const [subschema, subpath] of children) {
+    for (const [subschema, subpath] of childSubschemas(schema, path, path === '')) {
         walkSchema(subschema, subpath, visit)
     }
 }

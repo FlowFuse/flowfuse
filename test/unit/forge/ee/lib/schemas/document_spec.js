@@ -166,6 +166,14 @@ describe('Schema document checks', function () {
             const { problems } = checkDocument({ properties: { a: { $anchor: 'reading' }, b: { $anchor: 'reading' } } })
             problems.should.eql([{ path: '/properties/b/$anchor', message: 'reading is already the anchor at /properties/a' }])
             checkDocument({ $anchor: 'top', items: { $anchor: 'top' } }).problems.should.eql([{ path: '/items/$anchor', message: 'top is already the anchor at the top level' }])
+            checkDocument({ properties: { a: { $anchor: 'x' } }, items: { $anchor: 'x' } }).problems.map(p => p.path).should.eql(['/items/$anchor'])
+            checkDocument({ $defs: { a: { $anchor: 'x' } }, properties: { b: { $anchor: 'x' } } }).problems.map(p => p.path).should.eql(['/properties/b/$anchor'])
+        })
+
+        it('reports an anchor that is not a plain name', function () {
+            for (const anchor of ['1x', 'a/b']) {
+                checkDocument({ properties: { a: { $anchor: anchor } } }).problems.map(p => p.path).should.eql(['/properties/a/$anchor'])
+            }
         })
 
         it('reports a schema larger than the size limit once its references are expanded', function () {
@@ -193,8 +201,8 @@ describe('Schema document checks', function () {
                 }
                 return { $defs, $ref: '#/$defs/d0' }
             }
-            checkDocument(chain(30)).problems.should.eql([])
-            checkDocument(chain(500)).problems.should.eql([{ path: '', message: `The schema is nested more than ${MAX_EXPANDED_DEPTH} levels deep once its references are expanded` }])
+            checkDocument(chain(63)).problems.should.eql([])
+            checkDocument(chain(64)).problems.should.eql([{ path: '', message: `The schema is nested more than ${MAX_EXPANDED_DEPTH} levels deep once its references are expanded` }])
         })
 
         it('reports $ref to more different subschemas than the limit', function () {
@@ -227,7 +235,7 @@ describe('Schema document checks', function () {
             checkDocument(doc).problems.should.eql([])
         })
 
-        it('reports recursive references, which could make validation never end', function () {
+        it('reports recursive references, which could make validation take exponential time', function () {
             const problems = doc => checkDocument(doc).problems.map(p => [p.path, p.message])
             problems({ type: 'array', items: { $ref: '#' }, contains: { $ref: '#' } }).should.eql([
                 ['/items/$ref', '$ref leads back to the schema holding it, and recursive references are not supported']
