@@ -1193,6 +1193,122 @@ describe('Device API', async function () {
                 // ensure old flowforge module is not present
                 result.modules.should.not.have.property('@flowforge/nr-project-nodes')
             })
+            it('`@flowfuse/nr-schema-nodes` dependency is included in the starter snapshot', async function () {
+                const agentVersion = '1.11.0' // min agent version required for application assignment
+                const device = await createDevice({ name: 'Ad1a-dep-test-schema', type: '', team: TestObjects.ATeam.hashid, as: TestObjects.tokens.alice, agentVersion })
+                await app.inject({
+                    method: 'PUT',
+                    url: `/api/v1/devices/${device.id}`,
+                    body: {
+                        application: TestObjects.Application1.hashid
+                    },
+                    cookies: { sid: TestObjects.tokens.bob }
+                })
+                const response = await app.inject({
+                    method: 'GET',
+                    url: `/api/v1/devices/${device.id}/live/snapshot`,
+                    headers: {
+                        authorization: `Bearer ${device.credentials.token}`
+                    }
+                })
+                const result = response.json()
+                result.should.have.property('name', 'Starter Snapshot')
+                result.should.have.property('modules').and.be.an.Object()
+                result.modules.should.have.property('@flowfuse/nr-schema-nodes', '>=0.1.0')
+            })
+            it('`@flowfuse/nr-schema-nodes` is added to an existing snapshot that does not specify it', async function () {
+                const agentVersion = '1.11.0' // min agent version required for application assignment
+                const device = await createDevice({ name: 'Ad1a-dep-test-schema2', type: '', team: TestObjects.ATeam.hashid, as: TestObjects.tokens.alice, agentVersion })
+                await app.inject({
+                    method: 'PUT',
+                    url: `/api/v1/devices/${device.id}`,
+                    body: {
+                        application: TestObjects.Application1.hashid
+                    },
+                    cookies: { sid: TestObjects.tokens.bob }
+                })
+                const dbDevice = await app.db.models.Device.byId(device.id)
+                const snapshot = await app.db.models.ProjectSnapshot.create({
+                    name: 'app-device-snap-schema-test-' + Date.now(),
+                    description: 'App Device Snapshot Description',
+                    flows: {},
+                    settings: {
+                        settings: {},
+                        env: {},
+                        modules: {
+                            'node-red': '1.2.3'
+                        }
+                    },
+                    DeviceId: dbDevice.id,
+                    UserId: TestObjects.bob.id
+                })
+                await snapshot.save()
+                await app.inject({
+                    method: 'PUT',
+                    url: `/api/v1/devices/${device.id}`,
+                    body: {
+                        targetSnapshot: snapshot.hashid
+                    },
+                    cookies: { sid: TestObjects.tokens.bob }
+                })
+                const response = await app.inject({
+                    method: 'GET',
+                    url: `/api/v1/devices/${device.id}/live/snapshot`,
+                    headers: {
+                        authorization: `Bearer ${device.credentials.token}`
+                    }
+                })
+                const result = response.json()
+                result.should.have.property('modules').and.be.an.Object()
+                result.modules.should.have.property('@flowfuse/nr-schema-nodes', '>=0.1.0')
+            })
+            it('a pinned `@flowfuse/nr-schema-nodes` version in a snapshot is kept', async function () {
+                const agentVersion = '1.11.0' // min agent version required for application assignment
+                const device = await createDevice({ name: 'Ad1a-dep-test-schema3', type: '', team: TestObjects.ATeam.hashid, as: TestObjects.tokens.alice, agentVersion })
+                await app.inject({
+                    method: 'PUT',
+                    url: `/api/v1/devices/${device.id}`,
+                    body: {
+                        application: TestObjects.Application1.hashid
+                    },
+                    cookies: { sid: TestObjects.tokens.bob }
+                })
+                const dbDevice = await app.db.models.Device.byId(device.id)
+                const snapshot = await app.db.models.ProjectSnapshot.create({
+                    name: 'app-device-snap-schema-pin-test-' + Date.now(),
+                    description: 'App Device Snapshot Description',
+                    flows: {},
+                    settings: {
+                        settings: {},
+                        env: {},
+                        modules: {
+                            'node-red': '1.2.3',
+                            '@flowfuse/nr-schema-nodes': '0.3.0'
+                        }
+                    },
+                    DeviceId: dbDevice.id,
+                    UserId: TestObjects.bob.id
+                })
+                await snapshot.save()
+                await app.inject({
+                    method: 'PUT',
+                    url: `/api/v1/devices/${device.id}`,
+                    body: {
+                        targetSnapshot: snapshot.hashid
+                    },
+                    cookies: { sid: TestObjects.tokens.bob }
+                })
+                const response = await app.inject({
+                    method: 'GET',
+                    url: `/api/v1/devices/${device.id}/live/snapshot`,
+                    headers: {
+                        authorization: `Bearer ${device.credentials.token}`
+                    }
+                })
+                const result = response.json()
+                result.should.have.property('modules').and.be.an.Object()
+                result.modules.should.have.property('@flowfuse/nr-schema-nodes', '0.3.0')
+            })
             it('`@flowfuse/nr-assistant` dependency is included in the starter snapshot', async function () {
                 const agentVersion = '1.11.0' // min agent version required for application assignment
                 const device = await createDevice({ name: 'Ad1a-dep-test2', type: '', team: TestObjects.ATeam.hashid, as: TestObjects.tokens.alice, agentVersion })
