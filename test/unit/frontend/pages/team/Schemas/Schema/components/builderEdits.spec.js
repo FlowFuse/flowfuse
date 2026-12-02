@@ -20,6 +20,16 @@ const edit = (pointer, changes, root = SCHEMA()) => apply(pointer, changes, root
 const problem = (pointer, changes) => formProblem(SCHEMA(), pointer, { ...formFor(SCHEMA(), pointer), ...changes })
 
 describe('builder edits', () => {
+    test('keeps $defs, $ref and $anchor through builder edits', () => {
+        const root = { $defs: { reading: { $anchor: 'reading', type: 'number' } }, type: 'object', properties: { a: { $ref: '#/$defs/reading' }, b: { type: 'string', $anchor: 'b' } } }
+        let next = addField(root, '').root
+        next = edit('/properties/b', { name: 'bee', description: 'Renamed' }, next)
+        next = moveField(next, '/properties/bee', -1)
+        expect(next.$defs).toEqual(root.$defs)
+        expect(next.properties.a).toEqual({ $ref: '#/$defs/reading' })
+        expect(next.properties.bee).toMatchObject({ $anchor: 'b', description: 'Renamed' })
+    })
+
     test('reads a field into the form', () => {
         expect(formFor(SCHEMA(), '/properties/value')).toMatchObject({ name: 'value', type: 'number', nullable: false, required: true, description: 'Measured temperature', minimum: '-50', maximum: '200' })
         expect(formFor(SCHEMA(), '/properties/fault_code')).toMatchObject({ type: 'string', nullable: true, required: false })
