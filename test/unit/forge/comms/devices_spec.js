@@ -309,6 +309,91 @@ describe('DeviceCommsHandler', function () {
                 notifySpy.restore()
             }
         })
+
+        describe('editor tunnel', function () {
+            // The suite is at the unlicensed device limit, so these tests reuse TestObjects.device
+            let original
+            before(async function () {
+                await TestObjects.device.reload()
+                original = {
+                    mode: TestObjects.device.mode,
+                    editorToken: TestObjects.device.editorToken,
+                    editorConnected: TestObjects.device.editorConnected
+                }
+            })
+
+            afterEach(async function () {
+                await TestObjects.device.reload()
+                Object.assign(TestObjects.device, original)
+                await TestObjects.device.save()
+            })
+
+            async function setEditorState ({ editorToken, editorConnected }) {
+                const device = TestObjects.device
+                await device.reload()
+                device.mode = 'developer'
+                device.editorToken = editorToken
+                device.editorConnected = editorConnected
+                await device.save()
+                return device
+            }
+
+            function startEditorCommands () {
+                return client.received()
+                    .map(msg => JSON.parse(msg.payload))
+                    .filter(payload => payload.command === 'startEditor')
+            }
+
+            it('asks the device to restart its editor tunnel when the editor is enabled but not connected', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                await sleep(100)
+
+                const commands = startEditorCommands()
+                commands.should.have.length(1)
+                commands[0].should.have.property('deviceId', device.hashid)
+                commands[0].should.have.property('payload')
+                commands[0].payload.should.have.property('token', 'ffde_editor-token')
+
+                // reply so the pending command does not wait for its timeout
+                client.emit('response/device', {
+                    id: device.hashid,
+                    message: JSON.stringify({
+                        command: 'startEditor',
+                        correlationData: commands[0].correlationData,
+                        payload: { connected: true, token: 'ffde_editor-token' }
+                    })
+                })
+            })
+
+            it('does not restart the editor tunnel when it is connected', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: true })
+
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                await sleep(100)
+
+                startEditorCommands().should.have.length(0)
+            })
+
+            it('does not start the editor tunnel when the editor is not enabled', async function () {
+                const device = await setEditorState({ editorToken: '', editorConnected: false })
+
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                await sleep(100)
+
+                startEditorCommands().should.have.length(0)
+            })
+
+            it('does not start the editor tunnel when Node-RED is not running', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'stopped', mode: 'developer' }) })
+                await sleep(100)
+
+                startEditorCommands().should.have.length(0)
+            })
+        })
     })
 
     describe('sendCommandAwaitReply', async function () {

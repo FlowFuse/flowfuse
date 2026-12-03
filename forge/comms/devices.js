@@ -359,7 +359,17 @@ class DeviceCommsHandler {
                 } else {
                     sendUpdateReason = undefined
                 }
-                this.app.log.info({ msg: 'Device status update', device: deviceId, team: teamId, sendUpdateCommand, sendUpdateReason, responseTime: Date.now() - startTime })
+
+                // The editor is enabled but no instance of the platform has the device's tunnel.
+                // This happens when the device fails to reconnect after a platform restart.
+                // Ask it to start the tunnel again, using the same token so open editors can reconnect.
+                const restartEditorTunnel = device.mode === 'developer' && !!device.editorToken && !device.editorConnected && payload.state === 'running'
+                if (restartEditorTunnel) {
+                    this.enableEditor(teamId, deviceId, device.editorToken).catch(err => {
+                        this.app.log.info({ msg: 'Device editor tunnel restart failed', device: deviceId, team: teamId, err: err.message })
+                    })
+                }
+                this.app.log.info({ msg: 'Device status update', device: deviceId, team: teamId, sendUpdateCommand, sendUpdateReason, restartEditorTunnel, responseTime: Date.now() - startTime })
             } catch (err) {
                 this.app.log.info({ msg: 'Device status update error', device: deviceId, team: teamId, responseTime: Date.now() - startTime, err: err.message })
                 // Not a JSON payload - ignore
