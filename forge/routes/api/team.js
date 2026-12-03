@@ -426,6 +426,12 @@ module.exports = async function (app) {
                 result = result.map(e => {
                     return { id: e.id, name: e.name }
                 })
+            } else {
+                // remove secrets
+                result.forEach(p => {
+                    delete p.settings?.palette?.npmrc
+                    delete p.template?.settings
+                })
             }
             const response = {
                 count: paginated ? total : result.length,
@@ -563,6 +569,10 @@ module.exports = async function (app) {
         const teamType = await app.db.models.TeamType.byId(request.body.type)
         if (!teamType || !teamType.active) {
             reply.code(400).send({ code: 'invalid_team_type', error: 'unknown team type' })
+            return
+        }
+        if (app.billing && teamType.getProperty('billing.requireContact', false) && !request.session.User?.admin) {
+            reply.code(403).send({ code: 'contact_required', error: 'Contact required for this team type' })
             return
         }
 
