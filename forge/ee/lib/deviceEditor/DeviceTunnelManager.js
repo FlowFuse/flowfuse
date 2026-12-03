@@ -169,7 +169,8 @@ class DeviceTunnelManager {
         if (tunnel.socket) {
             tunnel.socket.close()
         }
-        tunnel.socket = inboundDeviceConnection
+        const socket = inboundDeviceConnection
+        tunnel.socket = socket
         // Set it on the local model instance
         device.editorConnected = true
         await device.save()
@@ -236,6 +237,15 @@ class DeviceTunnelManager {
         })
 
         tunnel.socket.on('close', () => {
+            if (tunnel.socket !== socket) {
+                // The device reconnected and this tunnel now uses a newer socket
+                return
+            }
+            const currentTunnel = manager.getTunnel(device.hashid)
+            if (currentTunnel && currentTunnel !== tunnel) {
+                // closeTunnel dropped this tunnel and the device has since connected a new one
+                return
+            }
             // The ws connection from the device has closed.
             delete tunnel.socket
             // Close all of the editor websockets
