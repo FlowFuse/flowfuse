@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { addField, allowedValuesFor, applyForm, deleteField, formFor, formProblem, moveField, moveFieldTo, nestedPaths, removeField, restoreField, setOtherFieldsAllowed, storedValueNote, valueProblem } from '../../../../../../../../frontend/src/pages/team/Schemas/Schema/components/builderEdits.ts'
+import { addField, allowedValuesFor, applyForm, deleteField, formFor, formProblem, moveField, moveFieldTo, nestedPaths, referencesTo, removeField, restoreField, setOtherFieldsAllowed, storedValueNote, valueProblem } from '../../../../../../../../frontend/src/pages/team/Schemas/Schema/components/builderEdits.ts'
 
 const SCHEMA = () => ({
     type: 'object',
@@ -307,6 +307,36 @@ describe('builder edits', () => {
         const root = { type: 'object', properties: { location: { type: 'object', properties: { site: { type: 'string' }, cell: { type: 'object', properties: { id: {} } }, readings: { type: 'array', items: { type: 'object', properties: { at: {} } } } } } } }
         expect(nestedPaths(root, '/properties/location', '/location')).toEqual(['/location/site', '/location/cell', '/location/cell/id', '/location/readings', '/location/readings/at'])
         expect(nestedPaths(root, '/properties/location/properties/site', '/location/site')).toEqual([])
+    })
+
+    test('finds where a $ref points to a field or below it, leaving out those inside the field', () => {
+        const root = {
+            $defs: { copy: { $ref: '#/properties/a' } },
+            type: 'object',
+            properties: {
+                a: { type: 'object', properties: { id: { type: 'string' }, self: { $ref: '#/properties/a' } } },
+                ab: { type: 'string' },
+                list: { type: 'array', items: { $ref: '#/properties/a/properties/id' } },
+                sibling: { $ref: '#/properties/ab' },
+                data: { default: { $ref: '#/properties/a' } }
+            }
+        }
+        expect(referencesTo(root, '/properties/a')).toEqual(['/$defs/copy', '/properties/list/items'])
+        expect(referencesTo(root, '/properties/ab')).toEqual(['/properties/sibling'])
+    })
+
+    test('finds a $ref to an anchor on a field or below it', () => {
+        const root = {
+            $defs: { c: { $ref: '#sens' } },
+            type: 'object',
+            properties: {
+                a: { $anchor: 'sens', type: 'object', properties: { id: { $anchor: 'inner', type: 'string' } } },
+                b: { $ref: '#inner' },
+                d: { $anchor: 'other', type: 'string' },
+                e: { $ref: '#other' }
+            }
+        }
+        expect(referencesTo(root, '/properties/a')).toEqual(['/$defs/c', '/properties/b'])
     })
 
     test('restores a deleted field as the published version has it, in its place and on the required list', () => {
