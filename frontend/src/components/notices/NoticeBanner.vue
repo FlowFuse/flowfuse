@@ -37,8 +37,8 @@ export default {
 
 <style scoped lang="scss">
 .notice {
-    border: 1px solid var(--ff-color-status-warning-border);
-    background-color: var(--ff-color-status-warning-bg);
+    border: 1px solid var(--ff-color-notice-warning-border);
+    background-color: var(--ff-color-notice-warning-bg);
     border-radius: $ff-unit-sm;
     padding: $ff-unit-md;
 
