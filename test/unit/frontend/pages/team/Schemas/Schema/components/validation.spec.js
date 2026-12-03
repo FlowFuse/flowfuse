@@ -182,6 +182,19 @@ describe('example from the schema', () => {
         expect(exampleFromSchema({ type: 'object', properties: { child: { $ref: '#' } } })).toEqual({ child: { child: null } })
     })
 
+    test('stops following refs that fan out once it has followed enough of them', () => {
+        const names = Array.from({ length: 10 }, (_, index) => `d${index}`)
+        const $defs = Object.fromEntries(names.map(name => [name, { type: 'object', properties: Object.fromEntries(names.filter(other => other !== name).map(other => [other, { $ref: `#/$defs/${other}` }])) }]))
+        const example = exampleFromSchema({ $defs, $ref: '#/$defs/d0' })
+        expect(JSON.stringify(example).length).toBeLessThan(100_000)
+    })
+
+    test('gives up on a long chain of refs without running out of stack', () => {
+        const $defs = Object.fromEntries(Array.from({ length: 20_000 }, (_, index) => [`d${index}`, { $ref: `#/$defs/d${index + 1}` }]))
+        $defs.d20000 = { type: 'string' }
+        expect(exampleFromSchema({ $defs, $ref: '#/$defs/d0' })).toBe(null)
+    })
+
     test('prefers examples, then the default, the const and the first allowed value', () => {
         expect(exampleFromSchema(FIXTURES['examples and defaults'])).toEqual({ a: 'picked', b: 7, c: 'fixed' })
         expect(exampleFromSchema({ type: 'string', enum: ['Cel', 'degF'] })).toBe('Cel')
