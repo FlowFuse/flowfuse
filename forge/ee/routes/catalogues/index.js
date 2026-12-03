@@ -1,5 +1,4 @@
 const axios = require('axios')
-const { unpublish } = require('libnpmpublish')
 const semver = require('semver')
 
 const subflow = require('./lib/subflow')
@@ -111,7 +110,7 @@ module.exports = async function (app) {
         const name = `@flowfuse-${request.team.hashid}/${request.params.packageName}`
 
         try {
-            // The registry treats deleting a missing package as a success, so check it exists first
+            // The delete needs the package's current revision, and a missing package should be a 404
             const existing = await axios.get(`${registry}/${name.replace('/', '%2f')}`, {
                 auth: { username, password },
                 validateStatus: status => status === 200 || status === 404
@@ -121,9 +120,11 @@ module.exports = async function (app) {
                 return
             }
 
-            await unpublish(name, {
-                registry,
-                forceAuth: { auth: Buffer.from(`${username}:${password}`).toString('base64') }
+            // Verdaccio can answer 404 to a delete that worked, so that is not a failure here.
+            // npm's own unpublish treats it the same way
+            await axios.delete(`${registry}/${name.replace('/', '%2f')}/-rev/${existing.data._rev}`, {
+                auth: { username, password },
+                validateStatus: status => (status >= 200 && status < 300) || status === 404
             })
         } catch (err) {
             reply.status(500).send({ code: 'unexpected_error', error: err.toString() })
