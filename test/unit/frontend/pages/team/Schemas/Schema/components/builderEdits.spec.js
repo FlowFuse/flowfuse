@@ -84,10 +84,11 @@ describe('builder edits', () => {
         expect(edit('/properties/a/properties/id', { name: 'key' }, root).properties.list.items.$ref).toBe('#/properties/a/properties/key')
     })
 
-    test('keeps a % in a renamed $ref encoded, and escapes a / in the new name', () => {
+    test('encodes the new name in a renamed $ref, and escapes a / in it', () => {
         const root = { type: 'object', properties: { 'p%': { type: 'object', properties: { 'q%': { type: 'string' } } }, ref: { $ref: '#/properties/p%25/properties/q%25' } } }
         expect(edit('/properties/p%', { name: '50%' }, root).properties.ref.$ref).toBe('#/properties/50%25/properties/q%25')
         expect(edit('/properties/p%', { name: 'a/b' }, root).properties.ref.$ref).toBe('#/properties/a~1b/properties/q%25')
+        expect(edit('/properties/p%', { name: 'b c#é' }, root).properties.ref.$ref).toBe('#/properties/b%20c%23%C3%A9/properties/q%25')
     })
 
     test('shows a field that states no type as taking any, or as an object when it lists fields', () => {
