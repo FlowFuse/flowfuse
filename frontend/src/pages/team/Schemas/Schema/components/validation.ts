@@ -186,46 +186,45 @@ function sampleNumber (schema: Schema, integer: boolean): number {
  * A string with a `pattern` too involved to follow is a placeholder to replace.
  */
 export function exampleFromSchema (schema: Schema): unknown {
-    return sample(schema, { root: schema, following: new Set() }) ?? null
+    const context: Context = { subschemas: new Map(), anchors: new Map(), following: new Set() }
+    indexSubschemas(schema, '', context)
+    return sample(schema, context) ?? null
 }
 
 interface Context {
-    root: Schema
+    // by escaped pointer
+    subschemas: Map<string, Schema>
+    anchors: Map<string, Schema>
     // targets being filled through a `$ref`, so one that leads back to itself stops
     following: Set<Schema>
 }
 
-// Anchors only count on subschemas, as for the backend, so one inside data such as `default` is not found
-function findAnchor (schema: unknown, name: string, isRoot = false): Schema | undefined {
-    if (!isObject(schema)) return undefined
-    if (schema.$anchor === name) return schema as Schema
+// Only subschemas can be `$ref` targets, as for the backend, so a pointer or anchor into data such as `default` points nowhere
+function indexSubschemas (schema: unknown, pointer: string, context: Context) {
+    if (!isObject(schema)) return
+    context.subschemas.set(pointer, schema as Schema)
+    if (typeof schema.$anchor === 'string' && !context.anchors.has(schema.$anchor)) context.anchors.set(schema.$anchor, schema as Schema)
     for (const [keyword, value] of Object.entries(schema)) {
-        let children: unknown[] = []
-        if (SUBSCHEMA_KEYWORDS.includes(keyword)) children = [value]
-        else if (SUBSCHEMA_LIST_KEYWORDS.includes(keyword) && Array.isArray(value)) children = value
-        else if ((SUBSCHEMA_MAP_KEYWORDS.includes(keyword) || (isRoot && keyword === '$defs')) && isObject(value)) children = Object.values(value)
-        for (const child of children) {
-            const found = findAnchor(child, name)
-            if (found) return found
+        if (SUBSCHEMA_KEYWORDS.includes(keyword)) {
+            indexSubschemas(value, `${pointer}/${keyword}`, context)
+        } else if (SUBSCHEMA_LIST_KEYWORDS.includes(keyword) && Array.isArray(value)) {
+            value.forEach((child, index) => indexSubschemas(child, `${pointer}/${keyword}/${index}`, context))
+        } else if ((SUBSCHEMA_MAP_KEYWORDS.includes(keyword) || (pointer === '' && keyword === '$defs')) && isObject(value)) {
+            for (const [name, child] of Object.entries(value)) indexSubschemas(child, `${pointer}/${keyword}/${escapePointer(name)}`, context)
         }
     }
-    return undefined
 }
 
-function resolveReference (root: Schema, ref: string): Schema | undefined {
+function resolveReference (ref: string, context: Context): Schema | undefined {
     if (!ref.startsWith('#')) return undefined
-    if (ref !== '#' && !ref.startsWith('#/')) return findAnchor(root, ref.slice(1), true)
-    let target: unknown = root
+    const fragment = ref.slice(1)
+    if (fragment !== '' && !fragment.startsWith('/')) return context.anchors.get(fragment)
     try {
-        for (const segment of ref === '#' ? [] : ref.slice(2).split('/')) {
-            const name = unescapePointer(decodeURIComponent(segment))
-            if (!isObject(target) || !Object.hasOwn(target, name)) return undefined
-            target = target[name]
-        }
+        // Per segment, as the backend does, so an encoded `/` stays inside one name
+        return context.subschemas.get(fragment.split('/').map(segment => escapePointer(unescapePointer(decodeURIComponent(segment)))).join('/'))
     } catch {
         return undefined
     }
-    return isObject(target) ? target as Schema : undefined
 }
 
 // Two examples for the same value: objects are combined, otherwise the later one wins unless it has nothing to say
@@ -252,7 +251,7 @@ function sample (schema: Schema, context: Context): unknown {
 }
 
 function sampleReference (schema: Schema, context: Context): unknown {
-    const target = typeof schema.$ref === 'string' ? resolveReference(context.root, schema.$ref) : undefined
+    const target = typeof schema.$ref === 'string' ? resolveReference(schema.$ref, context) : undefined
     if (!target || context.following.has(target)) return undefined
     context.following.add(target)
     const value = sample(target, context)

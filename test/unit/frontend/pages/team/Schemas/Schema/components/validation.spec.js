@@ -161,6 +161,22 @@ describe('example from the schema', () => {
         expect(exampleFromSchema(schema)).toEqual({ a: 'text', b: false })
     })
 
+    test('follows a pointer only through subschemas, not into data such as default', () => {
+        const schema = {
+            $defs: { n: { type: 'integer' }, holder: { type: 'object', default: { x: { type: 'integer' } } } },
+            type: 'object',
+            properties: {
+                data: { $ref: '#/$defs/holder/default/x' },
+                nested: { $ref: '#/$defs/n/const' },
+                kept: { $ref: '#/$defs/n' },
+                encoded: { $ref: '#/%24defs/n' },
+                listed: { $ref: '#/$defs/either/allOf/0' }
+            }
+        }
+        schema.$defs.either = { allOf: [{ type: 'boolean' }] }
+        expect(exampleFromSchema(schema)).toEqual({ data: null, nested: null, kept: 0, encoded: 0, listed: false })
+    })
+
     test('gives up on a $ref that points nowhere or leads back to itself', () => {
         expect(exampleFromSchema({ type: 'object', properties: { a: { $ref: '#/$defs/missing' } } })).toEqual({ a: null })
         expect(exampleFromSchema({ type: 'object', properties: { child: { $ref: '#' } } })).toEqual({ child: { child: null } })
