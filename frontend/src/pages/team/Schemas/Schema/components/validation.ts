@@ -1,4 +1,5 @@
 import { escapePointer, isObject, unescapePointer } from './pointer'
+import { SUBSCHEMA_KEYWORDS, SUBSCHEMA_LIST_KEYWORDS, SUBSCHEMA_MAP_KEYWORDS } from './referenceProblems'
 import { COMBINATORS, type Schema, typeLabel, typesOf } from './schemaTypes'
 
 import type { ValidationError } from '@/api/schemas'
@@ -194,15 +195,16 @@ interface Context {
     following: Set<Schema>
 }
 
-function findAnchor (value: unknown, name: string): Schema | undefined {
-    if (Array.isArray(value)) {
-        for (const item of value) {
-            const found = findAnchor(item, name)
-            if (found) return found
-        }
-    } else if (isObject(value)) {
-        if (value.$anchor === name) return value as Schema
-        for (const child of Object.values(value)) {
+// Anchors only count on subschemas, as for the backend, so one inside data such as `default` is not found
+function findAnchor (schema: unknown, name: string, isRoot = false): Schema | undefined {
+    if (!isObject(schema)) return undefined
+    if (schema.$anchor === name) return schema as Schema
+    for (const [keyword, value] of Object.entries(schema)) {
+        let children: unknown[] = []
+        if (SUBSCHEMA_KEYWORDS.includes(keyword)) children = [value]
+        else if (SUBSCHEMA_LIST_KEYWORDS.includes(keyword) && Array.isArray(value)) children = value
+        else if ((SUBSCHEMA_MAP_KEYWORDS.includes(keyword) || (isRoot && keyword === '$defs')) && isObject(value)) children = Object.values(value)
+        for (const child of children) {
             const found = findAnchor(child, name)
             if (found) return found
         }
@@ -212,7 +214,7 @@ function findAnchor (value: unknown, name: string): Schema | undefined {
 
 function resolveReference (root: Schema, ref: string): Schema | undefined {
     if (!ref.startsWith('#')) return undefined
-    if (ref !== '#' && !ref.startsWith('#/')) return findAnchor(root, ref.slice(1))
+    if (ref !== '#' && !ref.startsWith('#/')) return findAnchor(root, ref.slice(1), true)
     let target: unknown = root
     try {
         for (const segment of ref === '#' ? [] : ref.slice(2).split('/')) {

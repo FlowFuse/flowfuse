@@ -149,6 +149,18 @@ describe('example from the schema', () => {
         expect(exampleFromSchema({ $defs: { n: { type: 'number', minimum: 5 } }, type: 'object', properties: { a: { $ref: '#/$defs/n', type: 'integer' } } })).toEqual({ a: 5 })
     })
 
+    test('finds an anchor only on a subschema, not in data such as default', () => {
+        const schema = {
+            $defs: {
+                holder: { type: 'object', default: { $anchor: 't', type: 'integer' }, properties: { default: { $anchor: 'u', type: 'boolean' } } },
+                real: { $anchor: 't', type: 'string' }
+            },
+            type: 'object',
+            properties: { a: { $ref: '#t' }, b: { $ref: '#u' } }
+        }
+        expect(exampleFromSchema(schema)).toEqual({ a: 'text', b: false })
+    })
+
     test('gives up on a $ref that points nowhere or leads back to itself', () => {
         expect(exampleFromSchema({ type: 'object', properties: { a: { $ref: '#/$defs/missing' } } })).toEqual({ a: null })
         expect(exampleFromSchema({ type: 'object', properties: { child: { $ref: '#' } } })).toEqual({ child: { child: null } })
