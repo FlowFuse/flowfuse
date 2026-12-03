@@ -426,6 +426,12 @@ module.exports = async function (app) {
                 result = result.map(e => {
                     return { id: e.id, name: e.name }
                 })
+            } else {
+                // remove secrets
+                result.forEach(p => {
+                    delete p.settings?.palette?.npmrc
+                    delete p.template?.settings
+                })
             }
             const response = {
                 count: paginated ? total : result.length,
