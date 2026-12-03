@@ -1,47 +1,51 @@
 <template>
-    <section class="space-y-4" data-el="delete-package-dialog">
-        <p>
-            Deleting <span class="font-bold">{{ name }}</span> removes it and all of its versions from your team's catalog.
-            Once deleted, there is no going back.
-        </p>
+    <section class="relative" data-el="delete-package-dialog">
+        <div class="space-y-4">
+            <p>
+                Deleting <span class="font-bold">{{ name }}</span> removes it and all of its versions from your team's catalog.
+                Once deleted, there is no going back.
+            </p>
 
-        <div data-el="package-usage">
-            <ff-loading v-if="loadingUsage" message="Checking where this package is installed..." />
-            <template v-else-if="usage">
-                <template v-if="usageCount">
-                    <notice-banner
-                        :text="`It is installed on ${usageCount} ${pluralize('Instance', usageCount)}. Deleting it doesn't remove it from them, but they won't be able to install it again.`"
-                    />
-                    <div class="mt-3">
-                        <versions-list
-                            v-for="[version, instances] in usage"
-                            :key="version"
-                            :version="version"
-                            :instances="instances"
+            <div v-if="!loadingUsage" data-el="package-usage">
+                <template v-if="usage">
+                    <template v-if="usageCount">
+                        <notice-banner
+                            :text="`It is installed on ${usageCount} ${pluralize('Instance', usageCount)}. Deleting it doesn't remove it from them, but they won't be able to install it again.`"
                         />
-                    </div>
+                        <div class="mt-3">
+                            <versions-list
+                                v-for="[version, instances] in usage"
+                                :key="version"
+                                :version="version"
+                                :instances="instances"
+                            />
+                        </div>
+                    </template>
+                    <p v-else class="text-gray-500" data-el="package-not-installed">
+                        It isn't installed on any of your team's Hosted or Remote Instances.
+                    </p>
                 </template>
-                <p v-else class="text-gray-500" data-el="package-not-installed">
-                    It isn't installed on any of your team's Hosted or Remote Instances.
-                </p>
-            </template>
-            <notice-banner
-                v-else
-                text="Deleting a package doesn't remove it from the Hosted and Remote Instances that already have it installed, but they won't be able to install it again."
-            />
-        </div>
+                <notice-banner
+                    v-else
+                    text="Deleting a package doesn't remove it from the Hosted and Remote Instances that already have it installed, but they won't be able to install it again."
+                />
+            </div>
 
-        <form class="space-y-2" @submit.prevent>
-            <label for="delete-package-name" class="block">Type the package name to confirm.</label>
-            <ff-text-input
-                id="delete-package-name"
-                v-model="confirmName"
-                :placeholder="name"
-                :disabled="deleting"
-                data-form="delete-package-name"
-            />
-            <span v-if="error" class="ff-error-inline" data-el="delete-package-error">{{ error }}</span>
-        </form>
+            <form class="space-y-2" @submit.prevent>
+                <label for="delete-package-name" class="block">Type the package name to confirm.</label>
+                <ff-text-input
+                    id="delete-package-name"
+                    v-model="confirmName"
+                    :placeholder="name"
+                    :disabled="deleting"
+                    data-form="delete-package-name"
+                />
+                <span v-if="error" class="ff-error-inline" data-el="delete-package-error">{{ error }}</span>
+            </form>
+        </div>
+        <div v-if="loadingUsage" class="loading-overlay">
+            <ff-loading scale="small" />
+        </div>
     </section>
 </template>
 
@@ -135,3 +139,12 @@ export default {
     }
 }
 </script>
+
+<style scoped lang="scss">
+.loading-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    background: var(--ff-color-overlay-loading);
+}
+</style>
