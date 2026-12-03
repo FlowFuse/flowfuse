@@ -139,6 +139,7 @@ export default {
     computed: {
         ...mapState(useContextStore, ['team']),
         ...mapState(useAccountSettingsStore, ['featuresCheck']),
+        ...mapState(useUxDialogStore, ['dialog']),
         enabled () {
             return this.featuresCheck?.isPrivateRegistryFeatureEnabledForPlatform && this.featuresCheck?.isPrivateRegistryFeatureEnabledForTeam
         },
@@ -184,6 +185,10 @@ export default {
                 }
             }, () => this.deletePackage(pkg))
         },
+        // the dialog can be cancelled while the delete runs, and another one opened in its place
+        isDeleteDialogOpen (pkg) {
+            return this.dialog.is?.component === DeletePackageDialog && this.dialog.is.payload?.name === pkg.name
+        },
         async deletePackage (pkg) {
             this.updateDialogPayload({ deleting: true, error: '' })
             try {
@@ -191,13 +196,21 @@ export default {
                 Alerts.emit(`'${pkg.name}' deleted.`, 'confirmation')
             } catch (err) {
                 if (err.response?.status !== 404) {
-                    this.updateDialogPayload({ deleting: false, error: err.response?.data?.error || 'Something went wrong deleting the package, please try again.' })
+                    const error = err.response?.data?.error || 'Something went wrong deleting the package, please try again.'
+                    if (this.isDeleteDialogOpen(pkg)) {
+                        this.updateDialogPayload({ deleting: false, error })
+                    } else if (err.response?.status !== 500) {
+                        // the dialog is gone, and the API client already raises an alert for a 500
+                        Alerts.emit(`'${pkg.name}' could not be deleted: ${error}`, 'warning')
+                    }
                     return
                 }
                 // someone else deleted it in the meantime
                 Alerts.emit(`'${pkg.name}' was already deleted.`, 'info')
             }
-            Dialog.close()
+            if (this.isDeleteDialogOpen(pkg)) {
+                Dialog.close()
+            }
             this.loadRegistry()
         }
     }

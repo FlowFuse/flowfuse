@@ -97,7 +97,7 @@ export default {
     computed: {
         ...mapState(useAccountSettingsStore, ['featuresCheck']),
         canCheckUsage () {
-            return !!(this.featuresCheck?.isBOMFeatureEnabledForPlatform && this.featuresCheck?.isBOMFeatureEnabledForTeam)
+            return !!this.featuresCheck?.isBOMFeatureEnabled
         },
         usageCount () {
             return (this.usage || []).reduce((count, [, instances]) => count + instances.length, 0)

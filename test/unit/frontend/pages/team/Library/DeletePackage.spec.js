@@ -57,7 +57,7 @@ function mountDialog (props = {}) {
 
 describe('DeletePackage dialog', () => {
     beforeEach(() => {
-        settingsStore.featuresCheck = { isBOMFeatureEnabledForPlatform: true, isBOMFeatureEnabledForTeam: true }
+        settingsStore.featuresCheck = { isBOMFeatureEnabled: true }
         mocks.teamAPI.getDependencies.mockReset()
         mocks.teamAPI.getDependencies.mockResolvedValue(bom)
         mocks.dialog.close.mockReset()
@@ -111,7 +111,7 @@ describe('DeletePackage dialog', () => {
     })
 
     test('shows the general warning without the Bill of Materials feature', async () => {
-        settingsStore.featuresCheck = { isBOMFeatureEnabledForPlatform: true, isBOMFeatureEnabledForTeam: false }
+        settingsStore.featuresCheck = { isBOMFeatureEnabled: false }
         const { wrapper } = mountDialog()
         await flushPromises()
 
