@@ -1,7 +1,8 @@
 import { RE2JS } from 're2js'
 
 import { fieldsHolder, insertAfterPublished, otherFields, propertiesOf, schemaAt } from './builder'
-import { escapePointer, pointerFor, unescapePointer } from './pointer'
+import { escapePointer, isObject, pointerFor, unescapePointer } from './pointer'
+import { SUBSCHEMA_KEYWORDS, SUBSCHEMA_LIST_KEYWORDS, SUBSCHEMA_MAP_KEYWORDS } from './referenceProblems'
 import { type Schema, typesOf } from './schemaTypes'
 
 export const FIELD_TYPES = ['string', 'number', 'integer', 'boolean', 'object', 'array', 'null'] as const
@@ -339,6 +340,7 @@ export function applyForm (root: Schema, pointer: string, form: FieldForm): { ro
 
     if (name !== current) {
         holder.properties = Object.fromEntries(Object.entries(holder.properties!).map(([key, value]) => [key === current ? name : key, value]))
+        renameReferences(next, pointer, pointerFor(holderPointer, name), true)
     }
     if (name !== current || form.required !== before.required) {
         const currentRequired = Array.isArray(holder.required) ? holder.required : []
@@ -354,6 +356,37 @@ export function applyForm (root: Schema, pointer: string, form: FieldForm): { ro
         }
     }
     return { root: next, pointer: pointerFor(holderPointer, name) }
+}
+
+// Refs can percent-encode a name, so they are compared as field pointers
+function canonicalPointer (pointer: string): string | undefined {
+    try {
+        return pointer.split('/').map(segment => escapePointer(unescapePointer(decodeURIComponent(segment)))).join('/')
+    } catch {
+        return undefined
+    }
+}
+
+// A `$ref` to a renamed field, or to anything below it, would otherwise point nowhere
+function renameReferences (schema: unknown, from: string, to: string, isRoot = false) {
+    if (!isObject(schema)) {
+        return
+    }
+    if (typeof schema.$ref === 'string' && schema.$ref.startsWith('#/')) {
+        const pointer = canonicalPointer(schema.$ref.slice(1))
+        if (pointer !== undefined && (pointer === from || pointer.startsWith(`${from}/`))) {
+            schema.$ref = `#${to}${pointer.slice(from.length)}`.replace(/%/g, '%25')
+        }
+    }
+    for (const [keyword, value] of Object.entries(schema)) {
+        if (SUBSCHEMA_KEYWORDS.includes(keyword)) {
+            renameReferences(value, from, to)
+        } else if (SUBSCHEMA_LIST_KEYWORDS.includes(keyword) && Array.isArray(value)) {
+            value.forEach(subschema => renameReferences(subschema, from, to))
+        } else if ((SUBSCHEMA_MAP_KEYWORDS.includes(keyword) || (isRoot && keyword === '$defs')) && isObject(value)) {
+            Object.values(value).forEach(subschema => renameReferences(subschema, from, to))
+        }
+    }
 }
 
 // The root with a new string field added to an object, named so it is unique there
