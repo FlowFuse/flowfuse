@@ -168,6 +168,12 @@ class DeviceTunnelManager {
         // Close any existing tunnel
         if (tunnel.socket) {
             tunnel.socket.close()
+            // The device drops its local editor connections when it reconnects, so close the
+            // editor websockets too and let them reconnect through the new socket
+            for (const [id, wsSocket] of Object.entries(tunnel.forwardedWS)) {
+                wsSocket.close()
+                delete tunnel.forwardedWS[id]
+            }
         }
         const socket = inboundDeviceConnection
         tunnel.socket = socket

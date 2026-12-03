@@ -457,6 +457,25 @@ describe('Device Editor API', function () {
                 ;(await proxyGet()).statusCode.should.equal(200)
             })
 
+            it('closes open editor connections when the device reconnects', async function () {
+                await setDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice, true)
+                const token = TestObjects.tokens[app.device.hashid]
+                await connectDevice(token)
+
+                const editor = new WebSocket(`ws://localhost:${app.server.address().port}/api/v1/devices/${app.device.hashid}/editor/proxy/comms`, {
+                    headers: { cookie: `sid=${TestObjects.tokens.alice}` }
+                })
+                sockets.push(editor)
+                editor.on('error', function () { })
+                await new Promise(resolve => editor.once('open', resolve))
+
+                // the device drops its side of the editor connection when it reconnects
+                await connectDevice(token)
+                await sleep(200)
+
+                editor.readyState.should.equal(WebSocket.CLOSED)
+            })
+
             it('keeps the new tunnel when the old connection closes after the editor is re-enabled', async function () {
                 await setDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice, true)
                 const oldSocket = await connectDevice(TestObjects.tokens[app.device.hashid])
