@@ -25,7 +25,7 @@ Many thanks for your continued service.
 Your friendly FlowFuse Team
 `,
     html:
-`<p>Hello {{user.name}},</p>
+`<p>Hello {{{safeName.html}}},</p>
 
 <p>This is a friendly reminder that your FlowFuse License will expire in
 {{{days}}} days.</p>

@@ -83,5 +83,6 @@ describe('TimelineEvent', () => {
     test('an imported event without a snapshot name does not break the timeline', () => {
         const wrapper = mountEvent('project.snapshot.imported', { snapshot: {} })
         expect(titleOf(wrapper).text()).toContain('Imported')
+        expect(titleOf(wrapper).find('a').exists()).toBe(false)
     })
 })

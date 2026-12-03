@@ -39,7 +39,7 @@ Cheers!
 Your friendly FlowFuse Team
 `,
     html:
-`<p>Hello {{username}},</p>
+`<p>Hello {{{safeName.html}}},</p>
 
 <p>Welcome to FlowFuse. We hope you enjoy your free trial for your first
 {{{trialDuration}}} days with us.</p>

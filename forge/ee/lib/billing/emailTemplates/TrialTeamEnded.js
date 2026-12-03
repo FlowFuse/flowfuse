@@ -19,7 +19,7 @@ Cheers!
 Your friendly FlowFuse Team
 `,
     html:
-`<p>Hello {{username}},</p>
+`<p>Hello {{{safeName.html}}},</p>
 
 <p>Your FlowFuse trial has now ended on '{{teamName.html}}'.</p>
 <p>We hope you are enjoying your time with us and look forward to seeing what else you

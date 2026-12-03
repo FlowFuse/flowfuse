@@ -131,10 +131,10 @@ export default {
     computed: {
         ...mapState(useAccountSettingsStore, ['settings']),
         splash () {
-            return sanitize(this.settings['branding:account:signUpLeftBanner'] || '')
+            return sanitize(this.settings['branding:account:signUpLeftBanner'] || '', { targetBlank: true })
         },
         topBanner () {
-            return sanitize(this.settings['branding:account:signUpTopBanner'] || '')
+            return sanitize(this.settings['branding:account:signUpTopBanner'] || '', { targetBlank: true })
         },
         showTopBanner () {
             // Only show the top banner if:
