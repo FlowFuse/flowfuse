@@ -186,7 +186,7 @@ function sampleNumber (schema: Schema, integer: boolean): number {
  * A string with a `pattern` too involved to follow is a placeholder to replace.
  */
 export function exampleFromSchema (schema: Schema): unknown {
-    const context: Context = { subschemas: new Map(), anchors: new Map(), following: new Set() }
+    const context: Context = { subschemas: new Map(), anchors: new Map(), following: new Set(), referencesLeft: MAX_FOLLOWED_REFERENCES }
     indexSubschemas(schema, '', context)
     return sample(schema, context) ?? null
 }
@@ -197,7 +197,11 @@ interface Context {
     anchors: Map<string, Schema>
     // targets being filled through a `$ref`, so one that leads back to itself stops
     following: Set<Schema>
+    referencesLeft: number
 }
+
+// Refs that fan out multiply the example, and it is built from the draft before the backend limits apply
+const MAX_FOLLOWED_REFERENCES = 1000
 
 // Only subschemas can be `$ref` targets, as for the backend, so a pointer or anchor into data such as `default` points nowhere
 function indexSubschemas (schema: unknown, pointer: string, context: Context) {
@@ -252,7 +256,8 @@ function sample (schema: Schema, context: Context): unknown {
 
 function sampleReference (schema: Schema, context: Context): unknown {
     const target = typeof schema.$ref === 'string' ? resolveReference(schema.$ref, context) : undefined
-    if (!target || context.following.has(target)) return undefined
+    if (!target || context.following.has(target) || context.referencesLeft <= 0) return undefined
+    context.referencesLeft--
     context.following.add(target)
     const value = sample(target, context)
     context.following.delete(target)
