@@ -225,7 +225,8 @@ describe('FlowFuse - Library', () => {
                 cy.get('[data-form="delete-package-name"] input').type('node-red-example')
                 cy.get('[data-action="dialog-confirm"]').should('be.disabled')
 
-                cy.get('[data-form="delete-package-name"] input').clear().type(name)
+                cy.get('[data-form="delete-package-name"] input').clear()
+                cy.get('[data-form="delete-package-name"] input').type(name)
                 cy.get('[data-action="dialog-confirm"]').should('not.be.disabled')
             })
 
