@@ -72,6 +72,13 @@ describe('Schema builder', () => {
         expect(builder.emitted('edit-json')).toHaveLength(1)
     })
 
+    test('keeps the description of a field it cannot show next to the way to the JSON', () => {
+        const builder = mountBuilder('{"$defs": {"n": {"type": "number"}}, "type": "object", "properties": {"a": {"$ref": "#/$defs/n", "description": "Reading in Cel"}}}')
+        const row = builder.find('[data-el="builder-row-/a"]')
+        expect(row.text()).toContain('Reading in Cel')
+        expect(row.find('[data-action="builder-edit-in-json"]').exists()).toBe(true)
+    })
+
     test('shows whether fields the schema does not list are allowed', () => {
         const builder = mountBuilder()
         expect(builder.find('[data-el="builder-other-fields"]').text()).toContain('Not allowed (additionalProperties: false)')
