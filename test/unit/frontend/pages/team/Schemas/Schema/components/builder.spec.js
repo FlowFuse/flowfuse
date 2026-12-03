@@ -86,6 +86,10 @@ describe('builder rows', () => {
         expect(rootNotes({ type: 'object', properties: {} })).toEqual([])
         expect(rootNotes({ type: 'object', properties: {}, anyOf: [{}], if: {} })).toEqual(['The schema also uses anyOf, if at its top level, which the builder can\'t show.'])
         expect(rootNotes({ $id: 'urn:x', type: 'object', $defs: {} })).toEqual(['The schema also uses $defs at its top level, which the builder can\'t show.'])
+        expect(rootNotes({ type: 'object', $defs: { a: { type: 'object', properties: { b: { $ref: 'other.json' } } } } })).toEqual([
+            '$ref can only point inside this schema, inside $defs.',
+            'The schema also uses $defs at its top level, which the builder can\'t show.'
+        ])
         expect(rootNotes({ type: 'object', properties: {}, definitions: {} })).toEqual(['definitions is not a supported keyword, at the top level of the schema.'])
         // a root that is not an object says so on its own row
         expect(rootNotes({ oneOf: [{ type: 'string' }] })).toEqual([])
