@@ -127,7 +127,6 @@ describe('validation rows', () => {
 })
 
 describe('example from the schema', () => {
-    // Not checked against the backend, which only accepts references once #9356 is merged
     const REFERENCES = {
         $defs: {
             reading: { $anchor: 'reading', type: 'number', minimum: 1 },
@@ -138,6 +137,7 @@ describe('example from the schema', () => {
         required: ['a', 'b', 'list', 'sensor'],
         properties: { a: { $ref: '#/$defs/reading' }, b: { $ref: '#reading' }, list: { type: 'array', items: { $ref: '#/$defs/reading' } }, sensor: { $ref: '#/$defs/sensor', description: 'Where it came from' } }
     }
+    const NEXT_TO_REFERENCES = { $defs: { n: { type: 'number', minimum: 5 } }, type: 'object', properties: { low: { $ref: '#/$defs/n', minimum: 10 }, whole: { $ref: '#/$defs/n', type: 'integer' } } }
     const FIXTURES = {
         'every type and constraint': SCHEMA,
         formats: { type: 'object', required: ['at', 'day', 'mail', 'link', 'id'], properties: { at: { type: 'string', format: 'date-time' }, day: { type: 'string', format: 'date' }, mail: { type: 'string', format: 'email' }, link: { type: 'string', format: 'uri' }, id: { type: 'string', format: 'uuid' } } },
@@ -147,6 +147,8 @@ describe('example from the schema', () => {
         'examples and defaults': { type: 'object', properties: { a: { type: 'string', examples: ['picked'] }, b: { type: 'number', default: 7 }, c: { const: 'fixed' } } },
         allOf: { allOf: [{ type: 'object', properties: { a: { type: 'string' } } }, { type: 'object', properties: { b: { type: 'boolean' } } }] },
         'fields next to anyOf': { type: 'object', properties: { id: { type: 'string' }, kind: { type: 'string' } }, anyOf: [{ required: ['id'] }, { required: ['kind'] }] },
+        references: REFERENCES,
+        'constraints next to a $ref': NEXT_TO_REFERENCES,
         'fields next to oneOf branches': { properties: { id: { type: 'string' } }, required: ['id'], oneOf: [{ properties: { kind: { const: 'a' } }, required: ['kind'] }, { properties: { kind: { const: 'b' } } }] }
     }
 
@@ -166,8 +168,8 @@ describe('example from the schema', () => {
         expect(exampleFromSchema(REFERENCES)).toEqual({ a: 1, b: 1, list: [1], sensor: { id: 'text', unit: 'Cel' } })
     })
 
-    test('lets the target of a $ref decide a value it shares with a type next to it', () => {
-        expect(exampleFromSchema({ $defs: { n: { type: 'number', minimum: 5 } }, type: 'object', properties: { a: { $ref: '#/$defs/n', type: 'integer' } } })).toEqual({ a: 5 })
+    test('keeps the constraints next to a $ref along with those of its target', () => {
+        expect(exampleFromSchema(NEXT_TO_REFERENCES)).toEqual({ low: 10, whole: 5 })
     })
 
     test('finds an anchor only on a subschema, not in data such as default', () => {

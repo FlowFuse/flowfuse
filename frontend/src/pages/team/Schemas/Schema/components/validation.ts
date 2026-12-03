@@ -201,10 +201,15 @@ function contextFor (schema: Schema): Context {
 function withReferences (schema: Schema, context: Context): Schema {
     let merged: Schema = {}
     for (let current: Schema | undefined = schema; isObject(current); current = typeof current.$ref === 'string' ? resolveReference(current.$ref, context) : undefined) {
-        const properties = isObject(current.properties) || isObject(merged.properties) ? { properties: { ...current.properties, ...merged.properties } } : {}
-        merged = { ...current, ...merged, ...properties }
+        merged = mergeOver(current, merged)
     }
     return merged
+}
+
+// The keywords next to a `$ref` win over those of its target, and both lists of fields are kept
+function mergeOver (target: Schema, own: Schema): Schema {
+    const properties = isObject(target.properties) || isObject(own.properties) ? { properties: { ...target.properties, ...own.properties } } : {}
+    return { ...target, ...own, ...properties }
 }
 
 interface Context {
@@ -256,6 +261,8 @@ function combine (first: unknown, second: unknown): unknown {
 // Undefined when the schema says nothing about the value, so that a branch with only `required` doesn't replace it
 function sample (schema: Schema, context: Context): unknown {
     if (!isObject(schema)) return undefined
+    const target = typeof schema.$ref === 'string' ? resolveReference(schema.$ref, context) : undefined
+    if (target) return sampleReference(schema, target, context)
     if (Array.isArray(schema.examples) && schema.examples.length) return schema.examples[0]
     if (Object.hasOwn(schema, 'default')) return schema.default
     if (Object.hasOwn(schema, 'const')) return schema.const
@@ -267,15 +274,16 @@ function sample (schema: Schema, context: Context): unknown {
         const branches = schema[keyword]
         if (Array.isArray(branches) && branches.length) parts.push(branches[0])
     }
-    return parts.reduce((merged: unknown, part) => combine(merged, sample(part, context)), combine(sampleOwnType(schema, context), sampleReference(schema, context)))
+    return parts.reduce((merged: unknown, part) => combine(merged, sample(part, context)), sampleOwnType(schema, context))
 }
 
-function sampleReference (schema: Schema, context: Context): unknown {
-    const target = typeof schema.$ref === 'string' ? resolveReference(schema.$ref, context) : undefined
-    if (!target || context.following.has(target) || context.referencesLeft <= 0) return undefined
+function sampleReference (schema: Schema, target: Schema, context: Context): unknown {
+    const own = { ...schema }
+    delete own.$ref
+    if (context.following.has(target) || context.referencesLeft <= 0) return sample(own, context)
     context.referencesLeft--
     context.following.add(target)
-    const value = sample(target, context)
+    const value = sample(mergeOver(target, own), context)
     context.following.delete(target)
     return value
 }
