@@ -1,5 +1,5 @@
 import { escapePointer, isObject, pointerFor, unescapePointer } from './pointer'
-import { keywordProblem } from './referenceProblems'
+import { findReferenceProblems, keywordProblem } from './referenceProblems'
 import { COMBINATORS, type Schema, typeLabel, typesOf } from './schemaTypes'
 
 // Keywords the builder can't show as fields. A field using one is shown read-only, to be changed in the JSON
@@ -127,6 +127,10 @@ export function rootNotes (root: Schema): string[] {
     const problem = referenceProblem(root, true)
     if (problem) {
         notes.push(`${problem}, at the top level of the schema.`)
+    }
+    const [defsProblem] = Object.hasOwn(root, '$defs') ? findReferenceProblems(JSON.stringify({ $defs: root.$defs })) : []
+    if (defsProblem) {
+        notes.push(`${defsProblem.message}, inside $defs.`)
     }
     const keywords = ROOT_JSON_ONLY_KEYWORDS.filter(keyword => Object.hasOwn(root, keyword))
     if (keywords.length) {
