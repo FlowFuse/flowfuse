@@ -39,7 +39,7 @@ Cheers!
 Your friendly FlowFuse Team
 `,
     html:
-`<p>Hello {{{username}}},</p>
+`<p>Hello {{username}},</p>
 
 <p>Welcome to FlowFuse. We hope you enjoy your free trial for your first
 {{{trialDuration}}} days with us.</p>
@@ -49,7 +49,7 @@ Your friendly FlowFuse Team
 <p>You can also invite other users to join your team to collaborate on your applications.</p>
 
 {{#if trialProjectTypeName}}
-<p>Your {{{trialDuration}}} day trial allows you to create a {{{trialProjectTypeName}}} instance
+<p>Your {{{trialDuration}}} day trial allows you to create a {{trialProjectTypeName}} instance
 for free. Once the trial ends, you will need to add your credit card details to
 keep it running. But don't worry - we'll remind you when the trial is
 nearing its end.</p>

@@ -19,7 +19,7 @@ Your friendly FlowFuse Team
 `,
     html:
 `
-<p>Hello {{{user.name}}},</p>
+<p>Hello {{user.name}},</p>
 
 <p>The certificate for the SSO Profile "{{name}}" will expire
 at {{{date}}}.</p
