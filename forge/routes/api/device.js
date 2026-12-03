@@ -914,12 +914,15 @@ module.exports = async function (app) {
         }
         const captureUpdates = (key) => {
             if (key === 'env') {
+                const { oldEnvArray, newEnvArray } = app.auditLog.formatters.maskHiddenEnvs(currentSettings.env, request.body.env)
                 // transform the env array to a map for better logging format
-                const currentEnv = currentSettings.env.reduce((acc, e) => {
+                // const currentEnv = currentSettings.env.reduce((acc, e) => {
+                const currentEnv = oldEnvArray.reduce((acc, e) => {
                     acc[e.name] = e.value
                     return acc
                 }, {})
-                const newEnv = request.body.env.reduce((acc, e) => {
+                // const newEnv = request.body.env.reduce((acc, e) => {
+                const newEnv = newEnvArray.reduce((acc, e) => {
                     acc[e.name] = e.value
                     return acc
                 }, {})

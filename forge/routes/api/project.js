@@ -466,6 +466,11 @@ module.exports = async function (app) {
 
             const updatedSettings = app.db.controllers.ProjectTemplate.mergeSettings(currentProjectSettings, newSettings)
 
+            // mask hidden env vars
+            const { oldEnvArray, newEnvArray } = app.auditLog.formatters.maskHiddenEnvs(currentProjectSettings.env || [], updatedSettings.env || [])
+            currentProjectSettings.env = oldEnvArray
+            updatedSettings.env = newEnvArray
+
             changesToPersist.settings = { from: currentProjectSettings, to: updatedSettings }
         }
 
