@@ -391,6 +391,53 @@ describe('MCP Teams Tools', function () {
         })
     })
 
+    describe('platform_delete_team_npm_package', function () {
+        const tool = getTool('platform_delete_team_npm_package')
+        const okay = { statusCode: 200, json: () => ({ status: 'okay' }) }
+
+        it('is annotated as destructive so it is served as a delete tool', function () {
+            tool.annotations.should.have.property('readOnlyHint', false)
+            tool.annotations.should.have.property('destructiveHint', true)
+        })
+
+        it('deletes a package named without its scope', async function () {
+            inject.resolves(okay)
+            const response = await tool.handler({ teamId: 'team1', packageName: 'my-node' }, { inject })
+            inject.calledOnce.should.be.true()
+            inject.firstCall.args[0].should.eql({ method: 'DELETE', url: '/api/v1/teams/team1/npm/packages/my-node' })
+            response.should.equal(okay)
+        })
+
+        it('takes the full name as the list tool returns it and drops the team scope', async function () {
+            inject.resolves(okay)
+            await tool.handler({ teamId: 'team1', packageName: '@flowfuse-team1/my-node' }, { inject })
+            inject.firstCall.args[0].should.eql({ method: 'DELETE', url: '/api/v1/teams/team1/npm/packages/my-node' })
+        })
+
+        it('refuses a name scoped to another team without calling the API', async function () {
+            const response = await tool.handler({ teamId: 'team1', packageName: '@flowfuse-team2/my-node' }, { inject })
+            inject.called.should.be.false()
+            response.statusCode.should.equal(400)
+            response.json().should.have.property('code', 'invalid_package_name')
+        })
+
+        it('only accepts a package name, with or without a @flowfuse scope', function () {
+            const { packageName } = tool.inputSchema
+            packageName.safeParse('my-node').success.should.be.true()
+            packageName.safeParse('@flowfuse-team1/my.node_2').success.should.be.true()
+            packageName.safeParse('../members').success.should.be.false()
+            packageName.safeParse('my-node/extra').success.should.be.false()
+            packageName.safeParse('@other/my-node').success.should.be.false()
+        })
+
+        it('passes through an error response', async function () {
+            const errorResponse = { statusCode: 404, json: () => ({ code: 'not_found', error: 'Not Found' }) }
+            inject.resolves(errorResponse)
+            const response = await tool.handler({ teamId: 'team1', packageName: 'my-node' }, { inject })
+            response.should.equal(errorResponse)
+        })
+    })
+
     describe('platform_update_git_token', function () {
         const tool = getTool('platform_update_git_token')
         const args = { teamId: 'team1', tokenId: 'tok1', name: 'renamed' }
