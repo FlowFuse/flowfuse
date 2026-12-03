@@ -158,10 +158,15 @@ describe('Data Schemas API', function () {
             await createSchema({ schema: { type: 'strin' } })
         })
 
-        it('rejects a document with references', async function () {
-            const response = await request('POST', '', 'bob', { name: uniqueName('schema'), schema: { $ref: '#/x' } })
+        it('saves a document with references inside it, and rejects one with references outside it', async function () {
+            const doc = { $defs: { a: { type: 'string' } }, $ref: '#/$defs/a' }
+            const schema = await createSchema({ schema: doc })
+            const draft = await app.db.models.DataSchemaVersion.findOne({ where: { DataSchemaId: (await app.db.models.DataSchema.byId(schema.id)).id } })
+            draft.schema.should.eql(doc)
+
+            const response = await request('POST', '', 'bob', { name: uniqueName('schema'), schema: { $ref: 'other.json' } })
             response.statusCode.should.equal(400)
-            response.json().should.containEql({ code: 'references_not_supported', path: '/$ref' })
+            response.json().should.containEql({ code: 'external_references_not_supported', path: '/$ref' })
         })
 
         it('rejects a duplicate or empty name', async function () {
