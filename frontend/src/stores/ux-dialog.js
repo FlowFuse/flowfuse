@@ -61,7 +61,7 @@ export const useUxDialogStore = defineStore('ux-dialog', {
         },
         // changes the props of the component the dialog is showing, e.g. to hand it an error from the server
         updateDialogPayload (payload) {
-            if (this.dialog.is) {
+            if (this.dialog.is?.payload) {
                 Object.assign(this.dialog.is.payload, payload)
             }
         },
