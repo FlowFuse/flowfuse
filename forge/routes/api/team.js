@@ -430,6 +430,7 @@ module.exports = async function (app) {
                 // remove secrets
                 result.forEach(p => {
                     delete p.settings?.palette?.npmrc
+                    delete p.template?.settings
                 })
             }
             const response = {
