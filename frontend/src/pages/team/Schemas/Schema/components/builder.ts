@@ -4,6 +4,7 @@ import { COMBINATORS, type Schema, typeLabel, typesOf } from './schemaTypes'
 
 // Keywords the builder can't show as fields. A field using one is shown read-only, to be changed in the JSON
 export const JSON_ONLY_KEYWORDS = ['$ref', ...COMBINATORS, 'not', 'if', 'then', 'else', 'patternProperties', 'prefixItems', 'dependentSchemas', 'dependentRequired', 'unevaluatedProperties', 'unevaluatedItems', 'contains', 'propertyNames', 'const']
+const ROOT_JSON_ONLY_KEYWORDS = [...JSON_ONLY_KEYWORDS, '$defs']
 
 export interface FieldRow {
     // JSON Pointer to the field's own schema, which is unique and stays put while the table changes
@@ -127,7 +128,7 @@ export function rootNotes (root: Schema): string[] {
     if (problem) {
         notes.push(`${problem}, at the top level of the schema.`)
     }
-    const keywords = [...JSON_ONLY_KEYWORDS, '$defs'].filter(keyword => Object.hasOwn(root, keyword))
+    const keywords = ROOT_JSON_ONLY_KEYWORDS.filter(keyword => Object.hasOwn(root, keyword))
     if (keywords.length) {
         notes.push(`The schema also uses ${keywords.join(', ')} at its top level, which the builder can't show.`)
     }
