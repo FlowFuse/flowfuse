@@ -146,7 +146,11 @@ function format () {
 
 function replace (value: string) {
     const model = editor?.getModel()
-    if (!editor || !model) return
+    // asked for before the editor has loaded: it takes the text as its own once it has
+    if (!editor || !model) {
+        text.value = value
+        return
+    }
     editor.pushUndoStop()
     editor.executeEdits('import', [{ range: model.getFullModelRange(), text: value }])
     editor.pushUndoStop()

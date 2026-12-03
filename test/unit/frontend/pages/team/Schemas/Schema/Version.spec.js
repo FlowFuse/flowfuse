@@ -29,10 +29,12 @@ function mountPage ({ schema = { id: 'abc' }, answer = async () => VERSION } = {
         global: {
             plugins: [pinia],
             stubs: {
-                'ff-button': { props: ['to'], template: '<button :data-to="to && to.name"><slot /></button>' },
+                'ff-button': { props: ['to'], template: '<button :data-to="to && to.name" :data-against="to && to.query && to.query.against"><slot /></button>' },
                 'router-link': { props: ['to'], template: '<a :data-to="to.name"><slot /></a>' },
                 StatusBadge: { props: ['text'], template: '<span>{{ text }}</span>' },
-                JsonEditor: { props: ['modelValue', 'readOnly'], template: '<pre data-el="json-editor" :data-read-only="readOnly">{{ modelValue }}</pre>' }
+                JsonEditor: { props: ['modelValue', 'readOnly'], template: '<pre data-el="json-editor" :data-read-only="readOnly">{{ modelValue }}</pre>' },
+                SchemaBuilder: { props: ['readOnly'], template: '<div data-el="schema-builder" :data-read-only="readOnly" />' },
+                ToggleButtonGroup: { emits: ['update:modelValue'], template: '<button data-action="show-json" @click="$emit(\'update:modelValue\', \'json\')" />' }
             }
         }
     })
@@ -42,17 +44,30 @@ function mountPage ({ schema = { id: 'abc' }, answer = async () => VERSION } = {
 describe('Schema version page', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    test('shows the version read-only, with who published it, its notes and a way back to the list', async () => {
+    test('shows the version read-only in the builder or as JSON, with who published it, its notes and a way back to the list', async () => {
         const { page, schemas } = mountPage()
         await flushPromises()
         expect(schemas.fetchVersion).toHaveBeenCalledWith('1.1.0')
         expect(page.find('[data-el="version-number"]').text()).toBe('1.1.0')
         expect(page.find('[data-el="version-status"]').text()).toBe('Published')
         expect(page.find('[data-el="version-published"]').text()).toMatch(/^Published .* ago by Alex$/)
+        expect(page.find('[data-el="schema-builder"]').attributes('data-read-only')).toBe('true')
+        await page.find('[data-action="show-json"]').trigger('click')
+        expect(page.find('[data-el="schema-builder"]').exists()).toBe(false)
         expect(JSON.parse(page.find('[data-el="json-editor"]').text())).toEqual({ type: 'object' })
         expect(page.find('[data-el="json-editor"]').attributes('data-read-only')).toBe('true')
-        expect(page.find('[data-el="version-notes"]').text()).toContain('adds unit')
+        // the notes keep to one line, with all of them in the tooltip
+        expect(page.find('[data-el="version-notes"] .truncate').text()).toBe('adds unit')
+        expect(page.find('[data-el="version-notes"] .truncate').attributes('title')).toBe('adds unit')
         expect(page.find('[data-action="back-to-versions"]').attributes('data-to')).toBe('team-schema-versions')
+    })
+
+    test('offers to validate a message against the version', async () => {
+        const { page } = mountPage()
+        await flushPromises()
+        const button = page.find('[data-action="validate-version"]')
+        expect(button.attributes('data-to')).toBe('team-schema-validate')
+        expect(button.attributes('data-against')).toBe('1.1.0')
     })
 
     test('copies the version\'s JSON to the clipboard', async () => {

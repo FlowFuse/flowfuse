@@ -1,6 +1,23 @@
 <template>
+    <EmptyState v-if="!draft" data-el="draft-empty">
+        <template #img>
+            <SchemasEmptyIllustration />
+        </template>
+        <template #header>No draft</template>
+        <template #message>
+            <p v-if="latestPublished">Published versions can't be changed.<template v-if="!readOnly"> Create a draft from {{ latestPublished.version }} to make changes.</template></p>
+            <p v-else-if="!readOnly">Create a draft to start writing this schema.</p>
+            <p v-else>This schema has no versions yet.</p>
+        </template>
+        <template v-if="!readOnly" #actions>
+            <ff-button data-action="create-draft" @click="emit('create-draft')">
+                <template #icon-left><PlusIcon /></template>
+                {{ latestPublished ? `Create draft from ${latestPublished.version}` : 'Create draft' }}
+            </ff-button>
+        </template>
+    </EmptyState>
     <!-- fills the page and no more: the schema and the version notes share its height and each scrolls within itself -->
-    <div class="flex min-h-0 flex-1 flex-col gap-6" data-el="schema-editor">
+    <div v-else class="flex min-h-0 flex-1 flex-col gap-6" data-el="schema-editor">
         <TabToolbar>
             <ToggleButtonGroup v-model="view" :buttons="views" :uses-links="false" title="View" visually-hide-title />
             <template #tools>
@@ -12,10 +29,11 @@
                 <template v-if="view === 'json'">
                     <ff-button v-if="canChangeText" kind="secondary" data-action="format-json" @click="jsonEditor?.format()">Format</ff-button>
                     <ff-button v-if="clipboardSupported" kind="secondary" data-action="copy-json" @click="copy">Copy</ff-button>
-                    <template v-if="canChangeText">
-                        <ff-button kind="secondary" data-action="import-json" @click="fileInput?.click()">Import .json</ff-button>
-                        <input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="importFile">
-                    </template>
+                </template>
+                <!-- a file can be brought in from the builder too: it goes through the JSON editor, which is there behind it -->
+                <template v-if="canChangeText">
+                    <ff-button kind="secondary" data-action="import-json" @click="fileInput?.click()">Import .json</ff-button>
+                    <input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="importFile">
                 </template>
             </template>
         </TabToolbar>
@@ -25,40 +43,26 @@
                 v-if="view === 'builder'"
                 class="min-h-0"
                 :schema="schema"
-                :read-only="jsonReadOnly"
+                :read-only="readOnly"
                 :published="published"
                 :published-version="latestPublished?.version"
                 @edit-json="view = 'json'"
                 @update:schema-text="schemaText = $event"
             />
         </KeepAlive>
-        <JsonEditor v-show="view === 'json'" ref="jsonEditor" v-model="schemaText" v-model:problems="editorProblems" fit :markers="markers" :read-only="jsonReadOnly" />
+        <JsonEditor v-show="view === 'json'" ref="jsonEditor" v-model="schemaText" v-model:problems="editorProblems" fit :markers="markers" :read-only="readOnly" />
         <!-- the notes take what they need, up to half the height, and the schema above has the rest -->
-        <div v-if="draft || latestPublished?.notes" class="flex max-h-1/2 shrink-0 flex-col">
-            <div v-if="draft" class="schema-notes" data-el="schema-notes">
-                <label for="schema-version-notes" class="schema-notes__label">
-                    <DocumentTextIcon class="ff-icon" />
-                    Version notes
-                </label>
-                <textarea id="schema-version-notes" v-model="notes" class="schema-notes__input mt-2 w-full" rows="3" :disabled="readOnly" />
-            </div>
-            <FfAccordion v-else-if="latestPublished?.notes" class="schema-notes" variant="bare" data-el="schema-notes">
-                <template #label>
-                    <p class="schema-notes__label">
-                        <DocumentTextIcon class="ff-icon" />
-                        Version notes
-                    </p>
-                </template>
-                <template #content>
-                    <ff-well class="schema-notes__text min-h-0 overflow-y-auto">{{ latestPublished.notes }}</ff-well>
-                </template>
-            </FfAccordion>
-        </div>
+        <FormRow id="schema-version-notes" container-class="shrink-0" data-el="schema-notes">
+            Version notes
+            <template #input>
+                <textarea id="schema-version-notes" v-model="notes" class="ff-input ff-text-input w-full" style="height: auto" rows="3" :disabled="readOnly" />
+            </template>
+        </FormRow>
     </div>
 </template>
 
 <script setup lang="ts">
-import { DocumentTextIcon, ExclamationCircleIcon } from '@heroicons/vue/24/outline'
+import { ExclamationCircleIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import { computed, ref, toRaw } from 'vue'
 
 import SchemaBuilder from './components/SchemaBuilder.vue'
@@ -67,9 +71,11 @@ import { parseSchema } from './components/builder'
 import type { ReferenceProblem } from './components/referenceProblems'
 import { type Schema, typeLabel } from './components/schemaTypes'
 
-import FfAccordion from '@/components/Accordion.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import FormRow from '@/components/FormRow.vue'
 import JsonEditor from '@/components/JsonEditor.vue'
 import ToggleButtonGroup from '@/components/elements/ToggleButtonGroup.vue'
+import SchemasEmptyIllustration from '@/pages/team/Schemas/components/SchemasEmptyIllustration.vue'
 import Alerts from '@/services/alerts.js'
 
 import type { DataSchemaDraft, DataSchemaVersion } from '@/types'
@@ -84,6 +90,8 @@ const props = defineProps<{
     problemCount: number
 }>()
 
+const emit = defineEmits<{ 'create-draft': [] }>()
+
 const notes = defineModel<string>('notes', { required: true })
 const schemaText = defineModel<string>('schemaText', { required: true })
 const editorProblems = defineModel<number>('editorProblems', { required: true })
@@ -97,12 +105,11 @@ const jsonEditor = ref<InstanceType<typeof JsonEditor> | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const schema = computed(() => parseSchema(schemaText.value))
-const published = computed(() => props.draft && props.latestPublished ? toRaw(props.latestPublished.schema) as Schema : null)
+const published = computed(() => props.latestPublished ? toRaw(props.latestPublished.schema) as Schema : null)
 const rootType = computed(() => schema.value ? typeLabel(schema.value) : '')
 
-const jsonReadOnly = computed(() => props.readOnly || !props.draft)
 // Format and Import work through the editor, so they are no use when it failed to load
-const canChangeText = computed(() => !jsonReadOnly.value && !jsonEditor.value?.loadFailed)
+const canChangeText = computed(() => !props.readOnly && !jsonEditor.value?.loadFailed)
 
 // navigator.clipboard only exists on HTTPS or localhost
 const clipboardSupported = !!navigator.clipboard?.writeText
@@ -134,41 +141,4 @@ async function importFile (event: Event) {
     }
 }
 
-.schema-notes {
-    // a column that can be shorter than the notes, which then scroll under their label
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-
-    &__label {
-        display: flex;
-        align-items: center;
-        gap: 0.375rem;
-        margin: 0;
-        font-size: 0.875rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--ff-color-text-subtle);
-
-        .ff-icon {
-            margin-left: 0;
-        }
-    }
-
-    // a column too, so the notes scroll inside their box
-    & > :deep(.ff-accordion--content) {
-        display: flex;
-        flex-direction: column;
-        min-height: 0;
-    }
-
-    &__text {
-        white-space: pre-line;
-    }
-
-    // a bare textarea has no background of its own and would take the page's: this is the one the platform's inputs have
-    &__input {
-        background-color: var(--ff-color-bg-app);
-    }
-}
 </style>

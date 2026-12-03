@@ -8,7 +8,7 @@
             </ff-data-table-row>
             <ff-data-table-row v-for="entry in versions" :key="entry.version ?? 'draft'" :data-el="`schema-version-${entry.version ?? 'draft'}`">
                 <ff-data-table-cell data-el="version-number">
-                    <router-link v-if="entry.status === 'draft'" class="schema-version__link" :to="{ name: 'team-schema-editor' }">Draft</router-link>
+                    <router-link v-if="entry.status === 'draft'" class="schema-version__link" :to="{ name: 'team-schema-draft' }">Draft</router-link>
                     <router-link v-else class="schema-version__link font-mono" :to="{ name: 'team-schema-version', params: { version: entry.version } }">{{ entry.version }}</router-link>
                 </ff-data-table-cell>
                 <ff-data-table-cell data-el="version-status">
@@ -104,7 +104,7 @@ async function createDraftFrom (version: string) {
     try {
         const created = await schemasStore.createDraft(version)
         if (!created) Alerts.emit('This schema already has a draft, which was opened instead.', 'warning')
-        router.push({ name: 'team-schema-editor' })
+        router.push({ name: 'team-schema-draft' })
     } catch (err) {
         failed(err, 'Failed to create a draft.')
     }

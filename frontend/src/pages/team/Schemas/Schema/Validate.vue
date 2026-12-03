@@ -1,10 +1,7 @@
 <template>
-    <div class="flex flex-col gap-6" data-el="schema-validate">
+    <!-- fills the page and no more: the results scroll inside their table -->
+    <div class="schema-validate flex min-h-0 flex-1 flex-col gap-6" data-el="schema-validate">
         <TabToolbar>
-            <ff-button kind="tertiary" data-action="back-to-editing" :to="{ name: 'team-schema-editor' }">
-                <template #icon-left><ChevronLeftIcon /></template>
-                Back to editing
-            </ff-button>
             <p class="schema-validate__intro">See how a message lines up against the schema, field by field.</p>
             <template v-if="targets.length" #tools>
                 <span class="schema-validate__label">Check against</span>
@@ -14,13 +11,9 @@
 
         <p v-if="!targets.length" class="schema-validate__empty" data-el="validate-unavailable">This schema has no draft or published version to check a message against yet.</p>
         <template v-else>
-            <div v-if="banner" class="schema-validate__banner" :class="`schema-validate__banner--${banner.kind}`" data-el="validate-banner">
-                <component :is="banner.icon" class="ff-icon" />
-                {{ banner.text }}
-            </div>
             <div class="schema-validate__body">
                 <div class="schema-validate__results">
-                    <ff-data-table v-if="rows.length" :columns="columns" data-el="validate-results">
+                    <ff-data-table v-if="rows.length" class="schema-validate__table min-h-0" :columns="columns" data-el="validate-results">
                         <template #rows>
                             <ff-data-table-row v-for="row in rows" :key="row.path" :data-el="`validate-row-${row.path}`" :data-result="row.result">
                                 <ff-data-table-cell class="schema-validate__icon-cell">
@@ -35,24 +28,30 @@
                             </ff-data-table-row>
                         </template>
                     </ff-data-table>
-                    <p v-else class="schema-validate__empty" data-el="validate-hint">{{ hint }}</p>
+                    <!-- marks out where the results go while there are none -->
+                    <p v-else class="schema-validate__placeholder" data-el="validate-hint">{{ hint }}</p>
                 </div>
                 <div class="schema-validate__payload">
                     <label for="validate-payload" class="schema-validate__payload-label">Message payload</label>
                     <p class="schema-validate__payload-help">Paste a message, or generate one from the schema.</p>
-                    <textarea id="validate-payload" v-model="payloadText" class="schema-validate__textarea" rows="16" spellcheck="false" data-el="validate-payload" />
+                    <textarea id="validate-payload" v-model="payloadText" class="schema-validate__textarea" rows="8" spellcheck="false" data-el="validate-payload" />
                     <div class="flex gap-2">
                         <ff-button kind="secondary" size="small" data-action="example-from-schema" :disabled="!document" @click="fillExample">Example from schema</ff-button>
                         <ff-button kind="secondary" size="small" data-action="clear-payload" :disabled="!payloadText" @click="payloadText = ''">Clear</ff-button>
                     </div>
                 </div>
             </div>
+            <!-- under the results, so they stay where they are when the outcome comes and goes -->
+            <div v-if="banner" class="schema-validate__banner" :class="`schema-validate__banner--${banner.kind}`" data-el="validate-banner">
+                <component :is="banner.icon" class="ff-icon" />
+                {{ banner.text }}
+            </div>
         </template>
     </div>
 </template>
 
 <script setup lang="ts">
-import { CheckCircleIcon, ChevronLeftIcon, InformationCircleIcon, MinusCircleIcon, XCircleIcon } from '@heroicons/vue/24/outline'
+import { CheckCircleIcon, InformationCircleIcon, MinusCircleIcon, XCircleIcon } from '@heroicons/vue/24/outline'
 import { storeToRefs } from 'pinia'
 import { computed, markRaw, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -174,14 +173,14 @@ const rows = computed<ValidationRow[]>(() => result.value ? validationRows(resul
 const problems = computed(() => rows.value.filter(row => row.result === 'fail').length)
 
 const hint = computed(() => {
-    if (parsed.value.error) return ''
+    if (parsed.value.error) return 'The results show here once the message is valid JSON.'
     if (!payloadText.value.trim()) {
         return 'Paste a message on the right to see how each field lines up with the schema.'
     }
     if (result.value) {
         return 'The schema lists no fields, and the message has none to show.'
     }
-    return checkFailed.value ? '' : 'Checking the message...'
+    return checkFailed.value ? 'The message could not be checked.' : 'Checking the message...'
 })
 
 const banner = computed(() => {
@@ -200,6 +199,9 @@ function fillExample () {
 
 <style scoped lang="scss">
 .schema-validate {
+    // the two columns go by the room the page has, which the Expert drawer takes from without the window changing
+    container-type: inline-size;
+
     &__intro,
     &__label {
         margin: 0;
@@ -239,23 +241,62 @@ function fillExample () {
         }
     }
 
+    // The results have the height the page has left and scroll inside their table. The message is under them where
+    // the page is narrow, and beside them where there is room, where its box fills the column.
     &__body {
         display: flex;
-        flex-wrap: wrap;
-        align-items: flex-start;
+        flex: 1;
+        flex-direction: column;
         gap: 1rem;
+
+        @container (min-width: 56rem) {
+            flex-direction: row;
+            min-height: 12rem;
+        }
     }
 
+    // Never so short that the results can't be read: a page with less room than that scrolls. They start from no
+    // height and grow into what is left, so it is this least height that counts towards the page's, not their rows.
     &__results {
-        flex: 1 1 40rem;
+        display: flex;
+        flex: 1 1 0px;
+        flex-direction: column;
         min-width: 0;
+        min-height: 12rem;
     }
 
     &__payload {
-        flex: 0 1 30rem;
         display: flex;
         flex-direction: column;
         gap: 0.5rem;
+
+        @container (min-width: 56rem) {
+            flex: 0 0 30rem;
+        }
+    }
+
+    // the last row's own border scrolls away with it, so the table closes itself off, as the builder's does
+    &__table {
+        border-bottom: 1px solid var(--ff-color-border-strong);
+        border-radius: 0 0 6px 6px;
+
+        :deep(tbody tr:last-of-type td) {
+            border-bottom: none;
+        }
+    }
+
+    &__placeholder {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        margin: 0;
+        padding: 1rem;
+        border: 1px dashed var(--ff-color-border-strong);
+        border-radius: 6px;
+        font-size: 0.875rem;
+        text-align: center;
+        color: var(--ff-color-text-subtle);
     }
 
     &__payload-label {
@@ -274,6 +315,11 @@ function fillExample () {
         width: 100%;
         font-family: monospace;
         font-size: 0.8125rem;
+
+        // takes the height its column has left
+        @container (min-width: 56rem) {
+            flex: 1;
+        }
         // a bare textarea has no background of its own and would take the page's: this is the one the platform's inputs have
         background-color: var(--ff-color-bg-app);
     }

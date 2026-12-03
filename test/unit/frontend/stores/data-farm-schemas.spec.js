@@ -12,6 +12,7 @@ vi.mock('@/api/schemas', () => ({
         createGroup: vi.fn(),
         renameGroup: vi.fn(),
         deleteGroup: vi.fn(),
+        deleteSchema: vi.fn(),
         createSchema: vi.fn(),
         updateSchema: vi.fn(),
         listGroups: vi.fn(),
@@ -330,6 +331,21 @@ describe('data-farm-schemas store', () => {
         expect(schemasApi.createSchema).toHaveBeenLastCalledWith('team-1', { name: 'Temp', description: 'Reading from a sensor', groupId: 'g1' })
     })
 
+    it('creates the group a new schema was given by name, or uses the one the team already has', async () => {
+        schemasApi.createSchema.mockResolvedValue({ id: 'new' })
+        schemasApi.listGroups.mockResolvedValue({ count: 1, groups: [{ id: 'g1', name: 'Energy' }] })
+        schemasApi.createGroup.mockResolvedValue({ id: 'g2', name: 'Water' })
+        const store = useDataFarmSchemasStore()
+        await store.createSchema({ name: 'Flow', description: '', groupId: '', groupName: 'Water' })
+        expect(schemasApi.createGroup).toHaveBeenCalledWith('team-1', 'Water')
+        expect(schemasApi.createSchema).toHaveBeenLastCalledWith('team-1', { name: 'Flow', groupId: 'g2' })
+        // a second go, after the schema was turned down, finds the group made the first time
+        schemasApi.createGroup.mockClear()
+        await store.createSchema({ name: 'Power', description: '', groupId: '', groupName: 'Energy' })
+        expect(schemasApi.createGroup).not.toHaveBeenCalled()
+        expect(schemasApi.createSchema).toHaveBeenLastCalledWith('team-1', { name: 'Power', groupId: 'g1' })
+    })
+
     it('drops a slower load for a schema that was left', async () => {
         let finishFirst
         schemasApi.getSchema
@@ -543,6 +559,27 @@ describe('data-farm-schemas store', () => {
             expect(schemasApi.deleteGroup).toHaveBeenCalledWith('team-1', 'g2')
             expect(schemasApi.listGrouped).toHaveBeenCalledTimes(4)
             expect(schemasApi.listGrouped).toHaveBeenLastCalledWith('team-1', { query: 'ener', limit: 20 })
+        })
+
+        it('deletes a schema for the active team, loading the list again when it is on screen', async () => {
+            schemasApi.listGrouped.mockResolvedValue(grouped(page([]), page([]), page([])))
+            const store = useDataFarmSchemasStore()
+            await store.deleteSchema('abc')
+            expect(schemasApi.deleteSchema).toHaveBeenCalledWith('team-1', 'abc')
+            expect(schemasApi.listGrouped).not.toHaveBeenCalled()
+            await store.loadList('')
+            await store.deleteSchema('def')
+            expect(schemasApi.listGrouped).toHaveBeenCalledTimes(2)
+        })
+
+        it('drops the draft of the open schema it deletes, so nothing is left unsaved', async () => {
+            schemasApi.getSchema.mockResolvedValue(schemaWith([DRAFT_SUMMARY], true))
+            const store = useDataFarmSchemasStore()
+            await store.loadActiveSchema('abc')
+            await store.deleteSchema('other')
+            expect(store.activeDraft).not.toBeNull()
+            await store.deleteSchema('abc')
+            expect(store.activeDraft).toBeNull()
         })
 
         it('leaves the list alone when a change to a group is refused', async () => {

@@ -46,6 +46,25 @@ describe('Schema details dialog', () => {
         expect(dialog.emitted('change').at(-1)[0].groupId).toBe('')
     })
 
+    test('takes a typed name as a group to create, where that is allowed, even for a team with no groups', async () => {
+        const { dialog } = mountDialog({ canCreateGroup: true })
+        const group = dialog.findComponent({ name: 'ff-combobox' })
+        expect(group.attributes('has-custom-value')).toBe('true')
+        await dialog.find('[data-form="schema-name"] input').setValue('Temp')
+        await group.vm.$emit('update:modelValue', ' Energy ')
+        expect(dialog.emitted('change').at(-1)[0]).toEqual({ name: 'Temp', description: '', groupId: '', groupName: 'Energy' })
+        // cleared again
+        await group.vm.$emit('update:modelValue', null)
+        expect(dialog.emitted('change').at(-1)[0]).toEqual({ name: 'Temp', description: '', groupId: '' })
+    })
+
+    test('takes a typed name that a group already has as that group', async () => {
+        const { dialog } = mountDialog({ canCreateGroup: true, groups: [{ id: 'g1', name: 'Energy' }] })
+        await dialog.findComponent({ name: 'ff-combobox' }).vm.$emit('update:modelValue', 'Energy')
+        expect(dialog.emitted('change').at(-1)[0]).toMatchObject({ groupId: 'g1' })
+        expect(dialog.emitted('change').at(-1)[0].groupName).toBeUndefined()
+    })
+
     test('leaves the group out for a team with no groups', () => {
         expect(mountDialog().dialog.find('[data-el="combobox"]').exists()).toBe(false)
     })
