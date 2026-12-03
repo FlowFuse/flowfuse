@@ -58,6 +58,38 @@ describe('builder edits', () => {
         })
     })
 
+    test('points the $ref to a renamed field, and to anything below it, at its new name', () => {
+        const root = {
+            $defs: { copy: { $ref: '#/properties/a' } },
+            type: 'object',
+            properties: {
+                a: { type: 'object', properties: { id: { type: 'string' } } },
+                ab: { type: 'string' },
+                byPath: { $ref: '#/properties/a' },
+                encoded: { $ref: '#/properties/%61/properties/id' },
+                list: { type: 'array', items: { $ref: '#/properties/a/properties/id' } },
+                sibling: { $ref: '#/properties/ab' },
+                anchored: { $ref: '#a' },
+                data: { type: 'object', default: { $ref: '#/properties/a' } }
+            }
+        }
+        const next = edit('/properties/a', { name: 'renamed' }, root)
+        expect(next.$defs.copy.$ref).toBe('#/properties/renamed')
+        expect(next.properties.byPath.$ref).toBe('#/properties/renamed')
+        expect(next.properties.encoded.$ref).toBe('#/properties/renamed/properties/id')
+        expect(next.properties.list.items.$ref).toBe('#/properties/renamed/properties/id')
+        expect(next.properties.sibling.$ref).toBe('#/properties/ab')
+        expect(next.properties.anchored.$ref).toBe('#a')
+        expect(next.properties.data.default.$ref).toBe('#/properties/a')
+        expect(edit('/properties/a/properties/id', { name: 'key' }, root).properties.list.items.$ref).toBe('#/properties/a/properties/key')
+    })
+
+    test('keeps a % in a renamed $ref encoded, and escapes a / in the new name', () => {
+        const root = { type: 'object', properties: { 'p%': { type: 'object', properties: { 'q%': { type: 'string' } } }, ref: { $ref: '#/properties/p%25/properties/q%25' } } }
+        expect(edit('/properties/p%', { name: '50%' }, root).properties.ref.$ref).toBe('#/properties/50%25/properties/q%25')
+        expect(edit('/properties/p%', { name: 'a/b' }, root).properties.ref.$ref).toBe('#/properties/a~1b/properties/q%25')
+    })
+
     test('shows a field that states no type as taking any, or as an object when it lists fields', () => {
         const root = { type: 'object', properties: { any: { minimum: 0 }, shape: { properties: { w: {} } } } }
         expect(formFor(root, '/properties/any').type).toBe('any')
