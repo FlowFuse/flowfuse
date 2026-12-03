@@ -98,6 +98,27 @@ describe('validation rows', () => {
         expect(summary(rowsFor({ type: 'string' }, 'hi'))).toEqual([['/', 'pass', 'Passes']])
     })
 
+    test('lists the fields of what a $ref points to, at the top level and on a field', () => {
+        const schema = {
+            $defs: {
+                msg: { type: 'object', properties: { id: { type: 'string' }, sensor: { $ref: '#sensor' } } },
+                sensor: { $anchor: 'sensor', type: 'object', required: ['line'], properties: { line: { type: 'integer' } }, additionalProperties: false }
+            },
+            $ref: '#/$defs/msg'
+        }
+        expect(summary(rowsFor(schema, { id: 'a', sensor: { line: 2, extra: 1 } }))).toEqual([
+            ['/id', 'pass', 'Passes'],
+            ['/sensor', 'pass', 'Passes'],
+            ['/sensor/line', 'pass', 'Passes'],
+            ['/sensor/extra', 'fail', 'must NOT have additional properties']
+        ])
+    })
+
+    test('lists the fields next to a $ref along with those of its target', () => {
+        const schema = { $defs: { base: { properties: { id: { type: 'string' } } } }, type: 'object', properties: { a: { $ref: '#/$defs/base', properties: { kind: { type: 'string' } } } } }
+        expect(summary(rowsFor(schema, { a: { id: 'x', kind: 'y' } })).map(([path]) => path)).toEqual(['/a', '/a/id', '/a/kind'])
+    })
+
     test('labels types the way the builder writes them', () => {
         expect(typeLabel({ type: ['string', 'null'] })).toBe('string | null')
         expect(typeLabel({ type: 'array', items: { type: 'string' } })).toBe('array of string')
