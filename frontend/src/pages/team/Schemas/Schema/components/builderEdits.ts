@@ -375,7 +375,8 @@ function renameReferences (schema: unknown, from: string, to: string, isRoot = f
     if (typeof schema.$ref === 'string' && schema.$ref.startsWith('#/')) {
         const pointer = canonicalPointer(schema.$ref.slice(1))
         if (pointer !== undefined && (pointer === from || pointer.startsWith(`${from}/`))) {
-            schema.$ref = `#${to}${pointer.slice(from.length)}`.replace(/%/g, '%25')
+            // percent-encodes what a URI fragment can't hold as is
+            schema.$ref = '#' + `${to}${pointer.slice(from.length)}`.replace(/[^\w\-.~!$&'()*+,;=:@/?]/gu, encodeURIComponent)
         }
     }
     for (const [keyword, value] of Object.entries(schema)) {
