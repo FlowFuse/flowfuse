@@ -669,7 +669,7 @@ function maskHiddenEnvs (oldEnv, newEnv) {
         if (e.hidden) {
             return {
                 name: e.name,
-                hidden: false,
+                hidden: true,
                 value: '****'
             }
         } else {
