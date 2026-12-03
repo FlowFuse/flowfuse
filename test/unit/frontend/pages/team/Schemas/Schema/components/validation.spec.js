@@ -149,6 +149,43 @@ describe('example from the schema', () => {
         'fields next to anyOf': { type: 'object', properties: { id: { type: 'string' }, kind: { type: 'string' } }, anyOf: [{ required: ['id'] }, { required: ['kind'] }] },
         references: REFERENCES,
         'constraints next to a $ref': NEXT_TO_REFERENCES,
+        'a chain of refs 50 deep': {
+            $defs: { leaf: { type: 'object' }, end: { type: 'object' }, ...Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`d${index}`, { $ref: '#/$defs/leaf', required: ['n'], properties: { n: { $ref: index === 49 ? '#/$defs/end' : `#/$defs/d${index + 1}` } } }])) },
+            $ref: '#/$defs/d0'
+        },
+        'over ten thousand values': {
+            $defs: { w: { properties: Object.fromEntries(Array.from({ length: 120 }, (_, index) => [`f${index}`, { const: 1 }])) } },
+            properties: Object.fromEntries(Array.from({ length: 110 }, (_, index) => [`p${index}`, { $ref: '#/$defs/w' }]))
+        },
+        'many items': { type: 'array', minItems: 6000, items: { type: 'object', required: ['a'], properties: { a: { type: 'string' } } } },
+        'a definition reused next to its own $ref': {
+            $defs: { leaf: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } } },
+            type: 'object',
+            required: ['a'],
+            properties: { a: { $ref: '#/$defs/leaf', required: ['b'], properties: { b: { $ref: '#/$defs/leaf' } } } }
+        },
+        'every definition extending a base': {
+            $defs: {
+                base: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
+                order: { $ref: '#/$defs/base', required: ['customer'], properties: { customer: { $ref: '#/$defs/customer' } } },
+                customer: { $ref: '#/$defs/base', required: ['address'], properties: { address: { $ref: '#/$defs/address' } } },
+                address: { $ref: '#/$defs/base', properties: { city: { type: 'string' } } }
+            },
+            $ref: '#/$defs/order'
+        },
+        'aliases of a definition': {
+            $defs: { ...Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`h${index}`, { $ref: `#/$defs/h${index + 1}` }])), h6: { type: 'integer' } },
+            properties: Object.fromEntries(Array.from({ length: 8750 }, (_, index) => [`p${index}`, { $ref: '#/$defs/h0' }]))
+        },
+        'a long chain of refs to many fields': {
+            $defs: { ...Object.fromEntries(Array.from({ length: 120 }, (_, index) => [`h${index}`, { $ref: `#/$defs/h${index + 1}` }])), h120: { type: 'object', properties: Object.fromEntries(Array.from({ length: 7600 }, (_, index) => [`f${index}`, { type: 'string' }])) } },
+            $ref: '#/$defs/h0'
+        },
+        'many refs to one definition': {
+            $defs: { leaf: { type: 'string', minLength: 2 }, ...Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`d${index}`, { type: 'object', required: ['f0'], properties: Object.fromEntries(Array.from({ length: 30 }, (_, field) => [`f${field}`, { $ref: '#/$defs/leaf' }])) }])) },
+            type: 'object',
+            properties: Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`p${index}`, { $ref: `#/$defs/d${index}` }]))
+        },
         'fields next to oneOf branches': { properties: { id: { type: 'string' } }, required: ['id'], oneOf: [{ properties: { kind: { const: 'a' } }, required: ['kind'] }, { properties: { kind: { const: 'b' } } }] }
     }
 
@@ -202,20 +239,50 @@ describe('example from the schema', () => {
 
     test('gives up on a $ref that points nowhere or leads back to itself', () => {
         expect(exampleFromSchema({ type: 'object', properties: { a: { $ref: '#/$defs/missing' } } })).toEqual({ a: null })
-        expect(exampleFromSchema({ type: 'object', properties: { child: { $ref: '#' } } })).toEqual({ child: { child: null } })
+        expect(JSON.stringify(exampleFromSchema({ type: 'object', properties: { child: { $ref: '#' } } }))).toMatch(/^(\{"child":)+null\}+$/)
     })
 
-    test('stops following refs that fan out once it has followed enough of them', () => {
+    test('stops filling in refs that fan out once the example is large', () => {
         const names = Array.from({ length: 10 }, (_, index) => `d${index}`)
         const $defs = Object.fromEntries(names.map(name => [name, { type: 'object', properties: Object.fromEntries(names.filter(other => other !== name).map(other => [other, { $ref: `#/$defs/${other}` }])) }]))
         const example = exampleFromSchema({ $defs, $ref: '#/$defs/d0' })
-        expect(JSON.stringify(example).length).toBeLessThan(100_000)
+        expect(JSON.stringify(example, null, 2).length).toBeLessThan(2_000_000)
+    })
+
+    test('stops filling in nested items once the example is large', () => {
+        const nested = [1, 2, 3, 4].reduce(items => ({ type: 'array', minItems: 50, items }), { type: 'string' })
+        expect(JSON.stringify(exampleFromSchema(nested)).length).toBeLessThan(1_000_000)
+    })
+
+    test('counts large values and long strings towards the size of the example', () => {
+        const big = { $defs: { big: { const: 'x'.repeat(100_000) } }, type: 'array', minItems: 1000, items: { $ref: '#/$defs/big' } }
+        expect(JSON.stringify(exampleFromSchema(big), null, 2).length).toBeLessThan(2_000_000)
+        expect(exampleFromSchema({ type: 'string', minLength: 1e9 })).toBe(null)
+    })
+
+    test('counts strings built from a pattern towards the size, and gives up on huge repeats', () => {
+        const long = { type: 'array', minItems: 1000, items: { type: 'string', pattern: '^' + 'a{1000}'.repeat(100) + '$' } }
+        expect(JSON.stringify(exampleFromSchema(long), null, 2).length).toBeLessThan(2_000_000)
+        expect(sampleForPattern('^a{10000000000}$')).toBeUndefined()
+    })
+
+    test('does not let a negative minLength add to the size', () => {
+        const schema = { type: 'object', properties: { a: { type: 'string', minLength: -1e12 }, b: { type: 'array', minItems: 1e7, items: { type: 'number' } } } }
+        expect(JSON.stringify(exampleFromSchema(schema), null, 2).length).toBeLessThan(2_000_000)
+    })
+
+    test('keeps filling arrays in once the size runs out, without failing', () => {
+        const schema = { type: 'object', properties: { a: { type: 'array', minItems: 1e8, items: { type: 'string' } }, b: { type: 'array', items: { type: 'object', properties: { x: { type: 'string' } } } } } }
+        expect(() => exampleFromSchema(schema)).not.toThrow()
     })
 
     test('gives up on a long chain of refs without running out of stack', () => {
         const $defs = Object.fromEntries(Array.from({ length: 20_000 }, (_, index) => [`d${index}`, { $ref: `#/$defs/d${index + 1}` }]))
         $defs.d20000 = { type: 'string' }
         expect(exampleFromSchema({ $defs, $ref: '#/$defs/d0' })).toBe(null)
+        const through = Object.fromEntries(Array.from({ length: 1000 }, (_, index) => [`c${index}`, { type: 'object', allOf: [{ properties: { n: { $ref: `#/$defs/c${index + 1}` } } }] }]))
+        through.c1000 = { type: 'string' }
+        expect(() => exampleFromSchema({ $defs: through, $ref: '#/$defs/c0' })).not.toThrow()
     })
 
     test('prefers examples, then the default, the const and the first allowed value', () => {
