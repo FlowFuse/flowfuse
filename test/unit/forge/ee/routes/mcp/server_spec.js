@@ -161,6 +161,27 @@ describe('MCP Platform Tools Server', function () {
                 proxyRequest.firstCall.args[0].mcpSessionId.should.equal('session-abc')
             })
 
+            it("should record the caller's token against the user and session, not the session alone", async function () {
+                const cache = app.caches.getCache('mcp-session-token')
+                try {
+                    const response = await app.inject({
+                        method: 'POST',
+                        url: '/mcp',
+                        headers: {
+                            authorization: `Bearer ${TestObjects.alicePAT.token}`,
+                            'mcp-session-id': 'session-token-key'
+                        },
+                        payload: { jsonrpc: '2.0', method: 'tools/list', id: 1 }
+                    })
+                    response.statusCode.should.equal(200)
+                    const recorded = await cache.get(`${app.user.hashid}:session-token-key`)
+                    should(recorded).equal(TestObjects.alicePAT.token)
+                    should.not.exist(await cache.get('session-token-key'))
+                } finally {
+                    await cache.del(`${app.user.hashid}:session-token-key`)
+                }
+            })
+
             // OpenAI's clients do not return the Mcp-Session-Id we hand them, so every
             // request would otherwise look like a new session. They do send a per-conversation
             // id in _meta, which is the scope a pinned tab actually wants.
