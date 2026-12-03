@@ -39,10 +39,15 @@
                                     <FieldEditPanel :root="shown" :pointer="entry.row.pointer" @apply="applied(entry.row.pointer, $event)" @cancel="cancelEdit" />
                                 </ff-data-table-cell>
                             </ff-data-table-row>
-                            <ff-data-table-row v-else :data-el="`builder-row-${entry.row.path}`">
+                            <ff-data-table-row v-else :data-el="`builder-row-${entry.row.path}`" v-bind="reorderRow(entry)">
                                 <ff-data-table-cell class="schema-builder__field-cell">
                                     <div class="schema-builder__field" :style="{ '--depth': entry.row.depth }">
                                         <span v-for="level in entry.row.depth" :key="level" class="schema-builder__guide" />
+                                        <!-- the handle sits with the field it moves, indented like it. A field that can't be moved keeps its room. -->
+                                        <template v-if="!readOnly">
+                                            <ff-drag-handle v-if="entry.row.pointer && !entry.pending" data-action="builder-drag" v-bind="reorder.handle(entry.holder, entry.index)" />
+                                            <span v-else class="ff-icon-sm shrink-0" aria-hidden="true" />
+                                        </template>
                                         <button v-if="entry.row.drillIn" class="schema-builder__toggle" :aria-label="`Open ${entry.row.name}`" data-action="builder-drill-in" @click="open(entry.row.pointer)">
                                             <ArrowRightCircleIcon class="ff-icon-sm" />
                                         </button>
@@ -60,12 +65,16 @@
                                 <ff-data-table-cell v-if="entry.row.problem" class="schema-builder__error" data-el="builder-row-problem">{{ entry.row.problem }}</ff-data-table-cell>
                                 <ff-data-table-cell v-else class="schema-builder__muted" :class="{ 'font-mono': !entry.row.jsonOnly && entry.row.constraints !== 'None' }">{{ entry.row.constraints }}</ff-data-table-cell>
                                 <ff-data-table-cell>
-                                    <button v-if="entry.row.jsonOnly" class="schema-builder__link" data-action="builder-edit-in-json" @click="emit('edit-json')">Edit in JSON →</button>
+                                    <button v-if="entry.row.jsonOnly" class="schema-builder__link whitespace-nowrap" data-action="builder-edit-in-json" @click="emit('edit-json')">Edit in JSON →</button>
                                     <span v-else>{{ entry.row.description }}</span>
                                 </ff-data-table-cell>
-                                <ff-data-table-cell v-if="!readOnly">
-                                    <ff-kebab-menu v-if="!entry.row.jsonOnly && entry.row.pointer">
-                                        <ff-kebab-item label="Edit" @click="edit(entry.row.pointer)" />
+                                <!-- the menu button is taller than a line of text: with no padding around it, it does not make the row taller -->
+                                <ff-data-table-cell v-if="!readOnly" class="py-0!">
+                                    <ff-kebab-menu v-if="entry.row.pointer && !entry.pending">
+                                        <ff-kebab-item v-if="!entry.row.jsonOnly" label="Edit" @click="edit(entry.row.pointer)" />
+                                        <ff-kebab-item label="Move up" :disabled="entry.first" @click="move(entry.row.pointer, -1)" />
+                                        <ff-kebab-item label="Move down" :disabled="entry.last" @click="move(entry.row.pointer, 1)" />
+                                        <ff-kebab-item label="Delete field" kind="danger" @click="remove(entry.row)" />
                                     </ff-kebab-menu>
                                 </ff-data-table-cell>
                             </ff-data-table-row>
@@ -96,9 +105,13 @@ import { PlusIcon } from '@heroicons/vue/24/outline'
 import { computed, nextTick, onDeactivated, ref, watch } from 'vue'
 
 import FieldEditPanel from './FieldEditPanel.vue'
-import { type FieldRow, type OtherFields, builderRows, fieldTrail, fieldsHolder, focusedHolder, otherFields, rootNotes, schemaAt } from './builder'
-import { addField, setOtherFieldsAllowed } from './builderEdits'
+import { type FieldRow, type OtherFields, builderRows, fieldTrail, fieldsHolder, focusedHolder, otherFields, propertiesOf, rootNotes, schemaAt } from './builder'
+import { addField, deleteField, moveField, moveFieldTo, nestedPaths, setOtherFieldsAllowed, splitPointer } from './builderEdits'
+import { pointerFor } from './pointer'
 import type { Schema } from './schemaTypes'
+
+import { useDragReorder } from '@/composables/DragReorder.js'
+import Dialog from '@/services/dialog.js'
 
 defineOptions({ name: 'SchemaBuilder' })
 
@@ -106,7 +119,8 @@ const props = defineProps<{ schema: Schema | null, readOnly: boolean }>()
 const emit = defineEmits<{ 'edit-json': [], 'update:schemaText': [text: string] }>()
 
 const columns = computed(() => [
-    { label: 'Field', key: 'name', class: ['w-1/5'] },
+    // the names start after the chevron's slot, and the drag handle's when there is one, so the heading does too
+    { label: 'Field', key: 'name', class: ['w-1/5'], tableLabelClass: props.readOnly ? 'pl-5.5' : 'pl-12' },
     { label: 'Type', key: 'type', class: ['w-40'] },
     { label: 'Required', key: 'required', class: ['w-28'] },
     { label: 'Constraints', key: 'constraints' },
@@ -175,7 +189,8 @@ const holderPointer = computed(() => holder.value ? focus.value + holder.value.s
 // The pointer of the field whose edit panel is open
 const editing = ref<string | null>(null)
 
-type RowEntry = { kind: 'field' | 'panel', key: string, row: FieldRow }
+// `pending` is the field that is being added, which is not in the schema yet and so can't be moved or deleted
+type RowEntry = { kind: 'field' | 'panel', key: string, row: FieldRow, holder?: string, index?: number, first?: boolean, last?: boolean, pending?: boolean }
 type AddEntry = { kind: 'add', key: string, holder: string, path: string, name: string, depth: number }
 type Entry = RowEntry | AddEntry
 
@@ -183,6 +198,13 @@ type Entry = RowEntry | AddEntry
 const entries = computed<Entry[]>(() => {
     const list: Entry[] = []
     const parents: FieldRow[] = []
+    const namesByHolder = new Map<string, string[]>()
+    const namesOf = (holderPointer: string) => {
+        if (!namesByHolder.has(holderPointer)) {
+            namesByHolder.set(holderPointer, Object.keys(propertiesOf(schemaAt(props.schema!, holderPointer) ?? {})))
+        }
+        return namesByHolder.get(holderPointer)!
+    }
     const closeTo = (depth: number) => {
         while (parents.length && parents.at(-1)!.depth >= depth) {
             const parent = parents.pop()!
@@ -195,7 +217,10 @@ const entries = computed<Entry[]>(() => {
     }
     for (const row of rows.value) {
         closeTo(row.depth)
-        list.push({ kind: 'field', key: row.pointer, row })
+        const names = row.pointer ? namesOf(splitPointer(row.pointer).holder) : []
+        const name = row.pointer ? splitPointer(row.pointer).name : ''
+        const holder = row.pointer ? splitPointer(row.pointer).holder : ''
+        list.push({ kind: 'field', key: row.pointer, row, holder, index: names.indexOf(name), first: names[0] === name, last: names.at(-1) === name, pending: !!row.pointer && row.pointer === added.value?.pointer })
         if (editing.value === row.pointer) {
             list.push({ kind: 'panel', key: `panel:${row.pointer}`, row })
         }
@@ -226,6 +251,54 @@ function add (holderPointer: string) {
 function cancelEdit () {
     editing.value = null
     adding.value = null
+}
+
+function move (pointer: string, offset: -1 | 1) {
+    write(moveField(props.schema!, pointer, offset))
+}
+
+// Dragging reorders the fields of one object, which is the group a row is dragged within
+const reorder = useDragReorder({
+    onMove ({ group, from, to }) {
+        const name = Object.keys(propertiesOf(schemaAt(props.schema!, group)!))[from]
+        write(moveFieldTo(props.schema!, pointerFor(group, name), to))
+    }
+})
+
+function reorderRow (entry: RowEntry) {
+    if (props.readOnly || !entry.row.pointer || entry.pending) {
+        return {}
+    }
+    return reorder.row(entry.holder!, entry.index!)
+}
+
+const NESTED_SHOWN = 10
+
+async function remove (row: FieldRow) {
+    const nested = nestedPaths(props.schema!, row.pointer, row.path)
+    if (nested.length) {
+        const holderName = fieldTrail(splitPointer(row.pointer).holder).at(-1)?.name ?? 'the root object'
+        const hidden = nested.length - NESTED_SHOWN
+        const result = await Dialog.showAsync({
+            header: `Delete ${row.name}?`,
+            text: [
+                `This removes ${row.name} and the ${nested.length} ${nested.length === 1 ? 'field' : 'fields'} inside it from the draft:`,
+                '',
+                ...nested.slice(0, NESTED_SHOWN),
+                ...(hidden > 0 ? [`and ${hidden} more`] : []),
+                ...(row.required ? ['', `${row.name} is also removed from the required list of ${holderName}.`] : [])
+            ].join('\n'),
+            confirmLabel: `Delete ${row.name}`,
+            kind: 'danger'
+        })
+        if (result !== 'confirm') {
+            return
+        }
+    }
+    if (editing.value === row.pointer || editing.value?.startsWith(`${row.pointer}/`)) {
+        editing.value = null
+    }
+    write(deleteField(props.schema!, row.pointer))
 }
 
 function edit (pointer: string) {
