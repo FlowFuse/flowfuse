@@ -367,13 +367,36 @@ describe('DeviceCommsHandler', function () {
                 })
             })
 
+            it('asks the device to restart its editor tunnel at most once per interval', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+
+                for (let i = 0; i < 3; i++) {
+                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                    await sleep(100)
+                }
+
+                const commands = startEditorCommands()
+                commands.should.have.length(1)
+
+                client.emit('response/device', {
+                    id: device.hashid,
+                    message: JSON.stringify({
+                        command: 'startEditor',
+                        correlationData: commands[0].correlationData,
+                        payload: { connected: true, token: 'ffde_editor-token' }
+                    })
+                })
+            })
+
             it('does not restart the editor tunnel when it is connected', async function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: true })
+                app.comms.devices.editorTunnelRestarts.set(device.hashid, Date.now())
 
                 client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                 await sleep(100)
 
                 startEditorCommands().should.have.length(0)
+                app.comms.devices.editorTunnelRestarts.has(device.hashid).should.be.false()
             })
 
             it('does not start the editor tunnel when the editor is not enabled', async function () {
