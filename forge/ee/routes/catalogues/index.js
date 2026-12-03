@@ -120,8 +120,7 @@ module.exports = async function (app) {
                 return
             }
 
-            // Verdaccio can answer 404 to a delete that worked, so that is not a failure here.
-            // npm's own unpublish treats it the same way
+            // A 404 means the package is already gone, which is the outcome we want
             await axios.delete(`${registry}/${name.replace('/', '%2f')}/-rev/${existing.data._rev}`, {
                 auth: { username, password },
                 validateStatus: status => (status >= 200 && status < 300) || status === 404
