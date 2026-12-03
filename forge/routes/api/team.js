@@ -427,8 +427,8 @@ module.exports = async function (app) {
                     return { id: e.id, name: e.name }
                 })
             } else {
-                //remove secrets
-                result.forEach(p =>{
+                // remove secrets
+                result.forEach(p => {
                     delete p.settings?.palette?.npmrc
                 })
             }
