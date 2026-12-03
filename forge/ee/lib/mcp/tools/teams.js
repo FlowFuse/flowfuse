@@ -168,7 +168,7 @@ module.exports = [
             Permanently deletes one of a team's private npm packages (a Custom Node package), including every published version. This cannot be undone; the package would have to be published again.
             Confirm with the user before calling this. Hosted and remote instances that already have the package installed keep their copy, but nothing can install it again afterwards. Use platform_get_team_bill_of_materials first to see which instances use it, and tell the user.
             packageName is the package as listed by platform_list_team_npm_packages, either the full name ("@flowfuse-<teamId>/my-node") or just the part after the scope ("my-node"). A name scoped to anything other than this team is rejected.
-            Only team owners can delete packages. Replies { status: "okay" } on success. A 404 means the package does not exist, the team does not exist, or the npm registry is not enabled for the team's plan, so repeating a call is harmless. A 412 means the platform has no npm registry configured.`,
+            Only team owners can delete packages. Replies { status: "okay" } on success. "Not Found" means the package does not exist, the team does not exist, or the npm registry is not available to the team (not enabled for its plan, or not enabled on the platform), so repeating a call is harmless. "NPM not configured" means the registry is enabled but the platform has no registry address set.`,
         // destructiveHint: every version of the package is removed from the registry for good.
         // idempotentHint: a repeat call has no further effect, it just answers 404.
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
