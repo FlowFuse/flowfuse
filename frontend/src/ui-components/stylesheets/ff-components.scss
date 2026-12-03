@@ -407,16 +407,29 @@ li.ff-kebab-item {
 
 .ff-tag-input {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $ff-unit-sm;
-  min-height: 32px;
-  padding: 2px $ff-unit-sm;
-  border: 1px solid var(--ff-color-border-strong);
-  border-radius: $ff-unit-sm;
-  background-color: var(--ff-color-bg-app);
-  &:focus-within {
-    border-color: var(--ff-color-link);
+  flex-direction: column;
+  gap: 4px;
+  &__field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $ff-unit-sm;
+    min-height: 32px;
+    padding: 2px $ff-unit-sm;
+    border: 1px solid var(--ff-color-border-strong);
+    border-radius: $ff-unit-sm;
+    background-color: var(--ff-color-bg-app);
+    &:focus-within {
+      border-color: var(--ff-color-link);
+    }
+  }
+  &--error &__field {
+    border-color: var(--ff-color-danger);
+  }
+  &__problem {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--ff-color-status-error-text);
   }
   &__tag {
     display: inline-flex;
@@ -431,6 +444,11 @@ li.ff-kebab-item {
     button {
       display: flex;
       color: var(--ff-color-text-subtle);
+    }
+    &--noted {
+      border-style: dashed;
+      color: var(--ff-color-text-subtle);
+      cursor: help;
     }
   }
   input {

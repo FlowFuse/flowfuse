@@ -16,7 +16,6 @@
             </ff-button>
         </template>
     </EmptyState>
-    <!-- fills the page and no more: the schema and the version notes share its height and each scrolls within itself -->
     <div v-else class="flex min-h-0 flex-1 flex-col gap-6" data-el="schema-editor">
         <TabToolbar>
             <ToggleButtonGroup v-model="view" :buttons="views" :uses-links="false" title="View" visually-hide-title />
@@ -30,11 +29,7 @@
                     <ff-button v-if="canChangeText" kind="secondary" data-action="format-json" @click="jsonEditor?.format()">Format</ff-button>
                     <ff-button v-if="clipboardSupported" kind="secondary" data-action="copy-json" @click="copy">Copy</ff-button>
                 </template>
-                <!-- a file can be brought in from the builder too: it goes through the JSON editor, which is there behind it -->
-                <template v-if="canChangeText">
-                    <ff-button kind="secondary" data-action="import-json" @click="fileInput?.click()">Import .json</ff-button>
-                    <input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="importFile">
-                </template>
+                <input v-if="canChangeText" ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="importFile">
             </template>
         </TabToolbar>
         <!-- kept while the JSON is on screen, so what was expanded or opened in the builder is still so on coming back -->
@@ -51,13 +46,6 @@
             />
         </KeepAlive>
         <JsonEditor v-show="view === 'json'" ref="jsonEditor" v-model="schemaText" v-model:problems="editorProblems" fit :markers="markers" :read-only="readOnly" />
-        <!-- the notes take what they need, up to half the height, and the schema above has the rest -->
-        <FormRow id="schema-version-notes" container-class="shrink-0" data-el="schema-notes">
-            Version notes
-            <template #input>
-                <textarea id="schema-version-notes" v-model="notes" class="ff-input ff-text-input w-full" style="height: auto" rows="3" :disabled="readOnly" />
-            </template>
-        </FormRow>
     </div>
 </template>
 
@@ -72,7 +60,6 @@ import type { ReferenceProblem } from './components/referenceProblems'
 import { type Schema, typeLabel } from './components/schemaTypes'
 
 import EmptyState from '@/components/EmptyState.vue'
-import FormRow from '@/components/FormRow.vue'
 import JsonEditor from '@/components/JsonEditor.vue'
 import ToggleButtonGroup from '@/components/elements/ToggleButtonGroup.vue'
 import SchemasEmptyIllustration from '@/pages/team/Schemas/components/SchemasEmptyIllustration.vue'
@@ -92,7 +79,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'create-draft': [] }>()
 
-const notes = defineModel<string>('notes', { required: true })
 const schemaText = defineModel<string>('schemaText', { required: true })
 const editorProblems = defineModel<number>('editorProblems', { required: true })
 
@@ -129,6 +115,8 @@ async function importFile (event: Event) {
     if (file) jsonEditor.value?.replace(await file.text())
     input.value = ''
 }
+
+defineExpose({ canImport: canChangeText, importJson: () => fileInput.value?.click() })
 </script>
 
 <style scoped lang="scss">

@@ -8,7 +8,7 @@ const DRAFT = { status: 'draft', schema: { type: 'object' }, notes: '', problems
 
 function mountEditor ({ loadFailed = false, draft = DRAFT, readOnly = false, latestPublished = null } = {}) {
     return mount(SchemaEditor, {
-        props: { draft, latestPublished, readOnly, markers: [], problemCount: 0, notes: '', schemaText: '{"type": "object"}', editorProblems: 0 },
+        props: { draft, latestPublished, readOnly, markers: [], problemCount: 0, schemaText: '{"type": "object"}', editorProblems: 0 },
         global: {
             stubs: {
                 'ff-button': { template: '<button><slot /></button>' },
@@ -36,35 +36,29 @@ describe('Schema editor tab', () => {
         expect(editor.find('[data-el="schema-builder"]').exists()).toBe(false)
     })
 
-    test('offers Import on the builder too, and Format only where the JSON is on screen', async () => {
+    test('lets the page import a file from either view, and offers Format only where the JSON is on screen', async () => {
         const editor = mountEditor()
-        expect(editor.find('[data-action="import-json"]').exists()).toBe(true)
+        expect(editor.vm.canImport).toBe(true)
         expect(editor.find('[data-action="format-json"]').exists()).toBe(false)
-    })
-
-    test('offers Format and Import on a draft', async () => {
-        const editor = mountEditor()
         await showJson(editor)
+        expect(editor.vm.canImport).toBe(true)
         expect(editor.find('[data-action="format-json"]').exists()).toBe(true)
-        expect(editor.find('[data-action="import-json"]').exists()).toBe(true)
     })
 
-    test('hides Format and Import when the JSON editor failed to load, as they work through it', async () => {
+    test('offers no Format or Import when the JSON editor failed to load, as they work through it', async () => {
         const editor = mountEditor({ loadFailed: true })
         // the editor says it failed once it is mounted
         await editor.vm.$nextTick()
-        expect(editor.find('[data-action="import-json"]').exists()).toBe(false)
+        expect(editor.vm.canImport).toBe(false)
         await showJson(editor)
         expect(editor.find('[data-action="format-json"]').exists()).toBe(false)
-        expect(editor.find('[data-action="import-json"]').exists()).toBe(false)
     })
 
-    test('hides Format and Import from someone who can\'t edit', async () => {
+    test('offers no Format or Import to someone who can\'t edit', async () => {
         const editor = mountEditor({ readOnly: true })
-        expect(editor.find('[data-action="import-json"]').exists()).toBe(false)
+        expect(editor.vm.canImport).toBe(false)
         await showJson(editor)
         expect(editor.find('[data-action="format-json"]').exists()).toBe(false)
-        expect(editor.find('[data-action="import-json"]').exists()).toBe(false)
     })
 
     test('offers a draft from the latest published version when there is no draft', async () => {

@@ -26,14 +26,13 @@ type LimitKey = 'minimum' | 'maximum' | 'minLength' | 'maxLength' | 'minItems' |
 interface Limits {
     min: LimitKey
     max: LimitKey
-    whole: boolean
+    values: 'any' | 'integer' | 'count'
 }
-const NUMBER_LIMITS: Limits = { min: 'minimum', max: 'maximum', whole: false }
 const LIMITS: Record<string, Limits> = {
-    string: { min: 'minLength', max: 'maxLength', whole: true },
-    number: NUMBER_LIMITS,
-    integer: NUMBER_LIMITS,
-    array: { min: 'minItems', max: 'maxItems', whole: true }
+    string: { min: 'minLength', max: 'maxLength', values: 'count' },
+    number: { min: 'minimum', max: 'maximum', values: 'any' },
+    integer: { min: 'minimum', max: 'maximum', values: 'integer' },
+    array: { min: 'minItems', max: 'maxItems', values: 'count' }
 }
 
 export interface FieldForm {
@@ -45,6 +44,9 @@ export interface FieldForm {
     required: boolean
     description: string
     allowedValues: string[]
+    // The allowed values as the schema stores them, by the text the form shows. One removed from the form is dropped
+    // from here, so typing it back adds it as a value of the field's type.
+    storedValues: Map<string, unknown>
     minimum: string
     maximum: string
     minLength: string
@@ -59,11 +61,18 @@ export interface FieldForm {
 
 const numberText = (value: unknown) => typeof value === 'number' ? String(value) : ''
 
+// A number as JSON writes it. Number() alone also takes 0x10, 0b11 and 0o7.
+const JSON_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/
+
+function isNumber (text: string): boolean {
+    return JSON_NUMBER.test(text.trim()) && Number.isFinite(Number(text))
+}
+
 function parseNumber (text: string): number | undefined {
     if (text.trim() === '') {
         return undefined
     }
-    return Number(text)
+    return isNumber(text) ? Number(text) : NaN
 }
 
 export function splitPointer (pointer: string): { holder: string, name: string } {
@@ -95,6 +104,7 @@ export function formFor (root: Schema, pointer: string): FieldForm {
         required: Array.isArray(required) && required.includes(name),
         description: field.description ?? '',
         allowedValues: Array.isArray(field.enum) ? field.enum.filter(value => value !== null).map(String) : [],
+        storedValues: new Map(Array.isArray(field.enum) ? field.enum.filter(value => value !== null).map(value => [String(value), value]) : []),
         minimum: numberText(field.minimum),
         maximum: numberText(field.maximum),
         minLength: numberText(field.minLength),
@@ -117,8 +127,11 @@ function limitsProblem (form: FieldForm, limits: Limits): string {
         if (!Number.isFinite(value)) {
             return `${key} must be a number.`
         }
-        if (limits.whole && !(Number.isInteger(value) && value >= 0)) {
+        if (limits.values === 'count' && !(Number.isInteger(value) && value >= 0)) {
             return `${key} must be a whole number of 0 or more.`
+        }
+        if (limits.values === 'integer' && !Number.isInteger(value)) {
+            return `${key} must be a whole number.`
         }
     }
     const min = parseNumber(form[limits.min])
@@ -130,7 +143,54 @@ function limitsProblem (form: FieldForm, limits: Limits): string {
 }
 
 // Whether a value typed into the allowed values is one a field of this type can have
-const fitsType = (type: string, value: string) => type === 'number' ? Number.isFinite(Number(value)) : type === 'integer' ? Number.isInteger(Number(value)) : true
+function fitsType (type: string, value: string): boolean {
+    if (type === 'number') {
+        return isNumber(value)
+    }
+    if (type === 'integer') {
+        return isNumber(value) && Number.isInteger(Number(value))
+    }
+    return true
+}
+
+// Why a value typed into the allowed values can't be added, or '' when it can. 1 and 1.0 are the same number.
+export function valueProblem (type: string, value: string, existing: string[] = []): string {
+    if (!fitsType(type, value)) {
+        return type === 'integer' ? 'Enter a whole number.' : 'Enter a number.'
+    }
+    if (type !== 'string' && existing.some(other => Number(other) === Number(value))) {
+        return 'Already added.'
+    }
+    return ''
+}
+
+function storedAs (value: unknown): string {
+    if (typeof value === 'string') {
+        return 'text'
+    }
+    if (typeof value === 'boolean') {
+        return 'true or false'
+    }
+    if (typeof value === 'number') {
+        return 'a number'
+    }
+    return Array.isArray(value) ? 'a list' : 'an object'
+}
+
+// Why no message can match an allowed value as the schema stores it, or '' when one can. The form shows every value
+// as text, so a 200 stored as a number on a text field looks like any other value.
+export function storedValueNote (type: string, value: unknown): string {
+    if (type === 'string' && typeof value !== 'string') {
+        return `Stored as ${storedAs(value)}, so no text matches it. Remove it and add it again to store it as text.`
+    }
+    if ((type === 'number' || type === 'integer') && typeof value !== 'number') {
+        return `Stored as ${storedAs(value)}, so no number matches it. Remove it and add it again to store it as a number.`
+    }
+    if (type === 'integer' && !Number.isInteger(value)) {
+        return 'Not a whole number, so no message matches it.'
+    }
+    return ''
+}
 
 // The allowed values a field keeps when its type changes: the ones the new type can have
 export function allowedValuesFor (type: string, values: string[]): string[] {
@@ -241,8 +301,13 @@ export function applyForm (root: Schema, pointer: string, form: FieldForm): { ro
     if (form.description.trim() !== before.description.trim()) {
         set('description', form.description.trim())
     }
-    if (['string', 'number', 'integer'].includes(type) && changed('allowedValues')) {
-        const values: unknown[] = form.allowedValues.map(value => type === 'string' ? value : Number(value))
+    // A stored value removed and typed back leaves the same list, but it is saved as the field's type now
+    const valuesRetyped = form.storedValues.size !== before.storedValues.size
+    if (['string', 'number', 'integer'].includes(type) && (changed('allowedValues') || valuesRetyped)) {
+        // A value that was already there keeps how it was stored, so 200 among strings stays a number, unless the
+        // type changed: then every value takes the new type
+        const kept = typeChanged ? new Map() : form.storedValues
+        const values: unknown[] = form.allowedValues.map(value => kept.has(value) ? kept.get(value) : type === 'string' ? value : Number(value))
         if (values.length && form.nullable) {
             values.push(null)
         }

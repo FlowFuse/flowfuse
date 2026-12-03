@@ -1,11 +1,19 @@
 <template>
     <!-- fills the page and no more: the changes and the JSON share its height and each scrolls within itself -->
     <div class="flex min-h-0 flex-1 flex-col gap-6" data-el="schema-compare">
-        <TabToolbar>
-            <BackToVersions />
-            <p v-if="!pair" class="schema-compare__empty" data-el="schema-compare-unavailable">A schema needs two versions before they can be compared.</p>
-            <p v-else class="schema-compare__summary" data-el="schema-compare-summary">{{ summary }}</p>
-            <template v-if="pair" #tools>
+        <EmptyState v-if="!pair" data-el="schema-compare-unavailable">
+            <template #img>
+                <SchemasEmptyIllustration />
+            </template>
+            <template #header>Nothing to compare yet</template>
+            <template #message>
+                <p>A comparison needs two versions, such as a published version and a draft.</p>
+            </template>
+        </EmptyState>
+        <TabToolbar v-else>
+            <BackToVersions v-if="fromVersions" />
+            <p class="schema-compare__summary" data-el="schema-compare-summary">{{ summary }}</p>
+            <template #tools>
                 <span class="schema-compare__label">From</span>
                 <ff-listbox :model-value="pair.from" :options="fromOptions" aria-label="From version" data-el="compare-from" @update:model-value="pick({ from: $event })" />
                 <ArrowRightIcon class="ff-icon-sm schema-compare__arrow" />
@@ -43,9 +51,13 @@
                     </ff-data-table>
                 </section>
                 <p v-else class="schema-compare__empty" data-el="schema-compare-same">These two versions are the same.</p>
-                <div class="schema-compare__json flex min-h-0 flex-col" :class="{ 'shrink-0': jsonCollapsed }" data-el="schema-compare-json">
-                    <SnapshotDiffChangePanel heading="JSON" structured :label="schema?.name" :value1="documents.from" :value2="documents.to" @update:collapsed="jsonCollapsed = $event" />
-                </div>
+                <section class="flex min-h-0 flex-col gap-2" :class="jsonOpen ? 'flex-1' : 'shrink-0'" data-el="schema-compare-json">
+                    <button class="flex items-center gap-1 self-start font-medium" type="button" :aria-expanded="jsonOpen" data-action="toggle-json" @click="jsonOpen = !jsonOpen">
+                        <ChevronRightIcon class="ff-icon ff-icon-sm transition-transform" :class="{ 'rotate-90': jsonOpen }" />
+                        JSON
+                    </button>
+                    <JsonDiffEditor v-show="jsonOpen" class="min-h-0 flex-1" :original="documents.from" :modified="documents.to" />
+                </section>
             </div>
             <p v-else-if="failed" class="schema-compare__empty" data-el="schema-compare-failed">The versions could not be compared.</p>
             <ff-loading v-else message="Comparing versions..." />
@@ -65,10 +77,12 @@ import BackToVersions from './components/BackToVersions.vue'
 import TabToolbar from './components/TabToolbar.vue'
 import { defaultPair, fieldPath, formatValue, withoutId } from './components/compare'
 
-import SnapshotDiffChangePanel from '@/components/dialogs/SnapshotDiffChangePanel.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import JsonDiffEditor from '@/components/JsonDiffEditor.vue'
 import DiffTypeBadge from '@/components/diff/DiffTypeBadge.vue'
 import DiffValuePill from '@/components/diff/DiffValuePill.vue'
 import { useRevealMore } from '@/composables/RevealMore'
+import SchemasEmptyIllustration from '@/pages/team/Schemas/components/SchemasEmptyIllustration.vue'
 import Alerts from '@/services/alerts.js'
 import { useDataFarmSchemasStore } from '@/stores/data-farm-schemas'
 import type { SchemaComparison } from '@/stores/data-farm-schemas'
@@ -98,16 +112,18 @@ const queryValue = (value: LocationQueryValue | LocationQueryValue[]) => (Array.
 
 const pair = computed(() => defaultPair(versions.value, queryValue(route.query.from), queryValue(route.query.to)))
 
+const fromVersions = computed(() => Boolean(route.fullPath && window.history.state?.fromVersions))
+
 function pick (change: { from?: string, to?: string }) {
     router.replace({ query: { ...pair.value, ...change } })
 }
 
 const changesOpen = ref(true)
-const jsonCollapsed = ref(false)
+const jsonOpen = ref(true)
 // A collapsed section keeps its heading. Open, the changes take what they need, up to half the height while the JSON is open too.
 const changesClass = computed(() => {
     if (!changesOpen.value) return 'shrink-0'
-    return jsonCollapsed.value ? '' : 'max-h-1/2 shrink-0'
+    return jsonOpen.value ? 'max-h-1/2 shrink-0' : ''
 })
 
 // a comparison can have hundreds of changes
@@ -117,10 +133,9 @@ const visibleChanges = computed(() => comparison.value?.changes.slice(0, shownCh
 // A comparison is only ever replaced as a whole, and its documents can be thousands of lines,
 // so nothing inside it is watched
 const comparison = shallowRef<SchemaComparison | null>(null)
-// the two documents as the JSON section compares them, worked out once for each comparison
 const documents = computed(() => comparison.value
-    ? { from: withoutId(comparison.value.from), to: withoutId(comparison.value.to) }
-    : { from: {}, to: {} })
+    ? { from: JSON.stringify(withoutId(comparison.value.from), null, 2), to: JSON.stringify(withoutId(comparison.value.to), null, 2) }
+    : { from: '', to: '' })
 const failed = ref(false)
 
 watch([() => schema.value?.id, () => pair.value?.from, () => pair.value?.to], async ([schemaId, from, to], _, onCleanup) => {
@@ -194,12 +209,6 @@ const summary = computed(() => {
             text-overflow: ellipsis;
             white-space: nowrap;
         }
-    }
-
-    &__json {
-        border: 1px solid var(--ff-color-border);
-        border-radius: 0.625rem;
-        overflow: hidden;
     }
 }
 </style>

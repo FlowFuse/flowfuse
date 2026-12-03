@@ -5,9 +5,10 @@
 
 <script setup lang="ts">
 import type * as Monaco from 'monaco-editor/editor'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 
 import { useThemeStore } from '@/stores/theme'
+import { loadMonaco, setModelSchema, setMonacoTheme } from '@/utils/monaco'
 
 defineOptions({ name: 'JsonEditor' })
 
@@ -15,9 +16,13 @@ const props = withDefaults(defineProps<{
     readOnly: boolean
     markers?: { offset: number, length: number, message: string }[]
     fit?: boolean
+    schema?: Record<string, unknown> | null
+    ariaLabel?: string
 }>(), {
     markers: () => [],
-    fit: false
+    fit: false,
+    schema: null,
+    ariaLabel: undefined
 })
 
 const text = defineModel<string>({ required: true })
@@ -33,37 +38,8 @@ let editor: Monaco.editor.IStandaloneCodeEditor | null = null
 let markersListener: Monaco.IDisposable | null = null
 let heightFrame = 0
 
-async function loadMonaco () {
-    self.MonacoEnvironment = {
-        getWorker: (_workerId, label) => label === 'json'
-            ? new Worker(/* webpackChunkName: "monaco-json-worker" */ new URL('monaco-editor/languages/features/json/json.worker', import.meta.url))
-            : new Worker(/* webpackChunkName: "monaco-editor-worker" */ new URL('monaco-editor/editor/editor.worker', import.meta.url))
-    }
-    const [api, , json] = await Promise.all([
-        import('monaco-editor/editor'),
-        import('monaco-editor/features/register.all'),
-        import('monaco-editor/languages/features/json/register')
-    ])
-    // The 2020-12 meta-schema isn't bundled, so a "$schema" key would otherwise raise a load warning
-    json.jsonDefaults.setDiagnosticsOptions({ validate: true, enableSchemaRequest: false, schemaRequest: 'ignore' })
-    return api
-}
-
-function cssVar (name: string) {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-}
-
 function applyTheme () {
-    if (!monaco) return
-    monaco.editor.defineTheme('flowfuse', {
-        base: themeStore.effective === 'dark' ? 'vs-dark' : 'vs',
-        inherit: true,
-        rules: [],
-        colors: {
-            'editor.background': cssVar('--ff-color-bg-surface')
-        }
-    })
-    monaco.editor.setTheme('flowfuse')
+    if (monaco) setMonacoTheme(monaco, themeStore.effective === 'dark')
 }
 
 function applyMarkers () {
@@ -81,6 +57,11 @@ function applyMarkers () {
             severity: monaco!.MarkerSeverity.Error
         }
     }))
+}
+
+function applySchema () {
+    const uri = editor?.getModel()?.uri.toString()
+    if (uri) setModelSchema(uri, toRaw(props.schema))
 }
 
 function countProblems () {
@@ -106,10 +87,14 @@ onMounted(async () => {
         language: 'json',
         theme: 'flowfuse',
         readOnly: props.readOnly,
+        ariaLabel: props.ariaLabel,
         automaticLayout: true,
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
+        overviewRulerBorder: false,
+        hideCursorInOverviewRuler: true,
         fixedOverflowWidgets: true,
+        useShadowDOM: false,
         scrollbar: { alwaysConsumeMouseWheel: false }
     })
     contentHeight.value = editor.getContentHeight()
@@ -122,6 +107,7 @@ onMounted(async () => {
     markersListener = monaco.editor.onDidChangeMarkers(countProblems)
     editor.onDidChangeModelContent(() => { text.value = editor!.getValue() })
     applyMarkers()
+    applySchema()
     countProblems()
 })
 
@@ -129,6 +115,7 @@ watch(text, (value) => {
     if (editor && value !== editor.getValue()) editor.setValue(value)
 })
 watch(() => props.markers, applyMarkers, { flush: 'post' })
+watch(() => props.schema, applySchema)
 watch(() => props.readOnly, (readOnly) => editor?.updateOptions({ readOnly }))
 watch(() => themeStore.effective, applyTheme, { flush: 'post' })
 
@@ -136,6 +123,7 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(heightFrame)
     markersListener?.dispose()
     const model = editor?.getModel()
+    if (model) setModelSchema(model.uri.toString(), null)
     editor?.dispose()
     model?.dispose()
 })

@@ -35,13 +35,13 @@ describe('Field edit panel', () => {
         expect(applied(panel)).toMatchObject({ required: ['units'], properties: { units: { type: 'string', enum: ['Cel'], description: 'SenML unit name' } } })
     })
 
-    test('adds allowed values on Enter or a comma, and removes them', async () => {
+    test('adds allowed values on Enter, and removes them', async () => {
         const panel = mountPanel()
         const input = panel.find('[data-form="field-allowed-values"] input')
         await input.setValue('degF')
         await input.trigger('keydown', { key: 'Enter' })
         await input.setValue('K')
-        await input.trigger('keydown', { key: ',' })
+        await input.trigger('keydown', { key: 'Enter' })
         await panel.find('[aria-label="Remove Cel"]').trigger('click')
         await panel.find('[data-action="field-apply"]').trigger('click')
         expect(applied(panel).properties.unit.enum).toEqual(['degF', 'K'])
@@ -52,6 +52,39 @@ describe('Field edit panel', () => {
         await panel.find('[data-form="field-allowed-values"] input').setValue('K')
         await panel.find('[data-action="field-apply"]').trigger('click')
         expect(applied(panel).properties.unit.enum).toEqual(['Cel', 'K'])
+    })
+
+    test('does not apply while a typed allowed value is refused', async () => {
+        const panel = mountPanel()
+        await panel.find('[data-form="field-type"]').setValue('integer')
+        await panel.find('[data-form="field-allowed-values"] input').setValue('0x10')
+        await panel.find('[data-action="field-apply"]').trigger('click')
+        expect(panel.emitted('apply')).toBeUndefined()
+        expect(panel.find('[data-form="field-allowed-values"] [role="alert"]').text()).toBe('Enter a whole number.')
+    })
+
+    test('points out an allowed value no message can match, until it is typed again', async () => {
+        const root = markRaw({ type: 'object', properties: { code: { type: 'string', enum: ['D-100', 200] } } })
+        const panel = mount(FieldEditPanel, { props: { root, pointer: '/properties/code' }, global: { stubs: STUBS } })
+        const tags = () => panel.findAll('.ff-tag-input__tag')
+        expect(tags()[0].attributes('title')).toBeUndefined()
+        expect(tags()[1].classes()).toContain('ff-tag-input__tag--noted')
+        expect(tags()[1].attributes('title')).toBe('Stored as a number, so no text matches it. Remove it and add it again to store it as text.')
+        await panel.find('[aria-label="Remove 200"]').trigger('click')
+        const input = panel.find('[data-form="field-allowed-values"] input')
+        await input.setValue('200')
+        await input.trigger('keydown', { key: 'Enter' })
+        expect(tags()[1].classes()).not.toContain('ff-tag-input__tag--noted')
+        await panel.find('[data-action="field-apply"]').trigger('click')
+        expect(applied(panel).properties.code.enum).toEqual(['D-100', '200'])
+    })
+
+    test('does not point out stored values once the type changes, as they are all saved as the new type', async () => {
+        const root = markRaw({ type: 'object', properties: { level: { type: 'number', enum: [1, '2'] } } })
+        const panel = mount(FieldEditPanel, { props: { root, pointer: '/properties/level' }, global: { stubs: STUBS } })
+        expect(panel.findAll('.ff-tag-input__tag--noted')).toHaveLength(1)
+        await panel.find('[data-form="field-type"]').setValue('string')
+        expect(panel.findAll('.ff-tag-input__tag--noted')).toHaveLength(0)
     })
 
     test('says why a field cannot be applied, and does not apply it', async () => {

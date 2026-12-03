@@ -13,11 +13,13 @@
                     <button v-else class="schema-builder__link font-mono" data-action="builder-trail-step" @click="open(step.pointer)">{{ step.name }}</button>
                 </template>
             </nav>
-            <div v-if="!focus && notes.length" class="ff-page-banner schema-builder__banner" data-el="builder-root-notes">
-                <div>
-                    <p v-for="note in notes" :key="note">{{ note }}</p>
-                </div>
-                <ff-button kind="secondary" size="small" data-action="builder-root-to-json" @click="emit('edit-json')">Edit in JSON</ff-button>
+            <div v-if="!focus && notes.length" class="schema-builder__json-only" data-el="builder-root-notes">
+                <span class="flex items-center gap-1" :title="notes.join(' ')">
+                    <InformationCircleIcon class="ff-icon-sm" />
+                    Some of this schema only shows in JSON
+                    <span class="sr-only">: {{ notes.join(' ') }}</span>
+                </span>
+                <button class="schema-builder__link" data-action="builder-root-to-json" @click="emit('edit-json')">Edit in JSON</button>
             </div>
             <div ref="fieldsRegion" class="schema-builder__fields flex min-h-0 flex-col" tabindex="-1" :aria-label="regionLabel" data-el="builder-fields-region">
                 <ff-data-table class="schema-builder__table min-h-0" :columns="columns" data-el="builder-fields">
@@ -105,31 +107,26 @@
                     </template>
                 </ff-data-table>
             </div>
-            <div v-if="!readOnly && holdsFields">
+            <FormRow v-if="holdsFields && readOnly" :model-value="OTHER_FIELDS_TEXT[otherFieldsMode]" type="uneditable" data-el="builder-other-fields">
+                Fields not listed in the schema
+            </FormRow>
+            <div v-else-if="holdsFields" class="flex flex-wrap items-center justify-between gap-4">
                 <ff-button kind="secondary" data-action="builder-add-root-field" @click="add(holderPointer)">
                     <template #icon-left><PlusIcon /></template>
                     Add field
                 </ff-button>
+                <div class="flex flex-col items-end gap-1" data-el="builder-other-fields">
+                    <ff-checkbox :model-value="otherFieldsMode !== 'none'" data-action="builder-other-fields" @update:model-value="setOtherFields">Allow fields not listed in the schema (additionalProperties)</ff-checkbox>
+                    <p v-if="otherFieldsMode === 'schema'" class="text-sm schema-builder__muted">{{ OTHER_FIELDS_TEXT[otherFieldsMode] }}</p>
+                </div>
             </div>
-            <FormRow v-if="holdsFields && readOnly" :model-value="OTHER_FIELDS_TEXT[otherFieldsMode]" type="uneditable" data-el="builder-other-fields">
-                Fields not listed in the schema
-            </FormRow>
-            <FormRow v-else-if="holdsFields" data-el="builder-other-fields">
-                Fields not listed in the schema
-                <template #input>
-                    <div class="flex flex-col gap-1">
-                        <ff-checkbox :model-value="otherFieldsMode !== 'none'" data-action="builder-other-fields" @update:model-value="setOtherFields">Allow them (additionalProperties)</ff-checkbox>
-                        <p v-if="otherFieldsMode === 'schema'" class="text-sm">{{ OTHER_FIELDS_TEXT[otherFieldsMode] }}</p>
-                    </div>
-                </template>
-            </FormRow>
         </template>
     </div>
 </template>
 
 <script setup lang="ts">
 import { ArrowRightCircleIcon, ChevronDownIcon, ChevronRightIcon } from '@heroicons/vue/20/solid'
-import { PlusIcon } from '@heroicons/vue/24/outline'
+import { InformationCircleIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import { computed, nextTick, onDeactivated, ref, watch } from 'vue'
 
 import FieldEditPanel from './FieldEditPanel.vue'
@@ -388,6 +385,15 @@ function setOtherFields (allowed: boolean) {
         p {
             margin: 0;
         }
+    }
+
+    &__json-only {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        font-size: 0.875rem;
+        color: var(--ff-color-text-subtle);
     }
 
     &__trail {

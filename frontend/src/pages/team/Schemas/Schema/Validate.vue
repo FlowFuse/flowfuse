@@ -32,9 +32,9 @@
                     <p v-else class="schema-validate__placeholder" data-el="validate-hint">{{ hint }}</p>
                 </div>
                 <div class="schema-validate__payload">
-                    <label for="validate-payload" class="schema-validate__payload-label">Message payload</label>
+                    <p class="schema-validate__payload-label">Message payload</p>
                     <p class="schema-validate__payload-help">Paste a message, or generate one from the schema.</p>
-                    <textarea id="validate-payload" v-model="payloadText" class="schema-validate__textarea" rows="8" spellcheck="false" data-el="validate-payload" />
+                    <JsonEditor v-model="payloadText" :read-only="false" :schema="document" aria-label="Message payload" class="schema-validate__editor" data-el="validate-payload" />
                     <div class="flex gap-2">
                         <ff-button kind="secondary" size="small" data-action="example-from-schema" :disabled="!document" @click="fillExample">Example from schema</ff-button>
                         <ff-button kind="secondary" size="small" data-action="clear-payload" :disabled="!payloadText" @click="payloadText = ''">Clear</ff-button>
@@ -60,6 +60,7 @@ import TabToolbar from './components/TabToolbar.vue'
 import { type ValidationRow, exampleFromSchema, validationRows } from './components/validation'
 
 import type { ValidationError } from '@/api/schemas'
+import JsonEditor from '@/components/JsonEditor.vue'
 import ToggleButtonGroup from '@/components/elements/ToggleButtonGroup.vue'
 import Alerts from '@/services/alerts.js'
 import { useDataFarmSchemasStore } from '@/stores/data-farm-schemas'
@@ -242,7 +243,7 @@ function fillExample () {
     }
 
     // The results have the height the page has left and scroll inside their table. The message is under them where
-    // the page is narrow, and beside them where there is room, where its box fills the column.
+    // the page is narrow, and beside them where there is room.
     &__body {
         display: flex;
         flex: 1;
@@ -272,6 +273,7 @@ function fillExample () {
 
         @container (min-width: 56rem) {
             flex: 0 0 30rem;
+            min-height: 0;
         }
     }
 
@@ -299,7 +301,15 @@ function fillExample () {
         color: var(--ff-color-text-subtle);
     }
 
+    &__payload &__editor {
+        @container (min-width: 56rem) {
+            flex: 1 1 0px;
+            max-height: none;
+        }
+    }
+
     &__payload-label {
+        margin: 0;
         font-weight: 600;
         font-size: 0.875rem;
         color: var(--ff-color-text);
@@ -309,19 +319,6 @@ function fillExample () {
         margin: 0;
         font-size: 0.75rem;
         color: var(--ff-color-text-subtle);
-    }
-
-    &__textarea {
-        width: 100%;
-        font-family: monospace;
-        font-size: 0.8125rem;
-
-        // takes the height its column has left
-        @container (min-width: 56rem) {
-            flex: 1;
-        }
-        // a bare textarea has no background of its own and would take the page's: this is the one the platform's inputs have
-        background-color: var(--ff-color-bg-app);
     }
 
     &__icon-cell {
