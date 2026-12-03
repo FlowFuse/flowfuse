@@ -61,21 +61,23 @@ export function valueLabel (value: unknown): string {
  */
 export function validationRows (schema: Schema, payload: unknown, errors: ValidationError[]): ValidationRow[] {
     const rows: ValidationRow[] = []
+    const context = contextFor(schema)
 
     function visit (fieldSchema: Schema, value: unknown, path: string) {
         const present = value !== MISSING
         rows.push({ path: path || '/', type: typeLabel(fieldSchema), value: present ? valueLabel(value) : 'missing', present, result: present ? 'pass' : 'optional', message: '' })
-        if (!present || !isObject(fieldSchema) || !isObject(value) || !isObject(fieldSchema.properties)) {
+        const objectSchema = withReferences(fieldSchema, context)
+        if (!present || !isObject(value) || !isObject(objectSchema.properties)) {
             return
         }
-        for (const [name, child] of Object.entries(fieldSchema.properties)) {
+        for (const [name, child] of Object.entries(objectSchema.properties)) {
             visit(child, Object.hasOwn(value, name) ? value[name] : MISSING, `${path}/${escapePointer(name)}`)
         }
         for (const name of Object.keys(value)) {
-            if (Object.hasOwn(fieldSchema.properties, name)) {
+            if (Object.hasOwn(objectSchema.properties, name)) {
                 continue
             }
-            rows.push({ path: `${path}/${escapePointer(name)}`, type: 'not in schema', value: valueLabel(value[name]), present: true, result: 'extra', message: extraMessage(fieldSchema, name) })
+            rows.push({ path: `${path}/${escapePointer(name)}`, type: 'not in schema', value: valueLabel(value[name]), present: true, result: 'extra', message: extraMessage(objectSchema, name) })
         }
     }
     visit(schema, payload, '')
@@ -186,9 +188,23 @@ function sampleNumber (schema: Schema, integer: boolean): number {
  * A string with a `pattern` too involved to follow is a placeholder to replace.
  */
 export function exampleFromSchema (schema: Schema): unknown {
+    return sample(schema, contextFor(schema)) ?? null
+}
+
+function contextFor (schema: Schema): Context {
     const context: Context = { subschemas: new Map(), anchors: new Map(), following: new Set(), referencesLeft: MAX_FOLLOWED_REFERENCES }
     indexSubschemas(schema, '', context)
-    return sample(schema, context) ?? null
+    return context
+}
+
+// Validated documents have no recursive refs, so the chain ends
+function withReferences (schema: Schema, context: Context): Schema {
+    let merged: Schema = {}
+    for (let current: Schema | undefined = schema; isObject(current); current = typeof current.$ref === 'string' ? resolveReference(current.$ref, context) : undefined) {
+        const properties = isObject(current.properties) || isObject(merged.properties) ? { properties: { ...current.properties, ...merged.properties } } : {}
+        merged = { ...current, ...merged, ...properties }
+    }
+    return merged
 }
 
 interface Context {
