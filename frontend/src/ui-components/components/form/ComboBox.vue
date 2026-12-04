@@ -160,17 +160,20 @@ export default {
     computed: {
         value: {
             get () {
-                if (this.hasCustomValue && this.customValue) {
-                    return this.customValue
-                }
-
-                return this.localOptions.find(opt => {
+                const option = this.localOptions.find(opt => {
                     if (Object.prototype.hasOwnProperty.call(opt, this.valueKey)) {
                         return opt[this.valueKey] === this.modelValue
                     }
 
                     return opt === this.modelValue
                 })
+                if (option) return option
+
+                // a value that was typed in is none of the options, and is shown as it is
+                if (this.hasCustomValue && this.modelValue !== null && this.modelValue !== undefined && this.modelValue !== '') {
+                    return { [this.valueKey]: this.modelValue, [this.labelKey]: this.modelValue }
+                }
+                return undefined
             },
             set (val) {
                 let payload = val?.[this.valueKey] ?? val
@@ -181,6 +184,9 @@ export default {
                 }
 
                 this.$emit('update:modelValue', payload ?? null)
+                // What was typed to find it is done with: left in place, it would be shown instead of what was picked.
+                // Options fetched for what was typed stay as they are, as the one picked is among them.
+                if (!this.fetchRemoteOptions) this.query = ''
             }
         },
         displayValue () {
@@ -220,7 +226,8 @@ export default {
                 .map(normalize)
         },
         customValue () {
-            const noMatchingOptions = this.filteredOptions.filter(option => option.value === this.query).length === 0
+            // nothing to create when an option already goes by what was typed
+            const noMatchingOptions = !this.filteredOptions.some(option => option[this.valueKey] === this.query || option[this.labelKey] === this.query)
             const hasQuery = this.query !== ''
 
             return (hasQuery && noMatchingOptions)
