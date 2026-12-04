@@ -6,6 +6,7 @@ const {
     schemaIdSchema,
     groupIdSchema,
     versionRefSchema,
+    documentSchema,
     groupSchema,
     schemaSummarySchema,
     schemaSchema,
@@ -53,6 +54,130 @@ async function compareVersions (inject, teamId, schemaId, from, to) {
     }
     const diff = response.json()
     return result(response.statusCode, { from: diff.to, to: diff.from, changes: diff.changes.map(reverseChange) })
+}
+
+// The id of the group with this name, creating it when there is none. `null` is no group.
+// Returns { groupId, created } or { response } for an API error.
+async function resolveGroup (inject, teamId, name) {
+    if (name === null) {
+        return { groupId: null }
+    }
+    const groupsResponse = await inject({ method: 'GET', url: schemasUrl(teamId, '/groups') })
+    if (groupsResponse.statusCode >= 400) {
+        return { response: groupsResponse }
+    }
+    const group = findGroup(groupsResponse.json().groups, name)
+    if (group) {
+        return { groupId: group.id }
+    }
+    const createResponse = await inject({ method: 'POST', url: schemasUrl(teamId, '/groups'), payload: { name } })
+    if (createResponse.statusCode >= 400) {
+        return { response: createResponse }
+    }
+    return { groupId: createResponse.json().id, created: true }
+}
+
+// Leaves out the fields that were not given, so the API keeps their values
+function definedFields (values) {
+    return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined))
+}
+
+// The schema and its draft, read back after a save
+async function savedSchema (inject, teamId, schemaId) {
+    const schemaResponse = await inject({ method: 'GET', url: schemasUrl(teamId, `/${schemaId}`) })
+    if (schemaResponse.statusCode >= 400) {
+        return schemaResponse
+    }
+    const schema = schemaResponse.json()
+    let draft = null
+    if (schema.hasDraft) {
+        const draftResponse = await inject({ method: 'GET', url: schemasUrl(teamId, `/${schemaId}/draft`) })
+        if (draftResponse.statusCode >= 400) {
+            return draftResponse
+        }
+        draft = draftResponse.json()
+    }
+    return result(200, { schema, draft })
+}
+
+async function createSchema (inject, args) {
+    if (args.name === undefined) {
+        return toolError(400, 'invalid_request', 'name is required to create a schema')
+    }
+    let group = { groupId: undefined }
+    if (args.group !== undefined) {
+        group = await resolveGroup(inject, args.teamId, args.group)
+        if (group.response) {
+            return group.response
+        }
+    }
+    const response = await inject({
+        method: 'POST',
+        url: schemasUrl(args.teamId),
+        payload: definedFields({ name: args.name, description: args.description, groupId: group.groupId, schema: args.schema, notes: args.notes })
+    })
+    if (response.statusCode >= 400) {
+        // Do not leave behind a group made only for this schema
+        if (group.created) {
+            await inject({ method: 'DELETE', url: schemasUrl(args.teamId, `/groups/${group.groupId}`) })
+        }
+        return response
+    }
+    return savedSchema(inject, args.teamId, response.json().id)
+}
+
+async function updateSchema (inject, args) {
+    const changesDetails = args.name !== undefined || args.description !== undefined || args.group !== undefined
+    const changesDraft = args.schema !== undefined || args.notes !== undefined
+    if (!changesDetails && !changesDraft) {
+        return toolError(400, 'invalid_request', 'Nothing to save: give name, description, group, schema or notes')
+    }
+    const schemaUrl = schemasUrl(args.teamId, `/${args.schemaId}`)
+    const schemaResponse = await inject({ method: 'GET', url: schemaUrl })
+    if (schemaResponse.statusCode >= 400) {
+        return schemaResponse
+    }
+    if (changesDetails) {
+        let group = { groupId: undefined }
+        if (args.group !== undefined) {
+            group = await resolveGroup(inject, args.teamId, args.group)
+            if (group.response) {
+                return group.response
+            }
+        }
+        const response = await inject({
+            method: 'PUT',
+            url: schemaUrl,
+            payload: definedFields({ name: args.name, description: args.description, groupId: group.groupId })
+        })
+        if (response.statusCode >= 400) {
+            if (group.created) {
+                await inject({ method: 'DELETE', url: schemasUrl(args.teamId, `/groups/${group.groupId}`) })
+            }
+            return response
+        }
+    }
+    if (changesDraft) {
+        const response = schemaResponse.json().hasDraft
+            ? await inject({ method: 'PUT', url: `${schemaUrl}/draft`, payload: definedFields({ schema: args.schema, notes: args.notes }) })
+            : await inject({ method: 'POST', url: `${schemaUrl}/draft`, payload: definedFields({ from: args.from, schema: args.schema, notes: args.notes }) })
+        if (response.statusCode >= 400) {
+            return response
+        }
+    }
+    return savedSchema(inject, args.teamId, args.schemaId)
+}
+
+// A missing argument for the chosen delete target, or null when none is missing
+function missingDeleteArgument (args) {
+    const needs = {
+        draft: ['schemaId'],
+        version: ['schemaId', 'version'],
+        schema: ['schemaId'],
+        group: ['groupId']
+    }[args.target]
+    const missing = needs.find(name => args[name] === undefined)
+    return missing ? toolError(400, 'invalid_request', `${missing} is required when target is ${args.target}`) : null
 }
 
 module.exports = [
@@ -168,6 +293,123 @@ module.exports = [
                 url: schemasUrl(args.teamId, `${versionPath(args.schemaId, args.version)}/validate`),
                 payload: { payload: args.payload }
             })
+        }
+    },
+    {
+        name: 'platform_save_json_schema',
+        title: 'Save JSON Schema',
+        description: `FlowFuse platform automation tool:
+            Creates one of the ${REGISTRY} with its draft, or updates a schema's name, description, group and draft.
+            Updating the document or notes of a schema with no draft starts a new draft first.
+            A draft has no version number: platform_publish_json_schema gives it one. A draft with problems is saved, and returned with its problems, but cannot be published.
+            Returns the schema and its draft.`,
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+            teamId: teamIdSchema,
+            schemaId: schemaIdSchema.optional().describe('The schema to update. Leave out to create a schema'),
+            name: z.string().min(1).optional().describe('The schema name, unique in the team. Required to create a schema'),
+            description: z.string().optional(),
+            group: z.string().min(1).nullable().optional().describe('The name of the group to put the schema in; a group that does not exist yet is created. null removes the schema from its group'),
+            schema: documentSchema.optional().describe('The whole JSON Schema 2020-12 document for the draft, as an object rather than a string of JSON. A $ref can only point inside the document, to a $defs entry or an $anchor. Defaults to an empty object schema when creating'),
+            notes: z.string().optional().describe('Notes on the draft, kept when it is published'),
+            from: versionRefSchema.optional().describe('When the schema has no draft and schema is not given, the version the new draft starts from: `latest` or an exact version. Defaults to the latest published version')
+        },
+        outputSchema: {
+            schema: schemaSchema,
+            draft: versionSchema.nullable()
+        },
+        handler: async (args, { inject }) => {
+            return args.schemaId === undefined ? createSchema(inject, args) : updateSchema(inject, args)
+        }
+    },
+    {
+        name: 'platform_save_json_schema_group',
+        title: 'Save JSON Schema Group',
+        description: `FlowFuse platform automation tool:
+            Creates or renames a group of the ${REGISTRY}. Group names are unique in the team.`,
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+            teamId: teamIdSchema,
+            groupId: groupIdSchema.optional().describe('The group to rename. Leave out to create a group'),
+            name: z.string().min(1).describe('The group name')
+        },
+        outputSchema: {
+            group: groupSchema
+        },
+        handler: async (args, { inject }) => {
+            const response = args.groupId === undefined
+                ? await inject({ method: 'POST', url: schemasUrl(args.teamId, '/groups'), payload: { name: args.name } })
+                : await inject({ method: 'PUT', url: schemasUrl(args.teamId, `/groups/${args.groupId}`), payload: { name: args.name } })
+            if (response.statusCode >= 400) {
+                return response
+            }
+            return result(response.statusCode, { group: response.json() })
+        }
+    },
+    {
+        name: 'platform_publish_json_schema',
+        title: 'Publish JSON Schema',
+        description: `FlowFuse platform automation tool:
+            Publishes the draft of one of the ${REGISTRY} as a new version. A published version cannot be changed, and the schema has no draft afterwards.
+            A draft with problems is not published.`,
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        inputSchema: {
+            teamId: teamIdSchema,
+            schemaId: schemaIdSchema,
+            version: z.string().min(1).describe('The version given by the user: a plain x.y.z semver string, such as 1.2.0, higher than every existing version of the schema. Never choose one; ask the user when they have not given it'),
+            notes: z.string().optional().describe('Notes for the version. Defaults to the notes of the draft')
+        },
+        outputSchema: {
+            version: versionSchema
+        },
+        handler: async (args, { inject }) => {
+            const response = await inject({
+                method: 'POST',
+                url: schemasUrl(args.teamId, `/${args.schemaId}/draft/publish`),
+                payload: definedFields({ version: args.version, notes: args.notes })
+            })
+            if (response.statusCode >= 400) {
+                return response
+            }
+            return result(response.statusCode, { version: response.json() })
+        }
+    },
+    {
+        name: 'platform_delete_json_schema',
+        title: 'Delete JSON Schema',
+        description: `FlowFuse platform automation tool:
+            Removes part of the ${REGISTRY}, depending on the target:
+            draft discards the draft of a schema and its changes;
+            version deprecates a published version, which hides it from pickers while flows that use it keep working;
+            schema deletes a schema and every one of its versions;
+            group deletes a group and leaves its schemas with no group.
+            None of these can be undone.`,
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        inputSchema: {
+            teamId: teamIdSchema,
+            target: z.enum(['draft', 'version', 'schema', 'group']).describe('What to remove'),
+            schemaId: schemaIdSchema.optional().describe('The schema. Required when target is draft, version or schema'),
+            version: z.string().min(1).optional().describe('The exact published version to deprecate, such as 1.2.0. Required when target is version'),
+            groupId: groupIdSchema.optional().describe('The group. Required when target is group')
+        },
+        handler: async (args, { inject }) => {
+            const missing = missingDeleteArgument(args)
+            if (missing) {
+                return missing
+            }
+            if (args.target === 'group') {
+                return inject({ method: 'DELETE', url: schemasUrl(args.teamId, `/groups/${args.groupId}`) })
+            }
+            if (args.target === 'schema') {
+                return inject({ method: 'DELETE', url: schemasUrl(args.teamId, `/${args.schemaId}`) })
+            }
+            if (args.target === 'draft') {
+                return inject({ method: 'DELETE', url: schemasUrl(args.teamId, `/${args.schemaId}/draft`) })
+            }
+            if (args.version === 'latest') {
+                return toolError(400, 'invalid_request', 'version must be an exact version to deprecate, not latest')
+            }
+            return inject({ method: 'POST', url: schemasUrl(args.teamId, `/${args.schemaId}/versions/${encodeURIComponent(args.version)}/deprecate`) })
         }
     }
 ]
