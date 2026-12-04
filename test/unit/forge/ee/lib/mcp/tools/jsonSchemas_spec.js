@@ -59,24 +59,29 @@ describe('MCP JSON Schema Tools', function () {
             inject.secondCall.args[0].url.should.equal('/api/v1/teams/team1/schemas?query=temp&cursor=abc&limit=5')
         })
 
-        it('filters by the id of the named group', async function () {
+        it('filters by group id', async function () {
             stubLists()
-            await tool.handler({ teamId: 'team1', group: ' Sensors ' }, { inject })
+            await tool.handler({ teamId: 'team1', groupId: 'g1' }, { inject })
             inject.secondCall.args[0].url.should.equal('/api/v1/teams/team1/schemas?groupId=g1')
         })
 
         it('filters to the schemas without a group for none', async function () {
             stubLists()
-            await tool.handler({ teamId: 'team1', group: 'none' }, { inject })
+            await tool.handler({ teamId: 'team1', groupId: 'none' }, { inject })
             inject.secondCall.args[0].url.should.equal('/api/v1/teams/team1/schemas?groupId=none')
         })
 
-        it('returns an error for a group that does not exist', async function () {
-            stubLists()
-            const response = formatResponse(await tool.handler({ teamId: 'team1', group: 'Missing' }, { inject }))
-            inject.calledOnce.should.be.true()
-            response.code.should.equal(400)
-            response.content.code.should.equal('invalid_group')
+        it('takes a group id, not a group name', function () {
+            should.not.exist(tool.inputSchema.group)
+            tool.inputSchema.groupId.safeParse('Sensor lines').success.should.be.false()
+        })
+
+        it('returns the API error for a group that is not in the team', async function () {
+            const invalid = reply(400, { code: 'invalid_group', error: 'The schema group does not exist in this team' })
+            inject.onFirstCall().resolves(reply(200, { count: groups.length, groups }))
+            inject.onSecondCall().resolves(invalid)
+            const response = await tool.handler({ teamId: 'team1', groupId: 'g9' }, { inject })
+            response.should.equal(invalid)
         })
 
         it('returns the 404 when schemas are not enabled for the team', async function () {

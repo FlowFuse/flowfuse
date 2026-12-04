@@ -5,6 +5,7 @@ const { pathId } = require('../schemas')
 // Shared field schemas for the JSON schema registry tools
 const teamIdSchema = pathId.describe('The hashid of the team')
 const schemaIdSchema = pathId.describe('The id of the JSON schema, as returned by platform_list_json_schemas')
+const groupIdSchema = pathId.describe('The id of the schema group, as returned by platform_list_json_schemas')
 const versionRefSchema = z.string().min(1).describe('`draft`, `latest` for the newest published version, or an exact version such as 1.2.0')
 
 const documentSchema = z.record(z.string(), z.any()).describe('A JSON Schema 2020-12 document')
@@ -46,6 +47,7 @@ const changeSchema = z.object({
 module.exports = {
     teamIdSchema,
     schemaIdSchema,
+    groupIdSchema,
     versionRefSchema,
     documentSchema,
     problemSchema,
