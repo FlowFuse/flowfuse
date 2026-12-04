@@ -338,6 +338,11 @@ describe('DeviceCommsHandler', function () {
                 return device
             }
 
+            // The platform only asks once the tunnel was seen down on an earlier status update, 30s before
+            function seenDownEarlier (device, entry = {}) {
+                app.comms.devices.editorTunnelRestarts.set(device.hashid, { lastAttempt: 0, failures: 0, ...entry, downSince: Date.now() - 31000 })
+            }
+
             function startEditorCommands () {
                 return client.received()
                     .map(msg => JSON.parse(msg.payload))
@@ -346,6 +351,7 @@ describe('DeviceCommsHandler', function () {
 
             it('asks the device to restart its editor tunnel when the editor is enabled but not connected', async function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+                seenDownEarlier(device)
 
                 client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                 await sleep(100)
@@ -369,6 +375,7 @@ describe('DeviceCommsHandler', function () {
 
             it('asks the device to restart its editor tunnel at most once per interval', async function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+                seenDownEarlier(device)
 
                 for (let i = 0; i < 3; i++) {
                     client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
@@ -378,6 +385,78 @@ describe('DeviceCommsHandler', function () {
                 const commands = startEditorCommands()
                 commands.should.have.length(1)
 
+                client.emit('response/device', {
+                    id: device.hashid,
+                    message: JSON.stringify({
+                        command: 'startEditor',
+                        correlationData: commands[0].correlationData,
+                        payload: { connected: true, token: 'ffde_editor-token' }
+                    })
+                })
+            })
+
+            it('waits until the tunnel has been down on an earlier status update before asking', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                await sleep(100)
+                startEditorCommands().should.have.length(0)
+                app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('downSince').which.is.a.Number()
+
+                // the same status update 30s later
+                app.comms.devices.editorTunnelRestarts.get(device.hashid).downSince = Date.now() - 31000
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                await sleep(100)
+
+                const commands = startEditorCommands()
+                commands.should.have.length(1)
+                client.emit('response/device', {
+                    id: device.hashid,
+                    message: JSON.stringify({
+                        command: 'startEditor',
+                        correlationData: commands[0].correlationData,
+                        payload: { connected: true, token: 'ffde_editor-token' }
+                    })
+                })
+            })
+
+            it('does not ask a device that has just started Node-RED', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+                seenDownEarlier(device, { failures: 1 })
+
+                // an agent starting up reports Node-RED not running, then running as it starts its own tunnel
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'stopped', mode: 'developer' }) })
+                await sleep(100)
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                await sleep(100)
+
+                startEditorCommands().should.have.length(0)
+                app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 1)
+            })
+
+            it('does not ask an agent that started in the last 20 seconds', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+                seenDownEarlier(device)
+
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer', health: { uptime: 5 } }) })
+                await sleep(100)
+
+                startEditorCommands().should.have.length(0)
+                app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('downSince', null)
+            })
+
+            it('does not ask agents that retry their own editor tunnel', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+                seenDownEarlier(device)
+
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer', agentVersion: '4.3.1' }) })
+                await sleep(100)
+                startEditorCommands().should.have.length(0)
+
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer', agentVersion: '4.3.0' }) })
+                await sleep(100)
+                const commands = startEditorCommands()
+                commands.should.have.length(1)
                 client.emit('response/device', {
                     id: device.hashid,
                     message: JSON.stringify({
@@ -410,9 +489,101 @@ describe('DeviceCommsHandler', function () {
                 await enabling
             })
 
+            it('counts a failed restart and waits twice as long before asking again', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+                seenDownEarlier(device)
+                const stub = sinon.stub(app.comms.devices, 'sendCommandAwaitReply').rejects(new Error('Command timed out'))
+                try {
+                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                    await sleep(100)
+                    stub.callCount.should.equal(1)
+                    app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 1)
+                    app.comms.devices.editorTunnelRestartInterval(device.hashid).should.equal(20000)
+
+                    // 15s later is past the base interval but not the doubled one
+                    app.comms.devices.editorTunnelRestarts.get(device.hashid).lastAttempt = Date.now() - 15000
+                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                    await sleep(100)
+                    stub.callCount.should.equal(1)
+
+                    // 25s later it asks again, and a second failure doubles the interval again
+                    app.comms.devices.editorTunnelRestarts.get(device.hashid).lastAttempt = Date.now() - 25000
+                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                    await sleep(100)
+                    stub.callCount.should.equal(2)
+                    app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 2)
+                    app.comms.devices.editorTunnelRestartInterval(device.hashid).should.equal(40000)
+                } finally {
+                    stub.restore()
+                }
+            })
+
+            it('stops asking after five failed restarts in a row', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+                const stub = sinon.stub(app.comms.devices, 'sendCommandAwaitReply').rejects(new Error('Command timed out'))
+                const warnSpy = sinon.spy(app.log, 'warn')
+                try {
+                    seenDownEarlier(device, { failures: 4 })
+                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                    await sleep(100)
+                    stub.callCount.should.equal(1)
+                    app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 5)
+                    warnSpy.calledWithMatch({ msg: 'Device editor tunnel restart abandoned', device: device.hashid }).should.be.true()
+
+                    // long past any interval, it still does not ask again
+                    app.comms.devices.editorTunnelRestarts.get(device.hashid).lastAttempt = 0
+                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                    await sleep(100)
+                    stub.callCount.should.equal(1)
+                } finally {
+                    stub.restore()
+                    warnSpy.restore()
+                }
+            })
+
+            it('starts counting again when a user enables the editor', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+                app.comms.devices.editorTunnelRestarts.set(device.hashid, { lastAttempt: 0, failures: 5 })
+                const stub = sinon.stub(app.comms.devices, 'sendCommandAwaitReply').rejects(new Error('Command timed out'))
+                try {
+                    await app.comms.devices.enableEditor(TestObjects.ATeam.hashid, device.hashid, 'ffde_editor-token').should.be.rejected()
+                    stub.callCount.should.equal(1)
+                    app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 1)
+                } finally {
+                    stub.restore()
+                }
+            })
+
+            it('resets the failure count when a restart succeeds', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+                seenDownEarlier(device, { failures: 3 })
+                const stub = sinon.stub(app.comms.devices, 'sendCommandAwaitReply').resolves(true)
+                try {
+                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                    await sleep(100)
+                    stub.callCount.should.equal(1)
+                    app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 0)
+                    app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('downSince', null)
+                    app.comms.devices.editorTunnelRestartInterval(device.hashid).should.equal(10000)
+                } finally {
+                    stub.restore()
+                }
+            })
+
+            it('forgets failed restarts once the tunnel is connected', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: true })
+                app.comms.devices.editorTunnelRestarts.set(device.hashid, { lastAttempt: Date.now(), failures: 4 })
+
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                await sleep(100)
+
+                app.comms.devices.editorTunnelRestarts.has(device.hashid).should.be.false()
+                app.comms.devices.editorTunnelRestartInterval(device.hashid).should.equal(10000)
+            })
+
             it('does not restart the editor tunnel when it is connected', async function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: true })
-                app.comms.devices.editorTunnelRestarts.set(device.hashid, Date.now())
+                app.comms.devices.editorTunnelRestarts.set(device.hashid, { lastAttempt: Date.now(), failures: 0 })
 
                 client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                 await sleep(100)
