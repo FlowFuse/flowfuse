@@ -388,6 +388,28 @@ describe('DeviceCommsHandler', function () {
                 })
             })
 
+            it('does not restart the editor tunnel while the editor is being enabled', async function () {
+                const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
+
+                const enabling = app.comms.devices.enableEditor(TestObjects.ATeam.hashid, device.hashid, 'ffde_editor-token')
+                await sleep(5)
+                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
+                await sleep(100)
+
+                const commands = startEditorCommands()
+                commands.should.have.length(1)
+
+                client.emit('response/device', {
+                    id: device.hashid,
+                    message: JSON.stringify({
+                        command: 'startEditor',
+                        correlationData: commands[0].correlationData,
+                        payload: { connected: true, token: 'ffde_editor-token' }
+                    })
+                })
+                await enabling
+            })
+
             it('does not restart the editor tunnel when it is connected', async function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: true })
                 app.comms.devices.editorTunnelRestarts.set(device.hashid, Date.now())

@@ -374,7 +374,6 @@ class DeviceCommsHandler {
                 }
                 const restartEditorTunnel = editorTunnelDown && Date.now() - (this.editorTunnelRestarts.get(deviceId) || 0) >= EDITOR_TUNNEL_RESTART_INTERVAL
                 if (restartEditorTunnel) {
-                    this.editorTunnelRestarts.set(deviceId, Date.now())
                     this.enableEditor(teamId, deviceId, device.editorToken).catch(err => {
                         this.app.log.info({ msg: 'Device editor tunnel restart failed', device: deviceId, team: teamId, err: err.message })
                     })
@@ -606,6 +605,8 @@ class DeviceCommsHandler {
      * @param {String} deviceId Device id
      */
     async enableEditor (teamId, deviceId, token) {
+        // Recorded for every caller so a status update that arrives before the tunnel connects does not send it again
+        this.editorTunnelRestarts.set(deviceId, Date.now())
         // * Enable Device Editor (Step 5) - (forge->device:MQTT) send command "startEditor" and the token in the payload
         return await this.sendCommandAwaitReply(teamId, deviceId, 'startEditor', { token }) // returns true if successful
     }
