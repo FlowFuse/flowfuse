@@ -22,6 +22,11 @@ function versionPath (schemaId, version) {
     return version === 'draft' ? `/${schemaId}/draft` : `/${schemaId}/versions/${encodeURIComponent(version)}`
 }
 
+// Group names are stored trimmed
+function findGroup (groups, name) {
+    return groups.find(group => group.name === name.trim())
+}
+
 function result (statusCode, body) {
     return { statusCode, json: () => body }
 }
@@ -84,7 +89,7 @@ module.exports = [
             if (args.group === 'none') {
                 query.groupId = 'none'
             } else if (args.group !== undefined) {
-                const group = groups.find(group => group.name === args.group)
+                const group = findGroup(groups, args.group)
                 if (!group) {
                     return toolError(400, 'invalid_group', `There is no schema group named "${args.group}" in this team`)
                 }

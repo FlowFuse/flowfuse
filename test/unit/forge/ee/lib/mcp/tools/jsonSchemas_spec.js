@@ -61,7 +61,7 @@ describe('MCP JSON Schema Tools', function () {
 
         it('filters by the id of the named group', async function () {
             stubLists()
-            await tool.handler({ teamId: 'team1', group: 'Sensors' }, { inject })
+            await tool.handler({ teamId: 'team1', group: ' Sensors ' }, { inject })
             inject.secondCall.args[0].url.should.equal('/api/v1/teams/team1/schemas?groupId=g1')
         })
 
