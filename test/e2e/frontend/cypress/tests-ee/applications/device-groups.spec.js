@@ -54,6 +54,32 @@ describe('FlowFuse - Application - Device Groups', () => {
             cy.get('[data-el="device-groups-table"] tbody').find('tr').eq(0).find('td').eq(3).should('have.text', '1')
         })
 
+        it('displays device groups from subsequent pages', () => {
+            cy.intercept('GET', { pathname: `/api/v1/applications/${application.id}/device-groups` }, (req) => {
+                if (req.query.cursor) {
+                    expect(req.query.cursor).to.equal('first-group')
+                    req.reply({
+                        count: 2,
+                        meta: {},
+                        groups: [{ id: 'second-group', name: 'Second page group', deviceCount: 0 }]
+                    })
+                } else {
+                    req.reply({
+                        count: 2,
+                        meta: { next_cursor: 'first-group' },
+                        groups: [{ id: 'first-group', name: 'First page group', deviceCount: 0 }]
+                    })
+                }
+            })
+
+            cy.visit(`/team/${team.slug}/applications/${application.id}/device-groups`)
+
+            cy.get('[data-el="device-groups-table"] tbody').within(() => {
+                cy.contains('td', 'First page group').should('be.visible')
+                cy.contains('td', 'Second page group').should('be.visible')
+            })
+        })
+
         it.skip('can create device-group', () => {
             // TODO
         })
