@@ -11,7 +11,8 @@ const emptyColumn = {
     nullable: false,
     default: '',
     hasDefault: false,
-    unsigned: false
+    unsigned: false,
+    primaryKey: false
 }
 
 // the request for a table's rows that is still loading, if any. There is only ever one
@@ -181,6 +182,7 @@ export const useProductTablesStore = defineStore('product-tables', {
                 const c = { ...col }
                 if (!c.hasDefault) delete c.default
                 if (!c.unsigned) delete c.unsigned
+                if (!c.primaryKey) delete c.primaryKey
                 return c
             })
             const result = await tablesApi.createTable(team.id, databaseId, { name: this.newTable.name, schema: this.newTable.schema || 'public', columns: sanitizedColumns })
@@ -195,6 +197,12 @@ export const useProductTablesStore = defineStore('product-tables', {
         },
         addNewTableColumn () { this.newTable.columns.push({ ...emptyColumn }) },
         removeNewTableColumn (columnKey) { this.newTable.columns.splice(columnKey, 1) },
+        // a table has one primary key column, so picking one takes it away from any other
+        setNewTablePrimaryKey (columnKey) {
+            this.newTable.columns.forEach((column, key) => {
+                column.primaryKey = key === columnKey
+            })
+        },
         setTableLoadingState (isLoading) {
             // rows that are still loading keep the state on: a request dropped for a newer one must not turn it off
             this.isLoading = isLoading || tableDataRequest !== null
