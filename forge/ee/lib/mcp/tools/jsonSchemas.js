@@ -56,27 +56,6 @@ async function compareVersions (inject, teamId, schemaId, from, to) {
     return result(response.statusCode, { from: diff.to, to: diff.from, changes: diff.changes.map(reverseChange) })
 }
 
-// The id of the group with this name, creating it when there is none. `null` is no group.
-// Returns { groupId, created } or { response } for an API error.
-async function resolveGroup (inject, teamId, name) {
-    if (name === null) {
-        return { groupId: null }
-    }
-    const groupsResponse = await inject({ method: 'GET', url: schemasUrl(teamId, '/groups') })
-    if (groupsResponse.statusCode >= 400) {
-        return { response: groupsResponse }
-    }
-    const group = findGroup(groupsResponse.json().groups, name)
-    if (group) {
-        return { groupId: group.id }
-    }
-    const createResponse = await inject({ method: 'POST', url: schemasUrl(teamId, '/groups'), payload: { name } })
-    if (createResponse.statusCode >= 400) {
-        return { response: createResponse }
-    }
-    return { groupId: createResponse.json().id, created: true }
-}
-
 // Leaves out the fields that were not given, so the API keeps their values
 function definedFields (values) {
     return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined))
@@ -104,33 +83,22 @@ async function createSchema (inject, args) {
     if (args.name === undefined) {
         return toolError(400, 'invalid_request', 'name is required to create a schema')
     }
-    let group = { groupId: undefined }
-    if (args.group !== undefined) {
-        group = await resolveGroup(inject, args.teamId, args.group)
-        if (group.response) {
-            return group.response
-        }
-    }
     const response = await inject({
         method: 'POST',
         url: schemasUrl(args.teamId),
-        payload: definedFields({ name: args.name, description: args.description, groupId: group.groupId, schema: args.schema, notes: args.notes })
+        payload: definedFields({ name: args.name, description: args.description, groupId: args.groupId, schema: args.schema, notes: args.notes })
     })
     if (response.statusCode >= 400) {
-        // Do not leave behind a group made only for this schema
-        if (group.created) {
-            await inject({ method: 'DELETE', url: schemasUrl(args.teamId, `/groups/${group.groupId}`) })
-        }
         return response
     }
     return savedSchema(inject, args.teamId, response.json().id)
 }
 
 async function updateSchema (inject, args) {
-    const changesDetails = args.name !== undefined || args.description !== undefined || args.group !== undefined
+    const changesDetails = args.name !== undefined || args.description !== undefined || args.groupId !== undefined
     const changesDraft = args.schema !== undefined || args.notes !== undefined
     if (!changesDetails && !changesDraft) {
-        return toolError(400, 'invalid_request', 'Nothing to save: give name, description, group, schema or notes')
+        return toolError(400, 'invalid_request', 'Nothing to save: give name, description, groupId, schema or notes')
     }
     const schemaUrl = schemasUrl(args.teamId, `/${args.schemaId}`)
     const schemaResponse = await inject({ method: 'GET', url: schemaUrl })
@@ -138,22 +106,12 @@ async function updateSchema (inject, args) {
         return schemaResponse
     }
     if (changesDetails) {
-        let group = { groupId: undefined }
-        if (args.group !== undefined) {
-            group = await resolveGroup(inject, args.teamId, args.group)
-            if (group.response) {
-                return group.response
-            }
-        }
         const response = await inject({
             method: 'PUT',
             url: schemaUrl,
-            payload: definedFields({ name: args.name, description: args.description, groupId: group.groupId })
+            payload: definedFields({ name: args.name, description: args.description, groupId: args.groupId })
         })
         if (response.statusCode >= 400) {
-            if (group.created) {
-                await inject({ method: 'DELETE', url: schemasUrl(args.teamId, `/groups/${group.groupId}`) })
-            }
             return response
         }
     }
@@ -309,7 +267,7 @@ module.exports = [
             schemaId: schemaIdSchema.optional().describe('The schema to update. Leave out to create a schema'),
             name: z.string().min(1).optional().describe('The schema name, unique in the team. Required to create a schema'),
             description: z.string().optional(),
-            group: z.string().min(1).nullable().optional().describe('The name of the group to put the schema in; a group that does not exist yet is created. null removes the schema from its group'),
+            groupId: groupIdSchema.nullable().optional().describe('The group to put the schema in, by its id from platform_list_json_schemas or platform_save_json_schema_group. null removes the schema from its group'),
             schema: documentSchema.optional().describe('The whole JSON Schema 2020-12 document for the draft, as an object rather than a string of JSON. A $ref can only point inside the document, to a $defs entry or an $anchor. Defaults to an empty object schema when creating'),
             notes: z.string().optional().describe('Notes on the draft, kept when it is published'),
             from: versionRefSchema.optional().describe('When the schema has no draft and schema is not given, the version the new draft starts from: `latest` or an exact version. Defaults to the latest published version')

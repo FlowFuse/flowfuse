@@ -250,7 +250,6 @@ describe('MCP JSON Schema Tools', function () {
         const draft = { ...draftSummary, schema: document, problems: [] }
         const created = { ...schemaSummary, versions: [draftSummary] }
         const noDraft = { ...schemaSummary, hasDraft: false, versions: [publishedSummary] }
-        const groupList = reply(200, { count: 1, groups })
 
         it('creates a schema with its draft and returns both', async function () {
             inject.onCall(0).resolves(reply(200, created))
@@ -275,34 +274,26 @@ describe('MCP JSON Schema Tools', function () {
             response.content.error.should.match(/name is required/)
         })
 
-        it('creates the schema in an existing group found by name', async function () {
-            inject.onCall(0).resolves(groupList)
-            inject.onCall(1).resolves(reply(200, created))
+        it('creates the schema in the group with the given id', async function () {
+            inject.onCall(0).resolves(reply(200, created))
             inject.resolves(reply(200, created))
-            await tool.handler({ teamId: 'team1', name: 'temperature', group: 'Sensors' }, { inject })
-            inject.getCall(1).args[0].payload.should.eql({ name: 'temperature', groupId: 'g1' })
-            inject.getCalls().filter(c => c.args[0].url.endsWith('/groups') && c.args[0].method === 'POST').should.have.length(0)
+            await tool.handler({ teamId: 'team1', name: 'temperature', groupId: 'g1' }, { inject })
+            inject.getCall(0).args[0].should.eql({ method: 'POST', url: '/api/v1/teams/team1/schemas', payload: { name: 'temperature', groupId: 'g1' } })
+            inject.getCalls().some(c => c.args[0].url.includes('/groups')).should.be.false()
         })
 
-        it('creates a group that does not exist yet', async function () {
-            inject.onCall(0).resolves(groupList)
-            inject.onCall(1).resolves(reply(200, { id: 'g2', name: 'Lines', schemaCount: 0 }))
-            inject.onCall(2).resolves(reply(200, created))
-            inject.resolves(reply(200, created))
-            await tool.handler({ teamId: 'team1', name: 'temperature', group: 'Lines' }, { inject })
-            inject.getCall(1).args[0].should.eql({ method: 'POST', url: '/api/v1/teams/team1/schemas/groups', payload: { name: 'Lines' } })
-            inject.getCall(2).args[0].payload.should.eql({ name: 'temperature', groupId: 'g2' })
+        it('takes a group id, not a group name', function () {
+            should.not.exist(tool.inputSchema.group)
+            tool.inputSchema.groupId.safeParse('Sensor lines').success.should.be.false()
+            tool.inputSchema.groupId.safeParse(null).success.should.be.true()
         })
 
-        it('deletes the group it created when the schema cannot be created', async function () {
-            const conflict = reply(409, { code: 'name_conflict', error: 'The name is already in use in this team' })
-            inject.onCall(0).resolves(groupList)
-            inject.onCall(1).resolves(reply(200, { id: 'g2', name: 'Lines', schemaCount: 0 }))
-            inject.onCall(2).resolves(conflict)
-            inject.onCall(3).resolves(reply(200, { status: 'okay' }))
-            const response = await tool.handler({ teamId: 'team1', name: 'temperature', group: 'Lines' }, { inject })
-            inject.getCall(3).args[0].should.eql({ method: 'DELETE', url: '/api/v1/teams/team1/schemas/groups/g2' })
-            response.should.equal(conflict)
+        it('returns the API error for a group that is not in the team', async function () {
+            const invalid = reply(400, { code: 'invalid_group', error: 'The schema group does not exist in this team' })
+            inject.onCall(0).resolves(invalid)
+            const response = await tool.handler({ teamId: 'team1', name: 'temperature', groupId: 'g9' }, { inject })
+            inject.calledOnce.should.be.true()
+            response.should.equal(invalid)
         })
 
         it('returns the error for a document with an external $ref', async function () {
@@ -316,7 +307,7 @@ describe('MCP JSON Schema Tools', function () {
             inject.onCall(0).resolves(reply(200, schema))
             inject.onCall(1).resolves(reply(200, schema))
             inject.resolves(reply(200, schema))
-            await tool.handler({ teamId: 'team1', schemaId: 's1', name: 'renamed', group: null }, { inject })
+            await tool.handler({ teamId: 'team1', schemaId: 's1', name: 'renamed', groupId: null }, { inject })
             inject.getCall(1).args[0].should.eql({ method: 'PUT', url: '/api/v1/teams/team1/schemas/s1', payload: { name: 'renamed', groupId: null } })
             inject.getCalls().some(c => c.args[0].url.endsWith('/draft') && c.args[0].method !== 'GET').should.be.false()
         })
