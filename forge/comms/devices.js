@@ -8,6 +8,7 @@ const { v4: uuidv4 } = require('uuid')
 
 const noop = () => {}
 const DEFAULT_TIMEOUT = 10000
+const EDITOR_TUNNEL_RESTART_INTERVAL = 10000
 const { filterAccessibleMCPServerFeatures } = require('../services/expert.js')
 
 // declare command and response monitor types (and freeze them)
@@ -73,6 +74,8 @@ class DeviceCommsHandler {
         this.deviceResourcesHeartbeats = {}
         /** @type {Object.<string, typeof CommandResponseMonitor>} */
         this.inFlightCommands = {}
+        /** @type {Map<string, number>} when each device was last asked to restart its editor tunnel */
+        this.editorTunnelRestarts = new Map()
         this.deviceLogHeartbeatInterval = -1
         this.deviceResourcesHeartbeatInterval = -1
 
@@ -359,7 +362,23 @@ class DeviceCommsHandler {
                 } else {
                     sendUpdateReason = undefined
                 }
-                this.app.log.info({ msg: 'Device status update', device: deviceId, team: teamId, sendUpdateCommand, sendUpdateReason, responseTime: Date.now() - startTime })
+
+                // The editor is enabled but no instance of the platform has the device's tunnel.
+                // This happens when the device fails to reconnect after a platform restart.
+                // Ask it to start the tunnel again, using the same token so open editors can reconnect.
+                // Agents report status every 60s; the interval stops a device that sends status faster
+                // from turning each message into a command.
+                const editorTunnelDown = device.mode === 'developer' && !!device.editorToken && !device.editorConnected && payload.state === 'running'
+                if (!editorTunnelDown) {
+                    this.editorTunnelRestarts.delete(deviceId)
+                }
+                const restartEditorTunnel = editorTunnelDown && Date.now() - (this.editorTunnelRestarts.get(deviceId) || 0) >= EDITOR_TUNNEL_RESTART_INTERVAL
+                if (restartEditorTunnel) {
+                    this.enableEditor(teamId, deviceId, device.editorToken).catch(err => {
+                        this.app.log.info({ msg: 'Device editor tunnel restart failed', device: deviceId, team: teamId, err: err.message })
+                    })
+                }
+                this.app.log.info({ msg: 'Device status update', device: deviceId, team: teamId, sendUpdateCommand, sendUpdateReason, restartEditorTunnel, responseTime: Date.now() - startTime })
             } catch (err) {
                 this.app.log.info({ msg: 'Device status update error', device: deviceId, team: teamId, responseTime: Date.now() - startTime, err: err.message })
                 // Not a JSON payload - ignore
@@ -586,6 +605,8 @@ class DeviceCommsHandler {
      * @param {String} deviceId Device id
      */
     async enableEditor (teamId, deviceId, token) {
+        // Recorded for every caller so a status update that arrives before the tunnel connects does not send it again
+        this.editorTunnelRestarts.set(deviceId, Date.now())
         // * Enable Device Editor (Step 5) - (forge->device:MQTT) send command "startEditor" and the token in the payload
         return await this.sendCommandAwaitReply(teamId, deviceId, 'startEditor', { token }) // returns true if successful
     }

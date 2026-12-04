@@ -74,6 +74,7 @@ module.exports = async function (app) {
         if (!customCatalogsEnabledForTeam) {
             delete project.settings?.palette?.npmrc
             delete project.settings?.palette?.catalogue
+            delete project.template?.settings?.palette?.npmrc
         } else {
             if ((!request.teamMembership && request.session.User.admin) || request.teamMembership.role < Roles.Owner || request.project.ProjectTemplate.policy?.palette?.npmrc === false) {
                 if (project.settings?.palette?.npmrc !== undefined) {
