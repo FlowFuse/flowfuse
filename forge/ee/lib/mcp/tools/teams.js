@@ -166,7 +166,7 @@ module.exports = [
         title: 'Delete Team NPM Package',
         description: `FlowFuse platform automation tool:
             Permanently deletes one of a team's private npm packages (a Custom Node package), including every published version. This cannot be undone; the package would have to be published again.
-            Confirm with the user before calling this. Hosted and remote instances that already have the package installed keep their copy, but nothing can install it again afterwards. Use platform_get_team_bill_of_materials first to see which instances use it, and tell the user.
+            Confirm with the user before calling this. Deleting a package does not remove it from the hosted and remote instances that have it installed, but those instances will fail to start the next time they restart, because the package can no longer be installed. Use platform_get_team_bill_of_materials first to see which instances use it, tell the user, and suggest removing the package from them before deleting it.
             packageName is the package as listed by platform_list_team_npm_packages, either the full name ("@flowfuse-<teamId>/my-node") or just the part after the scope ("my-node"). A name scoped to anything other than this team is rejected.
             Only team owners can delete packages. Replies { status: "okay" } on success. "Not Found" means the package does not exist, the team does not exist, or the npm registry is not available to the team (not enabled for its plan, or not enabled on the platform), so repeating a call is harmless. "NPM not configured" means the registry is enabled but the platform has no registry address set.`,
         // destructiveHint: every version of the package is removed from the registry for good.
