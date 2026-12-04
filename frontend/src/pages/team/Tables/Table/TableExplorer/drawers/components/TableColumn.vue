@@ -67,6 +67,9 @@
                 <XMarkIcon class="ff-icon ff-icon-sm cursor-pointer text-gray-600" />
             </span>
         </div>
+        <div v-if="hasFixedDefaultOnPrimaryKey" class="col-span-12 text-xs text-yellow-600" data-el="primary-key-default-warning">
+            Every row needs its own primary key, so only one row will be able to use this default value.
+        </div>
     </div>
 </template>
 
@@ -233,6 +236,15 @@ export default defineComponent({
         cantHaveDefault () {
             return Object.prototype.hasOwnProperty.call(this.typeRestrictions, this.localColumn.type) &&
                 Object.prototype.hasOwnProperty.call(this.typeRestrictions[this.localColumn.type], 'default')
+        },
+        // a key column whose default is the same value every time: fine for one row, a duplicate key for the next.
+        // The predefined defaults (today, now) change from one insert to the next, so they are left alone
+        hasFixedDefaultOnPrimaryKey () {
+            const { primaryKey, hasDefault, default: value, type } = this.localColumn
+            if (!primaryKey || !hasDefault || !value) {
+                return false
+            }
+            return !this.predefinedDefaultValues[type]?.values.some(option => option.value === value)
         },
         hasPreDefinedDefaultValues () {
             return Object.prototype.hasOwnProperty.call(this.predefinedDefaultValues, this.localColumn.type)
