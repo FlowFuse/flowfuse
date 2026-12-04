@@ -251,4 +251,36 @@ describe('Tables: helper lib for pg', function () {
             await pgLib.getTableDataPage(client, { schema: 'public', tableName: 't' }, { sort: 'name' }).should.be.rejectedWith(broken)
         })
     })
+
+    describe('createTableQuery', function () {
+        const table = { schema: 'public', tableName: 't' }
+
+        it('should leave a table without a primary key when no column is marked', function () {
+            pgLib.createTableQuery(table, [{ name: 'id', type: 'bigserial' }, { name: 'label', type: 'text', nullable: true }])
+                .should.equal('CREATE TABLE IF NOT EXISTS "public"."t" (\n"id" bigserial NOT NULL ,\n"label" text  \n)')
+        })
+
+        it('should make the marked column the primary key', function () {
+            pgLib.createTableQuery(table, [{ name: 'id', type: 'bigserial', primaryKey: true }, { name: 'label', type: 'text', default: 'none' }])
+                .should.equal('CREATE TABLE IF NOT EXISTS "public"."t" (\n"id" bigserial NOT NULL ,\n"label" text NOT NULL DEFAULT \'none\',\nPRIMARY KEY ("id")\n)')
+        })
+
+        it('should escape the name of the primary key column', function () {
+            pgLib.createTableQuery(table, [{ name: 'my "id"', type: 'bigint', primaryKey: true }])
+                .should.equal('CREATE TABLE IF NOT EXISTS "public"."t" (\n"my ""id""" bigint NOT NULL ,\nPRIMARY KEY ("my ""id""")\n)')
+        })
+
+        it('should leave out a column with no name or type, and its primary key with it', function () {
+            pgLib.createTableQuery(table, [{ name: 'id', type: 'bigint', default: '1' }, { name: '', type: 'bigint', primaryKey: true }])
+                .should.equal('CREATE TABLE IF NOT EXISTS "public"."t" (\n"id" bigint NOT NULL DEFAULT 1\n)')
+        })
+
+        it('should create a table with no columns', function () {
+            pgLib.createTableQuery(table, []).should.equal('CREATE TABLE IF NOT EXISTS "public"."t" (\n)')
+        })
+
+        it('should refuse a type tables cannot be created with', function () {
+            should(() => pgLib.createTableQuery(table, [{ name: 'c', type: 'varchar' }])).throw('Unsupported column type')
+        })
+    })
 })

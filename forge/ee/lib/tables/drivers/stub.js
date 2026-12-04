@@ -56,8 +56,8 @@ module.exports = {
     },
     getTable: async function (team, databaseId, tableName) {
         return [
-            { name: 'id', type: 'integer', nullable: false, default: null, maxLength: null, generated: false },
-            { name: 'name', type: 'text', nullable: true, default: null, maxLength: 255, generated: false }
+            { name: 'id', type: 'integer', nullable: false, default: null, maxLength: null, generated: false, primaryKey: true },
+            { name: 'name', type: 'text', nullable: true, default: null, maxLength: 255, generated: false, primaryKey: false }
         ]
     },
     getTableData: async function (team, databaseId, table, paginationOptions) {
