@@ -10,6 +10,21 @@ const noop = () => {}
 const DEFAULT_TIMEOUT = 10000
 const EDITOR_TUNNEL_RESTART_INTERVAL = 10000
 const EDITOR_TUNNEL_RESTART_MAX_FAILURES = 5
+const EDITOR_TUNNEL_DOWN_GRACE = 30000
+// An agent's own tunnel attempt at startup takes up to about 12s
+const EDITOR_TUNNEL_AGENT_STARTUP = 20
+// Agents from this version retry their own editor tunnel (device-agent#813)
+const EDITOR_TUNNEL_SELF_RETRY_AGENT = '4.3.1'
+
+/**
+ * Whether a device agent retries its own editor tunnel when it fails to connect
+ * @param {string} agentVersion the agentVersion from a device status update
+ */
+function agentRetriesEditorTunnel (agentVersion) {
+    const version = SemVer.coerce(agentVersion)
+    return !!version && SemVer.gte(version, EDITOR_TUNNEL_SELF_RETRY_AGENT)
+}
+
 const { filterAccessibleMCPServerFeatures } = require('../services/expert.js')
 
 // declare command and response monitor types (and freeze them)
@@ -367,22 +382,44 @@ class DeviceCommsHandler {
                 // The editor is enabled but no instance of the platform has the device's tunnel.
                 // This happens when the device fails to reconnect after a platform restart.
                 // Ask it to start the tunnel again, using the same token so open editors can reconnect.
-                // Agents report status every 60s; the interval stops a device that sends status faster
-                // from turning each message into a command.
-                // A device that does not answer, or that drops its MQTT connection and sends a fresh status
-                // each time it is asked, would otherwise be asked again every interval. The interval
-                // doubles with each failed request, and after EDITOR_TUNNEL_RESTART_MAX_FAILURES in a row
-                // the platform stops asking. A device only gets here while it is online and reporting
-                // status, so further requests are unlikely to succeed and each one can disrupt it.
-                // It is asked again once the tunnel connects, the editor is disabled, a user enables
-                // the editor, or this platform instance restarts.
-                const editorTunnelDown = device.mode === 'developer' && !!device.editorToken && !device.editorConnected && payload.state === 'running'
-                if (!editorTunnelDown) {
+                //
+                // Only ask once the tunnel has been down for EDITOR_TUNNEL_DOWN_GRACE, seen on an earlier
+                // status update with Node-RED running. When Node-RED starts, the agent starts its own tunnel
+                // and sends a status update straight away. A startEditor that arrives while that tunnel is
+                // still connecting crashes the agent (it closes the connecting socket and the error is
+                // unhandled), and on restart it does the same again. A status update with Node-RED not
+                // running (the first one after an agent starts), or from an agent that started less than
+                // EDITOR_TUNNEL_AGENT_STARTUP seconds ago, starts the wait again.
+                // Agents from EDITOR_TUNNEL_SELF_RETRY_AGENT retry by themselves, so they are never asked.
+                //
+                // Requests that fail back off: the interval doubles with each failure, and after
+                // EDITOR_TUNNEL_RESTART_MAX_FAILURES in a row the platform stops asking. It asks again once
+                // the tunnel connects, the editor is disabled, a user enables the editor, or this platform
+                // instance restarts.
+                let restartEditorTunnel = false
+                const editorEnabled = device.mode === 'developer' && !!device.editorToken
+                if (!editorEnabled || device.editorConnected) {
                     this.editorTunnelRestarts.delete(deviceId)
+                } else if (payload.state !== 'running' || payload.health?.uptime < EDITOR_TUNNEL_AGENT_STARTUP) {
+                    const entry = this.editorTunnelRestarts.get(deviceId)
+                    if (entry) {
+                        entry.downSince = null
+                    }
+                } else {
+                    let entry = this.editorTunnelRestarts.get(deviceId)
+                    if (!entry) {
+                        entry = { downSince: null, lastAttempt: 0, failures: 0 }
+                        this.editorTunnelRestarts.set(deviceId, entry)
+                    }
+                    const now = Date.now()
+                    if (!entry.downSince) {
+                        entry.downSince = now
+                    }
+                    restartEditorTunnel = !agentRetriesEditorTunnel(payload.agentVersion) &&
+                        now - entry.downSince >= EDITOR_TUNNEL_DOWN_GRACE &&
+                        entry.failures < EDITOR_TUNNEL_RESTART_MAX_FAILURES &&
+                        now - entry.lastAttempt >= this.editorTunnelRestartInterval(deviceId)
                 }
-                const restartEditorTunnel = editorTunnelDown &&
-                    (this.editorTunnelRestarts.get(deviceId)?.failures || 0) < EDITOR_TUNNEL_RESTART_MAX_FAILURES &&
-                    Date.now() - (this.editorTunnelRestarts.get(deviceId)?.lastAttempt || 0) >= this.editorTunnelRestartInterval(deviceId)
                 if (restartEditorTunnel) {
                     this.enableEditor(teamId, deviceId, device.editorToken, { retry: true }).catch(err => {
                         const failures = this.editorTunnelRestarts.get(deviceId)?.failures || 0
@@ -622,15 +659,18 @@ class DeviceCommsHandler {
     async enableEditor (teamId, deviceId, token, { retry = false } = {}) {
         // Recorded for every caller so a status update that arrives before the tunnel connects does not send it again.
         // An automatic retry keeps the failure count; any other caller (a user enabling the editor) starts it again.
-        const failures = retry ? (this.editorTunnelRestarts.get(deviceId)?.failures || 0) : 0
-        this.editorTunnelRestarts.set(deviceId, { lastAttempt: Date.now(), failures })
+        const previous = this.editorTunnelRestarts.get(deviceId)
+        const failures = retry ? (previous?.failures || 0) : 0
+        this.editorTunnelRestarts.set(deviceId, { downSince: previous?.downSince || null, lastAttempt: Date.now(), failures })
         try {
             // * Enable Device Editor (Step 5) - (forge->device:MQTT) send command "startEditor" and the token in the payload
             const result = await this.sendCommandAwaitReply(teamId, deviceId, 'startEditor', { token }) // returns true if successful
-            // The entry is gone if a status update has since reported the tunnel connected
+            // The entry is gone if a status update has since reported the tunnel connected.
+            // The tunnel was just restarted, so if it drops again the wait starts again.
             const entry = this.editorTunnelRestarts.get(deviceId)
             if (entry) {
                 entry.failures = 0
+                entry.downSince = null
             }
             return result
         } catch (err) {
