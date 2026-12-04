@@ -95,6 +95,7 @@ describe('DeletePackage dialog', () => {
         expect(mocks.teamAPI.getDependencies).toHaveBeenCalledWith('team1')
         expect(wrapper.find('[data-el="loading"]').exists()).toBe(false)
         expect(wrapper.get('[data-el="notice"]').text()).toContain('installed on 2 Instances')
+        expect(wrapper.get('[data-el="notice"]').text()).toContain('will fail to start the next time they restart')
         const versions = wrapper.findAll('[data-el="versions-list"]')
         expect(versions).toHaveLength(1)
         expect(versions[0].attributes('data-version')).toBe('1.0.0')
@@ -116,7 +117,7 @@ describe('DeletePackage dialog', () => {
         await flushPromises()
 
         expect(mocks.teamAPI.getDependencies).not.toHaveBeenCalled()
-        expect(wrapper.get('[data-el="notice"]').text()).toContain("doesn't remove it from the Hosted and Remote Instances")
+        expect(wrapper.get('[data-el="notice"]').text()).toContain('will fail to start the next time they restart')
     })
 
     test('shows the general warning when the Bill of Materials cannot be loaded', async () => {
@@ -124,7 +125,7 @@ describe('DeletePackage dialog', () => {
         const { wrapper } = mountDialog()
         await flushPromises()
 
-        expect(wrapper.get('[data-el="notice"]').text()).toContain("doesn't remove it from the Hosted and Remote Instances")
+        expect(wrapper.get('[data-el="notice"]').text()).toContain('will fail to start the next time they restart')
         expect(wrapper.find('[data-el="versions-list"]').exists()).toBe(false)
     })
 

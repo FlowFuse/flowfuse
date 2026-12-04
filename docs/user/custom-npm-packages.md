@@ -101,9 +101,12 @@ using the menu next to the package and choosing "Delete package". Deleting a pac
 removes it and all of its versions from the team's catalogue, and can't be undone, so
 you'll be asked to type the full package name to confirm.
 
-If your team has the Bill of Materials feature, the confirmation also lists the Hosted
-and Remote Instances that have the package installed. Deleting a package doesn't remove
-it from those Instances, but they won't be able to install it again.
+Deleting a package doesn't remove it from the Hosted and Remote Instances that have it
+installed, but those Instances will fail to start the next time they restart, because
+the package can no longer be installed. Remove the package from them before deleting it.
+
+If your team has the Bill of Materials feature, the confirmation lists the Instances
+that have the package installed.
 
 Every deleted package is recorded in the team's Audit Log.
 

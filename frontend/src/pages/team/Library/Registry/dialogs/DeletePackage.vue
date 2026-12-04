@@ -10,7 +10,7 @@
                 <template v-if="usage">
                     <template v-if="usageCount">
                         <notice-banner
-                            :text="`It is installed on ${usageCount} ${pluralize('Instance', usageCount)}. Deleting it doesn't remove it from them, but they won't be able to install it again.`"
+                            :text="`It is installed on ${usageCount} ${pluralize('Instance', usageCount)}. Deleting it doesn't remove it from them, but they will fail to start the next time they restart, because the package can no longer be installed.`"
                         />
                         <div class="mt-3">
                             <versions-list
@@ -27,7 +27,7 @@
                 </template>
                 <notice-banner
                     v-else
-                    text="Deleting a package doesn't remove it from the Hosted and Remote Instances that already have it installed, but they won't be able to install it again."
+                    text="Hosted and Remote Instances that have this package installed will fail to start the next time they restart, because the package can no longer be installed."
                 />
             </div>
 
