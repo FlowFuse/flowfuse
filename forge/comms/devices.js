@@ -9,6 +9,7 @@ const { v4: uuidv4 } = require('uuid')
 const noop = () => {}
 const DEFAULT_TIMEOUT = 10000
 const EDITOR_TUNNEL_RESTART_INTERVAL = 10000
+const EDITOR_TUNNEL_RESTART_MAX_FAILURES = 5
 const { filterAccessibleMCPServerFeatures } = require('../services/expert.js')
 
 // declare command and response monitor types (and freeze them)
@@ -74,7 +75,7 @@ class DeviceCommsHandler {
         this.deviceResourcesHeartbeats = {}
         /** @type {Object.<string, typeof CommandResponseMonitor>} */
         this.inFlightCommands = {}
-        /** @type {Map<string, number>} when each device was last asked to restart its editor tunnel */
+        /** @type {Map<string, { lastAttempt: number, failures: number }>} when each device was last asked to start its editor tunnel, and how many of those requests in a row have failed */
         this.editorTunnelRestarts = new Map()
         this.deviceLogHeartbeatInterval = -1
         this.deviceResourcesHeartbeatInterval = -1
@@ -368,14 +369,28 @@ class DeviceCommsHandler {
                 // Ask it to start the tunnel again, using the same token so open editors can reconnect.
                 // Agents report status every 60s; the interval stops a device that sends status faster
                 // from turning each message into a command.
+                // A device that does not answer, or that drops its MQTT connection and sends a fresh status
+                // each time it is asked, would otherwise be asked again every interval. The interval
+                // doubles with each failed request, and after EDITOR_TUNNEL_RESTART_MAX_FAILURES in a row
+                // the platform stops asking. A device only gets here while it is online and reporting
+                // status, so further requests are unlikely to succeed and each one can disrupt it.
+                // It is asked again once the tunnel connects, the editor is disabled, a user enables
+                // the editor, or this platform instance restarts.
                 const editorTunnelDown = device.mode === 'developer' && !!device.editorToken && !device.editorConnected && payload.state === 'running'
                 if (!editorTunnelDown) {
                     this.editorTunnelRestarts.delete(deviceId)
                 }
-                const restartEditorTunnel = editorTunnelDown && Date.now() - (this.editorTunnelRestarts.get(deviceId) || 0) >= EDITOR_TUNNEL_RESTART_INTERVAL
+                const restartEditorTunnel = editorTunnelDown &&
+                    (this.editorTunnelRestarts.get(deviceId)?.failures || 0) < EDITOR_TUNNEL_RESTART_MAX_FAILURES &&
+                    Date.now() - (this.editorTunnelRestarts.get(deviceId)?.lastAttempt || 0) >= this.editorTunnelRestartInterval(deviceId)
                 if (restartEditorTunnel) {
-                    this.enableEditor(teamId, deviceId, device.editorToken).catch(err => {
-                        this.app.log.info({ msg: 'Device editor tunnel restart failed', device: deviceId, team: teamId, err: err.message })
+                    this.enableEditor(teamId, deviceId, device.editorToken, { retry: true }).catch(err => {
+                        const failures = this.editorTunnelRestarts.get(deviceId)?.failures || 0
+                        if (failures >= EDITOR_TUNNEL_RESTART_MAX_FAILURES) {
+                            this.app.log.warn({ msg: 'Device editor tunnel restart abandoned', device: deviceId, team: teamId, failures, err: err.message })
+                        } else {
+                            this.app.log.info({ msg: 'Device editor tunnel restart failed', device: deviceId, team: teamId, failures, nextRetry: this.editorTunnelRestartInterval(deviceId), err: err.message })
+                        }
                     })
                 }
                 this.app.log.info({ msg: 'Device status update', device: deviceId, team: teamId, sendUpdateCommand, sendUpdateReason, restartEditorTunnel, responseTime: Date.now() - startTime })
@@ -604,11 +619,38 @@ class DeviceCommsHandler {
      * @param {String} teamId Team id of the device
      * @param {String} deviceId Device id
      */
-    async enableEditor (teamId, deviceId, token) {
-        // Recorded for every caller so a status update that arrives before the tunnel connects does not send it again
-        this.editorTunnelRestarts.set(deviceId, Date.now())
-        // * Enable Device Editor (Step 5) - (forge->device:MQTT) send command "startEditor" and the token in the payload
-        return await this.sendCommandAwaitReply(teamId, deviceId, 'startEditor', { token }) // returns true if successful
+    async enableEditor (teamId, deviceId, token, { retry = false } = {}) {
+        // Recorded for every caller so a status update that arrives before the tunnel connects does not send it again.
+        // An automatic retry keeps the failure count; any other caller (a user enabling the editor) starts it again.
+        const failures = retry ? (this.editorTunnelRestarts.get(deviceId)?.failures || 0) : 0
+        this.editorTunnelRestarts.set(deviceId, { lastAttempt: Date.now(), failures })
+        try {
+            // * Enable Device Editor (Step 5) - (forge->device:MQTT) send command "startEditor" and the token in the payload
+            const result = await this.sendCommandAwaitReply(teamId, deviceId, 'startEditor', { token }) // returns true if successful
+            // The entry is gone if a status update has since reported the tunnel connected
+            const entry = this.editorTunnelRestarts.get(deviceId)
+            if (entry) {
+                entry.failures = 0
+            }
+            return result
+        } catch (err) {
+            const entry = this.editorTunnelRestarts.get(deviceId)
+            if (entry) {
+                entry.failures++
+            }
+            throw err
+        }
+    }
+
+    /**
+     * How long to wait after asking a device to start its editor tunnel before asking again.
+     * Doubles with each request in a row that failed.
+     * @param {String} deviceId Device id
+     * @returns {number} milliseconds
+     */
+    editorTunnelRestartInterval (deviceId) {
+        const failures = this.editorTunnelRestarts.get(deviceId)?.failures || 0
+        return EDITOR_TUNNEL_RESTART_INTERVAL * 2 ** failures
     }
 
     /**
