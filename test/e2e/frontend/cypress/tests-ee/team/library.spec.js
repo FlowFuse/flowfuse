@@ -219,7 +219,7 @@ describe('FlowFuse - Library', () => {
 
             cy.get('[data-el="platform-dialog"]').should('be.visible').within(() => {
                 // the test team doesn't have the Bill of Materials, so it shows the general warning
-                cy.contains("doesn't remove it from the Hosted and Remote Instances")
+                cy.contains('will fail to start the next time they restart')
                 cy.get('[data-action="dialog-confirm"]').should('be.disabled')
 
                 cy.get('[data-form="delete-package-name"] input').type('node-red-example')
