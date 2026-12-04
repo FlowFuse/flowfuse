@@ -218,6 +218,10 @@ const Permissions = {
     'team:database:create': { description: 'Create a new database for the team', role: Roles.Owner, access: 'write' },
     'team:database:delete': { description: 'Delete the team database', role: Roles.Owner, access: 'write' },
     'team:database:list': { description: 'List the team databases', role: Roles.Member, access: 'read' },
+    'team:timeseries:create': { description: 'Create the team time-series database', role: Roles.Owner, access: 'write' },
+    'team:timeseries:edit': { description: 'Rename the team time-series database or rotate its credentials', role: Roles.Owner, access: 'write' },
+    'team:timeseries:delete': { description: 'Delete the team time-series database', role: Roles.Owner, access: 'write' },
+    'team:timeseries:list': { description: 'View the team time-series database', role: Roles.Member, access: 'read' },
 
     // Team Data Schemas
     'team:schema:list': { description: 'List and read the team data schemas', role: Roles.Viewer, access: 'read' },

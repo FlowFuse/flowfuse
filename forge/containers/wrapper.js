@@ -332,6 +332,66 @@ module.exports = {
             throw new Error('Driver does not implement Broker API ')
         }
     },
+    // Time-series Database API
+    supportsTimeseries: () => {
+        return typeof this._driver?.createTimeseriesDatabase === 'function'
+    },
+    createTimeseriesDatabase: async (database, options) => {
+        if (this._driver.createTimeseriesDatabase) {
+            return this._driver.createTimeseriesDatabase(database, options)
+        } else {
+            throw new Error('Driver does not implement time-series API')
+        }
+    },
+    removeTimeseriesDatabase: async (database) => {
+        if (this._driver.removeTimeseriesDatabase) {
+            return this._driver.removeTimeseriesDatabase(database)
+        } else {
+            throw new Error('Driver does not implement time-series API')
+        }
+    },
+    suspendTimeseriesDatabase: async (database) => {
+        if (this._driver.suspendTimeseriesDatabase) {
+            return this._driver.suspendTimeseriesDatabase(database)
+        } else {
+            throw new Error('Driver does not implement time-series API')
+        }
+    },
+    resumeTimeseriesDatabase: async (database) => {
+        if (this._driver.resumeTimeseriesDatabase) {
+            return this._driver.resumeTimeseriesDatabase(database)
+        } else {
+            throw new Error('Driver does not implement time-series API')
+        }
+    },
+    rotateTimeseriesCredentials: async (database, credentials) => {
+        if (this._driver.rotateTimeseriesCredentials) {
+            return this._driver.rotateTimeseriesCredentials(database, credentials)
+        } else {
+            throw new Error('Driver does not implement time-series API')
+        }
+    },
+    upgradeTimeseriesDatabase: async (database, image) => {
+        if (this._driver.upgradeTimeseriesDatabase) {
+            return this._driver.upgradeTimeseriesDatabase(database, image)
+        } else {
+            throw new Error('Driver does not implement time-series API')
+        }
+    },
+    listTimeseriesDatabases: async () => {
+        if (this._driver.listTimeseriesDatabases) {
+            return this._driver.listTimeseriesDatabases()
+        } else {
+            throw new Error('Driver does not implement time-series API')
+        }
+    },
+    getTimeseriesDatabaseState: async (database) => {
+        if (this._driver.getTimeseriesDatabaseState) {
+            return this._driver.getTimeseriesDatabaseState(database)
+        } else {
+            throw new Error('Driver does not implement time-series API')
+        }
+    },
     resources: async (project) => {
         if (this._driver.resources) {
             return this._driver.resources(project)
