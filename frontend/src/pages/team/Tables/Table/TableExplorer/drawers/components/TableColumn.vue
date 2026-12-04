@@ -28,7 +28,7 @@
                 </template>
             </ff-combobox>
         </div>
-        <div class="col-section flex gap-1 col-span-4">
+        <div class="col-section flex gap-1 col-span-3">
             <ff-checkbox v-model="localColumn.hasDefault" :disabled="cantHaveDefault" />
             <ff-text-input
                 v-if="!hasPreDefinedDefaultValues"
@@ -57,7 +57,10 @@
             />
         </div>
         <div class="col-section col-span-1">
-            <ff-checkbox v-model="localColumn.nullable" :disabled="cantBeNull" />
+            <ff-checkbox v-model="localColumn.primaryKey" data-el="primary-key" />
+        </div>
+        <div class="col-section col-span-1">
+            <ff-checkbox v-model="localColumn.nullable" :disabled="cantBeNull" data-el="nullable" />
         </div>
         <div class="col-section col-span-1 flex items-center justify-end">
             <span v-ff-tooltip:left="'Remove'" @click="$emit('remove')">
@@ -82,7 +85,7 @@ export default defineComponent({
             required: true
         }
     },
-    emits: ['update:column', 'remove'],
+    emits: ['update:column', 'remove', 'primary-key'],
     data () {
         return {
             typeOptions: [
@@ -220,6 +223,10 @@ export default defineComponent({
             return errors
         },
         cantBeNull () {
+            // a primary key column always holds a value
+            if (this.localColumn.primaryKey) {
+                return true
+            }
             return Object.prototype.hasOwnProperty.call(this.typeRestrictions, this.localColumn.type) &&
                 Object.prototype.hasOwnProperty.call(this.typeRestrictions[this.localColumn.type], 'nullable')
         },
@@ -238,6 +245,13 @@ export default defineComponent({
         'localColumn.hasDefault' (newValue) {
             if (newValue === false) {
                 this.localColumn.default = null
+            }
+        },
+        'localColumn.primaryKey' (newValue) {
+            if (newValue) {
+                this.localColumn.nullable = false
+                // lets the form take the key away from the column that had it
+                this.$emit('primary-key')
             }
         },
         'localColumn.type' () {
