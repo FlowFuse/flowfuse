@@ -24,11 +24,6 @@ function versionPath (schemaId, version) {
     return version === 'draft' ? `/${schemaId}/draft` : `/${schemaId}/versions/${encodeURIComponent(version)}`
 }
 
-// Group names are stored trimmed
-function findGroup (groups, name) {
-    return groups.find(group => group.name === name.trim())
-}
-
 function result (statusCode, body) {
     return { statusCode, json: () => body }
 }
@@ -196,7 +191,7 @@ module.exports = [
         inputSchema: {
             teamId: teamIdSchema,
             ...searchQuery,
-            group: z.string().min(1).optional().describe('Only the schemas in the group with this name, or `none` for the schemas without a group'),
+            groupId: groupIdSchema.optional().describe('Only the schemas in this group, by its id from the groups this tool returns, or `none` for the schemas without a group'),
             ...basePagination
         },
         outputSchema: {
@@ -210,22 +205,11 @@ module.exports = [
             if (groupsResponse.statusCode >= 400) {
                 return groupsResponse
             }
-            const groups = groupsResponse.json().groups
-            const query = { query: args.query, cursor: args.cursor, limit: args.limit }
-            if (args.group === 'none') {
-                query.groupId = 'none'
-            } else if (args.group !== undefined) {
-                const group = findGroup(groups, args.group)
-                if (!group) {
-                    return toolError(400, 'invalid_group', `There is no schema group named "${args.group}" in this team`)
-                }
-                query.groupId = group.id
-            }
-            const response = await inject({ method: 'GET', url: appendQuery(schemasUrl(args.teamId), query, ['query', 'groupId', 'cursor', 'limit']) })
+            const response = await inject({ method: 'GET', url: appendQuery(schemasUrl(args.teamId), args, ['query', 'groupId', 'cursor', 'limit']) })
             if (response.statusCode >= 400) {
                 return response
             }
-            return result(response.statusCode, { ...response.json(), groups })
+            return result(response.statusCode, { ...response.json(), groups: groupsResponse.json().groups })
         }
     },
     {
