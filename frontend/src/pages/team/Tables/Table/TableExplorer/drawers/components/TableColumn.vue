@@ -28,7 +28,7 @@
                 </template>
             </ff-combobox>
         </div>
-        <div class="col-section flex gap-1 col-span-4">
+        <div class="col-section flex gap-1 col-span-3">
             <ff-checkbox v-model="localColumn.hasDefault" :disabled="cantHaveDefault" />
             <ff-text-input
                 v-if="!hasPreDefinedDefaultValues"
@@ -57,12 +57,18 @@
             />
         </div>
         <div class="col-section col-span-1">
-            <ff-checkbox v-model="localColumn.nullable" :disabled="cantBeNull" />
+            <ff-checkbox v-model="localColumn.primaryKey" data-el="primary-key" />
+        </div>
+        <div class="col-section col-span-1">
+            <ff-checkbox v-model="localColumn.nullable" :disabled="cantBeNull" data-el="nullable" />
         </div>
         <div class="col-section col-span-1 flex items-center justify-end">
             <span v-ff-tooltip:left="'Remove'" @click="$emit('remove')">
                 <XMarkIcon class="ff-icon ff-icon-sm cursor-pointer text-gray-600" />
             </span>
+        </div>
+        <div v-if="hasFixedDefaultOnPrimaryKey" class="col-span-12 text-xs text-yellow-600" data-el="primary-key-default-warning">
+            Every row needs its own primary key, so only one row will be able to use this default value.
         </div>
     </div>
 </template>
@@ -82,7 +88,7 @@ export default defineComponent({
             required: true
         }
     },
-    emits: ['update:column', 'remove'],
+    emits: ['update:column', 'remove', 'primary-key'],
     data () {
         return {
             typeOptions: [
@@ -220,12 +226,25 @@ export default defineComponent({
             return errors
         },
         cantBeNull () {
+            // a primary key column always holds a value
+            if (this.localColumn.primaryKey) {
+                return true
+            }
             return Object.prototype.hasOwnProperty.call(this.typeRestrictions, this.localColumn.type) &&
                 Object.prototype.hasOwnProperty.call(this.typeRestrictions[this.localColumn.type], 'nullable')
         },
         cantHaveDefault () {
             return Object.prototype.hasOwnProperty.call(this.typeRestrictions, this.localColumn.type) &&
                 Object.prototype.hasOwnProperty.call(this.typeRestrictions[this.localColumn.type], 'default')
+        },
+        // a key column whose default is the same value every time: fine for one row, a duplicate key for the next.
+        // The predefined defaults (today, now) change from one insert to the next, so they are left alone
+        hasFixedDefaultOnPrimaryKey () {
+            const { primaryKey, hasDefault, default: value, type } = this.localColumn
+            if (!primaryKey || !hasDefault || !value) {
+                return false
+            }
+            return !this.predefinedDefaultValues[type]?.values.some(option => option.value === value)
         },
         hasPreDefinedDefaultValues () {
             return Object.prototype.hasOwnProperty.call(this.predefinedDefaultValues, this.localColumn.type)
@@ -238,6 +257,13 @@ export default defineComponent({
         'localColumn.hasDefault' (newValue) {
             if (newValue === false) {
                 this.localColumn.default = null
+            }
+        },
+        'localColumn.primaryKey' (newValue) {
+            if (newValue) {
+                this.localColumn.nullable = false
+                // lets the form take the key away from the column that had it
+                this.$emit('primary-key')
             }
         },
         'localColumn.type' () {
