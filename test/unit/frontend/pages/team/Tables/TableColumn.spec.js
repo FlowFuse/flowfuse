@@ -33,4 +33,17 @@ describe('TableColumn', () => {
         expect(wrapper.vm.cantBeNull).toBe(false)
         expect(wrapper.emitted('primary-key')).toBeUndefined()
     })
+
+    test('warns that a fixed default on the primary key only works for one row', async () => {
+        const warning = wrapper => wrapper.find('[data-el="primary-key-default-warning"]').exists()
+
+        expect(warning(mountColumn({ primaryKey: true, hasDefault: true, default: '5' }).wrapper)).toBe(true)
+        expect(warning(mountColumn({ type: 'date', primaryKey: true, hasDefault: true, default: '2026-01-01' }).wrapper)).toBe(true)
+        // a default that changes from one insert to the next
+        expect(warning(mountColumn({ type: 'date', primaryKey: true, hasDefault: true, default: 'CURRENT_DATE' }).wrapper)).toBe(false)
+        expect(warning(mountColumn({ type: 'timestamptz', primaryKey: true, hasDefault: true, default: 'NOW()' }).wrapper)).toBe(false)
+        // no default, or not the key
+        expect(warning(mountColumn({ primaryKey: true }).wrapper)).toBe(false)
+        expect(warning(mountColumn({ hasDefault: true, default: '5' }).wrapper)).toBe(false)
+    })
 })
