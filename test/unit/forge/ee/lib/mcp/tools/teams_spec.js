@@ -418,20 +418,28 @@ describe('MCP Teams Tools', function () {
             const response = await tool.handler({ teamId: 'team1', packageName: '@flowfuse-team2/my-node' }, { inject })
             inject.called.should.be.false()
             response.statusCode.should.equal(400)
-            response.json().should.have.property('code', 'invalid_package_name')
+            response.json().should.have.property('code', 'invalid_request')
         })
 
-        it('only accepts a package name, with or without a @flowfuse scope', function () {
+        it('accepts a package name with or without the team scope and rejects anything else', function () {
             const { packageName } = tool.inputSchema
-            packageName.safeParse('my-node').success.should.be.true()
-            packageName.safeParse('@flowfuse-team1/my.node_2').success.should.be.true()
-            packageName.safeParse('../members').success.should.be.false()
-            packageName.safeParse('my-node/extra').success.should.be.false()
-            packageName.safeParse('@other/my-node').success.should.be.false()
+            for (const valid of ['my-node', 'my.node_2', '@flowfuse-team1/my.node_2']) {
+                packageName.safeParse(valid).success.should.be.true(`'${valid}' should be accepted`)
+            }
+            for (const invalid of ['', '../members', 'my-node/extra', '@other/my-node', '@flowfuse-/my-node', 'My-Node']) {
+                packageName.safeParse(invalid).success.should.be.false(`'${invalid}' should be rejected`)
+            }
         })
 
         it('passes through an error response', async function () {
             const errorResponse = { statusCode: 404, json: () => ({ code: 'not_found', error: 'Not Found' }) }
+            inject.resolves(errorResponse)
+            const response = await tool.handler({ teamId: 'team1', packageName: 'my-node' }, { inject })
+            response.should.equal(errorResponse)
+        })
+
+        it('passes through a rejection for a team member who is not an owner', async function () {
+            const errorResponse = { statusCode: 403, json: () => ({ code: 'unauthorized', error: 'unauthorized' }) }
             inject.resolves(errorResponse)
             const response = await tool.handler({ teamId: 'team1', packageName: 'my-node' }, { inject })
             response.should.equal(errorResponse)
