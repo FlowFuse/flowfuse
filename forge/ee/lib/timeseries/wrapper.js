@@ -5,11 +5,9 @@
  * provisioning → ready (or error), and can be suspended or deleted. Container driver calls
  * run in the background so routes return straight away.
  *
- * External servers are rows only: the container driver is never called for them. The shared
- * server of `timeseries.shared` is configuration only and has no row.
+ * The shared server of `timeseries.shared` is configuration only and has no row.
  */
-const { parseExternal, connectionFor, sharedConnection, ValidationError } = require('./connection')
-const connectionCheck = require('./connectionCheck')
+const { connectionFor, sharedConnection } = require('./connection')
 const { serverId, generateManagedCredentials } = require('./credentials')
 
 const DEFAULT_IMAGE = 'questdb/questdb:10.2.0'
@@ -71,10 +69,6 @@ class Timeseries {
         return this.containers.supportsTimeseries()
     }
 
-    get externalEnabled () {
-        return this.config.external?.enabled !== false
-    }
-
     get image () {
         return this.config.image || DEFAULT_IMAGE
     }
@@ -126,7 +120,6 @@ class Timeseries {
         await this.ensureNoDatabase(team)
         const database = this.M.TimeseriesDatabase.build({
             name: name || 'Time-series',
-            kind: 'managed',
             state: 'provisioning',
             image: this.image,
             TeamId: team.id
@@ -155,51 +148,14 @@ class Timeseries {
         }
     }
 
-    async createExternal (team, input) {
-        if (!this.externalEnabled) {
-            throw new TimeseriesError('not_supported', 'External time-series databases are disabled on this platform')
-        }
-        const { endpoints, credentials } = parseExternal(input)
-        await this.ensureNoDatabase(team)
-        const database = this.M.TimeseriesDatabase.build({
-            name: input.name || 'Time-series',
-            kind: 'external',
-            state: 'ready',
-            endpoints,
-            meta: {},
-            TeamId: team.id
-        })
-        database.setCredentials(credentials)
-        await database.save()
-        database.Team = team
-        return database
-    }
-
-    async updateExternal (database, input) {
-        if (database.kind !== 'external') {
-            throw new TimeseriesError('invalid_request', 'Only external databases can change their connection')
-        }
-        const { endpoints, credentials } = parseExternal(input)
-        database.endpoints = endpoints
-        database.setCredentials(credentials)
-        if (input.name) {
-            database.name = input.name
-        }
-        await database.save()
-        return database
-    }
-
-    ensureManagedReady (database) {
-        if (database.kind !== 'managed') {
-            throw new TimeseriesError('invalid_request', 'Only managed databases support this')
-        }
+    ensureReady (database) {
         if (database.state !== 'ready') {
             throw new TimeseriesError('not_ready', 'The database is not ready', 409)
         }
     }
 
     async rotateCredentials (database) {
-        this.ensureManagedReady(database)
+        this.ensureReady(database)
         const credentials = generateManagedCredentials(serverId(database.Team))
         await this.setState(database, 'provisioning', 'Rotating credentials')
         this.background(async () => {
@@ -215,10 +171,6 @@ class Timeseries {
     }
 
     async remove (database) {
-        if (database.kind === 'external') {
-            await database.destroy()
-            return
-        }
         await this.setState(database, 'deleting')
         this.background(() => this.deprovision(database))
     }
@@ -240,7 +192,7 @@ class Timeseries {
      */
     async suspendTeam (team, reason = 'team_suspended') {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
-        if (!database || database.kind !== 'managed' || database.state !== 'ready' || !this.canManage) {
+        if (!database || database.state !== 'ready' || !this.canManage) {
             return
         }
         await this.containers.suspendTimeseriesDatabase(database)
@@ -254,7 +206,7 @@ class Timeseries {
      */
     async resumeTeam (team, reason) {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
-        if (!database || database.kind !== 'managed' || database.state !== 'suspended' || !this.canManage) {
+        if (!database || database.state !== 'suspended' || !this.canManage) {
             return
         }
         if (reason && database.stateDetail !== reason) {
@@ -289,7 +241,7 @@ class Timeseries {
      * has checked that the team is not suspended.
      */
     async resumeAfterTrial (database) {
-        if (database.kind !== 'managed' || database.state !== 'suspended' || database.stateDetail !== 'trial_ended') {
+        if (database.state !== 'suspended' || database.stateDetail !== 'trial_ended') {
             throw new TimeseriesError('not_resumable', 'The database was not suspended by the end of a trial', 409)
         }
         if (!this.canManage) {
@@ -312,7 +264,7 @@ class Timeseries {
      * `force`, since the data on disk can't be read back by an older major version.
      */
     async upgrade (database, image, { force } = {}) {
-        this.ensureManagedReady(database)
+        this.ensureReady(database)
         image = image || this.image
         if (!image) {
             throw new TimeseriesError('invalid_request', 'No image given and no default image configured')
@@ -359,22 +311,6 @@ class Timeseries {
         return connectionFor(database)
     }
 
-    async check (input) {
-        let connection
-        try {
-            const { endpoints, credentials } = parseExternal(input)
-            connection = { ...endpoints.qwp, ...credentials }
-        } catch (err) {
-            if (err instanceof ValidationError) {
-                throw new TimeseriesError('invalid_request', err.message)
-            }
-            throw err
-        }
-        return connectionCheck.check(connection, {
-            allowPrivateNetworks: this.config.external?.allowPrivateNetworks === true
-        })
-    }
-
     /**
      * After a restart: finish operations a previous forge left half done and recreate managed
      * servers whose container or pod has gone.
@@ -383,10 +319,7 @@ class Timeseries {
         if (!this.canManage) {
             return
         }
-        const databases = await this.M.TimeseriesDatabase.findAll({
-            where: { kind: 'managed' },
-            include: [{ model: this.M.Team }]
-        })
+        const databases = await this.M.TimeseriesDatabase.findAll({ include: [{ model: this.M.Team }] })
         let ids = null
         try {
             ids = new Set(await this.containers.listTimeseriesDatabases())

@@ -5,13 +5,12 @@ module.exports = function (app) {
         properties: {
             id: { type: 'string' },
             name: { type: 'string' },
-            kind: { type: 'string', enum: ['managed', 'external'] },
             state: { type: 'string' },
             stateDetail: { type: 'string', nullable: true },
             createdAt: { type: 'string' },
             updatedAt: { type: 'string' }
         },
-        required: ['id', 'name', 'kind', 'state'],
+        required: ['id', 'name', 'state'],
         additionalProperties: false
     })
 
@@ -38,7 +37,6 @@ module.exports = function (app) {
         properties: {
             id: { type: 'string' },
             name: { type: 'string' },
-            kind: { type: 'string' },
             state: { type: 'string' },
             stateDetail: { type: 'string', nullable: true },
             createdAt: { type: 'string' },
@@ -60,7 +58,6 @@ module.exports = function (app) {
         return {
             id: database.hashid,
             name: database.name,
-            kind: database.kind,
             state: database.state,
             stateDetail: database.stateDetail ?? null,
             createdAt: database.createdAt?.toISOString?.() ?? database.createdAt,
@@ -70,7 +67,7 @@ module.exports = function (app) {
 
     /**
      * @param {Object} database TimeseriesDatabase instance
-     * @param {{qwp: Object}} connection the external audience's connection details
+     * @param {{qwp: Object}} connection the connection details a device would use
      */
     function connection (database, connection) {
         return {

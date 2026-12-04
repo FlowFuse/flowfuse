@@ -42,8 +42,8 @@ module.exports.init = async function (app) {
     const config = app.config.timeseries || {}
     app.config.features.register('timeseries', true, true)
 
-    if (!app.containers.supportsTimeseries() && !config.shared && config.external?.enabled === false) {
-        app.log.warn('Timeseries is enabled but the container driver cannot create servers, no shared server is configured and external servers are disabled')
+    if (!app.containers.supportsTimeseries() && !config.shared) {
+        app.log.warn('Timeseries is enabled but the container driver cannot create servers and no shared server is configured')
     }
 
     await ensureSecret(app)

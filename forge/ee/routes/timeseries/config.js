@@ -2,9 +2,8 @@
  * Time-series configuration for Node-RED
  *
  * The QuestDB nodes call this with their instance or device token to auto-configure. It
- * returns the calling team's own server: the managed one (internal endpoints for hosted
- * instances, external endpoints for devices), the external one the team owner
- * connected, or the shared server of `timeseries.shared`.
+ * returns the calling team's own server (internal endpoints for hosted instances, external
+ * endpoints for devices), or the shared server of `timeseries.shared`.
  *
  * Only instance and device tokens get an answer, because the response holds credentials.
  *

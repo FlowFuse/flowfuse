@@ -1,12 +1,10 @@
 /**
- * A team's time-series database: a QuestDB server either created by the container driver
- * (`kind: managed`) or run by the customer and connected by the team owner (`kind: external`)
+ * A team's time-series database: a QuestDB server created by the container driver
  */
 const { DataTypes } = require('sequelize')
 
 const { encryptValue, decryptValue } = require('../../../db/utils')
 
-const KINDS = ['managed', 'external']
 const STATES = ['provisioning', 'ready', 'error', 'suspended', 'deleting']
 
 function jsonColumn (column) {
@@ -25,7 +23,6 @@ module.exports = {
     name: 'TimeseriesDatabase',
     schema: {
         name: { type: DataTypes.STRING, allowNull: false },
-        kind: { type: DataTypes.STRING, allowNull: false, validate: { isIn: [KINDS] } },
         state: { type: DataTypes.STRING, allowNull: false, validate: { isIn: [STATES] } },
         stateDetail: { type: DataTypes.TEXT },
         image: { type: DataTypes.STRING },
@@ -48,7 +45,6 @@ module.exports = {
         }
         return {
             static: {
-                KINDS,
                 STATES,
                 byTeamId: async (teamId) => {
                     if (typeof teamId === 'string') {
@@ -71,9 +67,8 @@ module.exports = {
                     }
                     return self.findOne({ where: { id: databaseId, TeamId: teamId }, include: [{ model: M.Team }] })
                 },
-                // Ready managed servers
-                readyManaged: async () => {
-                    return self.findAll({ where: { kind: 'managed', state: 'ready' }, include: [{ model: M.Team }] })
+                ready: async () => {
+                    return self.findAll({ where: { state: 'ready' }, include: [{ model: M.Team }] })
                 }
             },
             instance: {

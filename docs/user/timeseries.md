@@ -1,7 +1,7 @@
 ---
 navTitle: Time-Series Database
 meta:
-   description: Give a team its own QuestDB time-series database, or connect a QuestDB server you run yourself, and read and write it from Node-RED instances and devices.
+   description: Give a team its own QuestDB time-series database and read and write it from Node-RED instances and devices.
    tags:
       - timeseries
       - questdb
@@ -24,12 +24,7 @@ FlowFuse needs QuestDB 10.0 or later. The FlowFuse Node-RED nodes use the QuestD
 
 A managed server also answers REST `/exec` and ILP over HTTP `/write`, so you can use any ILP, REST or QWP client against it. A client or `nr-questdb` configuration that works with a QuestDB server you run works with the managed one, and the other way round, when you change only the URL and the credentials.
 
-The team has one of two kinds of database:
-
-- **Managed**: FlowFuse runs a dedicated QuestDB server for the team and looks after it.
-- **External**: you run a QuestDB server yourself and tell FlowFuse how to reach it. FlowFuse stores the connection details and gives them to the team's instances and devices. It does not run, back up or proxy the server.
-
-A team cannot have both. The database is not shared with other teams.
+FlowFuse runs a dedicated QuestDB server for the team and looks after it. The database is not shared with other teams.
 
 ## Before you start
 
@@ -37,7 +32,7 @@ The team's type must include the **Time-Series Database** feature, which a platf
 
 You manage the database through the FlowFuse API, using a [personal access token](./http-access-tokens.md) of a team owner. All endpoints are under `/api/v1/teams/<team id>/timeseries`. They are listed in [API endpoints](#api-endpoints).
 
-## Creating a managed server
+## Creating a database
 
 Send a `POST` to the endpoint with an optional name:
 
@@ -52,89 +47,13 @@ The response is `202`. The server is created in the background and its `state` i
 
 Every managed server has the same size, set by the platform administrator. The default is 1 CPU, 2 GiB of memory and 20 GiB of disk. Other sizes may come later.
 
-A managed database is private to its team and always uses a username and password that FlowFuse generates. The username is unique to the database. The server's host name is based on the team's hash id, `<team hash id, lowercase>.<time-series domain>`.
-
-## Connecting your own server
-
-If your team already runs QuestDB (the open source edition, QuestDB Enterprise or QuestDB Cloud), connect it instead of creating a managed server. The platform administrator can disable this option, in which case the request is refused with `not_supported`.
-
-Send a `POST` with `kind` set to `external` and the details of the QWP endpoint:
-
-```bash
-curl -X POST https://forge.example.com/api/v1/teams/<team id>/timeseries \
-     -H "Authorization: Bearer <token>" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "kind": "external",
-       "name": "Our QuestDB",
-       "qwp": {
-         "protocol": "wss",
-         "host": "questdb.example.com",
-         "port": 443,
-         "authType": "basic",
-         "username": "writer",
-         "password": "<password>"
-       }
-     }'
-```
-
-### Details needed
-
-For the QWP endpoint (`qwp`):
-
-| Field | Required | Default | Notes |
-|-------|----------|---------|-------|
-| `protocol` | Yes | | `ws` or `wss` |
-| `host` | Yes | | Host name or address |
-| `port` | No | `9000` | QuestDB's HTTP port |
-| `authType` | No | `none` | `none`, `basic` or `bearer` |
-| `username`, `password` | With `basic` | | `username` is required for `basic` |
-| `token` | With `bearer` | | |
-| `tlsVerify` | No | `true` | `wss` only. Set to `false` only for testing |
-| `tlsCa` | No | | `wss` only. PEM text of a private certificate authority |
-
-The passwords and tokens are stored encrypted.
-
-QuestDB's open source edition has no TLS of its own. A server that devices reach over the internet needs a TLS proxy in front of its HTTP port that forwards WebSocket upgrades for `/write/v4` and `/read/v1`. FlowFuse does not provide one for external servers.
-
-### The connection check
-
-When you save an external server, FlowFuse connects to it with `GET /ping`, then runs `select 1` over QWP, and returns the result next to the saved database:
-
-```json
-{
-  "database": { "id": "...", "kind": "external", "state": "ready" },
-  "check": { "ok": false, "error": "authentication_failed" }
-}
-```
-
-Saving succeeds even when the check fails, because the platform may not be able to reach a server that your instances and devices can reach, for example one on a private network. Send `"check": false` to skip the check.
-
-To try the details without saving them, send the same `qwp` object to `POST /api/v1/teams/<team id>/timeseries/check`. This endpoint is limited to 10 requests a minute when rate limiting is on.
-
-A failed check reports one of these codes:
-
-| Code | Meaning |
-|------|---------|
-| `not_configured` | No host was given |
-| `host_not_found` | The host name did not resolve |
-| `private_address_not_allowed` | The host resolves to a private, loopback, link-local or otherwise reserved address, and the platform does not allow checks against those |
-| `unreachable` | Nothing is listening on that host and port, or the network refused or dropped the connection |
-| `timeout` | The server did not answer within 5 seconds |
-| `authentication_failed` | The server rejected the credentials, with HTTP `401` or `403` |
-| `tls_error` | The TLS handshake or certificate verification failed |
-| `unexpected_response` | `/ping` answered with something other than success, or `select 1` returned something else |
-| `connection_failed` | Any other failure |
-
-`private_address_not_allowed` protects the platform from being used to probe its own network. On a self-hosted platform, the administrator can allow private addresses. See [Time-series databases](../install/timeseries.md#external-servers).
-
-You can change the connection details or the name later with `PUT /api/v1/teams/<team id>/timeseries/<id>`, and disconnect the server with `DELETE`. Disconnecting only removes the saved details. Your server and its data are not touched.
+The database is private to its team and always uses a username and password that FlowFuse generates. The username is unique to the database. The server's host name is based on the team's hash id, `<team hash id, lowercase>.<time-series domain>`.
 
 ## What instances and devices get
 
 Node-RED instances and devices find the database automatically. Their token is used to ask the platform for the details of the team's database. Only instance and device tokens get an answer. A browser session or a personal access token does not receive the credentials this way.
 
-For a managed database, hosted instances and devices get the same details: the database's public host name, `<team hash id, lowercase>.<time-series domain>`, over `wss` (or `ws` on a platform without TLS), with the generated username and password. Writes and queries use the same endpoint. An external database gives the same details to instances and devices, exactly as you entered them.
+Hosted instances and devices get the same details: the database's public host name, `<team hash id, lowercase>.<time-series domain>`, over `wss` (or `ws` on a platform without TLS), with the generated username and password. Writes and queries use the same endpoint.
 
 While the database is not `ready`, instances and devices are told it is unavailable, together with its state. The Node-RED nodes wait and ask again.
 
@@ -146,7 +65,7 @@ The nodes work with the manual settings in the config node as well, in plain Nod
 
 ## Credential rotation
 
-Rotate the password of a managed database from the API:
+Rotate the password of the database from the API:
 
 ```bash
 curl -X POST https://forge.example.com/api/v1/teams/<team id>/timeseries/<id>/rotate-credentials \
@@ -159,11 +78,9 @@ What clients see:
 
 Writes and queries that use the old password are rejected. The QuestDB nodes fetch the details again when the server rejects their password and retry once, so a running flow recovers on its own. Rows that were buffered but not yet sent when the old password was rejected are lost, so turn on **Flush after write** on the write node if you cannot accept that.
 
-Rotation does not apply to external databases. Change the password on your own server, then update the saved details with `PUT`.
-
 ## Suspended databases
 
-The platform stops a managed server, and keeps its data, in three cases:
+The platform stops the server, and keeps its data, in three cases:
 
 | `stateDetail` | Cause | How it resumes |
 |---------------|-------|----------------|
@@ -177,13 +94,13 @@ When a team's type does not include the feature, the endpoints on this page answ
 
 ## Deleting
 
-Delete a managed database with `DELETE /api/v1/teams/<team id>/timeseries/<id>`. The response is `202`, and the server is removed in the background, including its disk. There is no undo.
+Delete the database with `DELETE /api/v1/teams/<team id>/timeseries/<id>`. The response is `202`, and the server is removed in the background, including its disk. There is no undo.
 
-A team cannot be deleted while it has a managed database. Delete the database first. An external database is only a saved set of details, so it does not block team deletion.
+A team cannot be deleted while it has a database. Delete the database first.
 
 ## Limits
 
-1. Every endpoint on a managed database's public host name needs the database's username and password. PGWire (the PostgreSQL protocol) and TCP ILP are turned off.
+1. Every endpoint on the database's public host name needs the database's username and password. PGWire (the PostgreSQL protocol) and TCP ILP are turned off.
 2. A team has one database, and there is one size for all teams.
 3. QuestDB's open source edition has one user. Every instance and device in the team uses the same credentials, so the team is the boundary of access.
 
@@ -197,7 +114,7 @@ ALTER TABLE sensor_readings SET TTL 30 DAYS;
 
 The table must be partitioned by time, for example `PARTITION BY DAY`, and TTL is applied to whole partitions. See the [QuestDB documentation](https://questdb.io/docs/) for the syntax and the units it accepts.
 
-When the disk of a managed server fills up:
+When the disk of the server fills up:
 
 1. Writes fail with an error mentioning `No space left`. Queries keep working.
 2. QuestDB stays up and still reports itself healthy, so the database's state in FlowFuse remains `ready`.
@@ -211,17 +128,16 @@ All endpoints are under `/api/v1/teams/<team id>/timeseries`. Team members can r
 
 | Method and path | Who | Purpose |
 |-----------------|-----|---------|
-| `GET /` | Member | The team's database, and what the platform supports (whether managed and external are available) |
-| `POST /` | Owner | Create a managed server, or connect an external one with `kind: "external"` |
-| `POST /check` | Owner | Check external server details without saving them |
+| `GET /` | Member | The team's database, and what the platform supports (whether managed and shared servers are available) |
+| `POST /` | Owner | Create the database |
 | `GET /<id>` | Member | The database. Owners also get the connection details a device would use, credentials included, once the database is ready |
-| `PUT /<id>` | Owner | Rename a database, or change the connection details of an external one |
-| `POST /<id>/rotate-credentials` | Owner | New passwords for a managed server |
+| `PUT /<id>` | Owner | Rename the database |
+| `POST /<id>/rotate-credentials` | Owner | New password for the server |
 | `POST /<id>/resume` | Owner | Start a server that was suspended when a trial ended |
-| `POST /<id>/upgrade` | Platform administrator | Move a managed server to another image. See [Time-series databases](../install/timeseries.md#upgrading-the-questdb-image) |
-| `DELETE /<id>` | Owner | Delete a managed server and its data, or disconnect an external one |
+| `POST /<id>/upgrade` | Platform administrator | Move the server to another image. See [Time-series databases](../install/timeseries.md#upgrading-the-questdb-image) |
+| `DELETE /<id>` | Owner | Delete the server and its data |
 
-Creating, rotating, resuming and deleting a managed server return straight away with `202` and finish in the background. Poll `GET /` to follow the `state`.
+Creating, rotating, resuming and deleting a server return straight away with `202` and finish in the background. Poll `GET /` to follow the `state`.
 
 The states are `provisioning`, `ready`, `error`, `suspended` and `deleting`.
 

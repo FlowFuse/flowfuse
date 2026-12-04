@@ -1,7 +1,7 @@
 ---
 navTitle: Time-series databases
 meta:
-   description: Enable per-team QuestDB time-series databases on a self-hosted FlowFuse platform with Docker or Kubernetes. Configure the container driver, external servers and disk-full recovery.
+   description: Enable per-team QuestDB time-series databases on a self-hosted FlowFuse platform with Docker or Kubernetes. Configure the container driver, the shared server and disk-full recovery.
    tags:
       - timeseries
       - questdb
@@ -27,7 +27,6 @@ FlowFuse needs QuestDB 10.0 or later. Its Node-RED nodes use the QuestDB Wire Pr
 2. The server is named after the team's hash id, and its public host name is `<team hash id, lowercase>.<domain>`.
 3. Hosted instances and devices both connect through that public host name. There is no internal address.
 4. Every QuestDB HTTP endpoint is reachable behind basic auth: REST `/exec`, ILP over HTTP `/write`, QWP `/write/v4` and `/read/v1`, and the web console. PGWire and TCP ILP are off. A team's existing ILP, REST or QWP client, or `nr-questdb` configuration, works against the managed server by changing only the URL and credentials, and the same applies to moving it to a QuestDB server you run.
-5. Team owners can instead connect a QuestDB server that they run. FlowFuse stores the details and never touches that server.
 
 The container driver creates and manages the servers, the same driver that runs the hosted instances (`@flowfuse/driver-docker` or `@flowfuse/driver-kubernetes`). There is no separate time-series driver. The feature offers managed servers when the driver supports them. The platform-wide settings are in the `timeseries` section of `flowforge.yml` and the driver's settings are in `driver.options.timeseries`.
 
@@ -54,9 +53,6 @@ timeseries:
     cpu: 1
     memory: 2Gi
     storage: 20Gi
-  external:
-    enabled: true
-    allowPrivateNetworks: false
 driver:
   type: kubernetes
   options:
@@ -73,8 +69,6 @@ On Docker Compose and Helm, the platform's own configuration file is generated f
 | `timeseries.enabled` | `false` | Turns the feature on |
 | `timeseries.image` | `questdb/questdb:10.2.0` | QuestDB image for new servers. It must be QuestDB 10.0 or later |
 | `timeseries.size` | `{ cpu: 1, memory: 2Gi, storage: 20Gi }` | The size of every managed server. `cpu` is in cores, and `memory` and `storage` are Kubernetes quantities. Teams cannot choose a size or resize. Small, medium and large sizes may come later |
-| `timeseries.external.enabled` | `true` | Let team owners connect their own server |
-| `timeseries.external.allowPrivateNetworks` | `false` | Let the connection check reach private addresses, below |
 | `timeseries.shared` | not set | One server shared by every team, below |
 
 Docker accepts memory as `2Gi` and converts it. A Docker server's disk is the host's disk, so `storage` is ignored there.
@@ -102,7 +96,7 @@ Clients are always given `wss` on port 443 on Kubernetes, so the Ingress must te
 
 ### Shared server
 
-`timeseries.shared` holds one server that every team without a database of their own uses. It is for self-hosted installs that run a QuestDB server already. There is no isolation between teams, because every team receives the same credentials. A team owner can still connect an external server, which takes precedence over the shared one.
+`timeseries.shared` holds one server that every team without a database of their own uses. It is for self-hosted installs that run a QuestDB server already. There is no isolation between teams, because every team receives the same credentials.
 
 ```yaml
 timeseries:
@@ -132,16 +126,6 @@ timeseries:
 
 Change the default `admin` password of the shared server before you use it.
 
-## External servers
-
-Team owners can connect a QuestDB server that FlowFuse does not manage. When they save one, the platform connects to the host they typed in, to check it works: `GET /ping`, then a QWP `select 1`. That is a request made by the platform on a user's behalf, so by default it is restricted.
-
-With `timeseries.external.allowPrivateNetworks` off, the connection check refuses any host that resolves to a loopback, private (RFC 1918), link-local (including the cloud metadata address), CGNAT, multicast or reserved address, or an IPv6 unique-local, link-local or IPv4-mapped address. The check connects to the address it verified, so a changing DNS answer cannot redirect it. Without this, anyone who can create a team could use the check to probe your internal network, which is a server-side request forgery risk.
-
-Turn `allowPrivateNetworks` on only for a self-hosted platform where external servers sit on a private network and every team owner is trusted. On Docker Compose set `TIMESERIES_ALLOW_PRIVATE_NETWORKS=true`. In Helm set `forge.timeseries.external.allowPrivateNetworks`. Leave it off on any platform where teams belong to different customers.
-
-To stop teams connecting their own servers, set `timeseries.external.enabled` to `false`.
-
 ## Docker
 
 Prerequisites:
@@ -167,7 +151,6 @@ The variables are:
 |----------|---------|-------------|
 | `TIMESERIES_ENABLED` | `false` | Turns the feature on |
 | `TIMESERIES_IMAGE` | `questdb/questdb:10.2.0` | QuestDB image for new servers |
-| `TIMESERIES_ALLOW_PRIVATE_NETWORKS` | `false` | See [External servers](#external-servers) |
 
 With TLS on (`TLS_ENABLED`), team host names are served over HTTPS with certificates from the nginx-proxy companion and clients connect over `wss`. Without TLS, they connect over `ws` on port 80.
 
@@ -228,9 +211,9 @@ Backing up the data is the operator's responsibility, for example by snapshottin
 
 QuestDB does not become unhealthy when its volume fills. Reads keep working, `/ping` and the health port on 9003 keep answering as healthy, and the probes keep passing, so Kubernetes and Docker do not restart the server and the platform keeps showing the database as `ready`. What happens instead:
 
-1. Writes fail with an `errno: 28 No space left` error. A few very small writes can still be accepted for a while.
-2. QuestDB suspends the table whose write-ahead log it could not apply. Rows it already acknowledged stay in the log, and are not visible to queries until the table is resumed. Nothing detects this except looking at `wal_tables()` and the logs.
-3. If the disk fills while writes are arriving, QuestDB occasionally crashes. The container is then restarted by the platform's normal restart policy. A restart does not fix a full disk: the table is suspended again while QuestDB replays its log.
+1. Writes fail with an `errno: 28 No space left` error. When the write is rejected while it arrives, the client retries about 8 times and then raises a terminal error. Rows it never received were not acknowledged.
+2. If the failure happens while QuestDB applies its write-ahead log, it suspends the table. Rows it already acknowledged stay in the log, and are not visible to queries until the table is resumed. Nothing detects this except looking at `wal_tables()` and the logs. `flush()` is not an acknowledgement, only `flushAndWait()` is.
+3. If the disk fills while writes are arriving, QuestDB sometimes crashes (3 of 5 test runs). The container is then restarted by the platform's normal restart policy. A restart does not fix a full disk: the table is suspended again while QuestDB replays its log.
 4. Creating tables fails. Queries keep working.
 
 So watch the volume, not the probes:
@@ -245,7 +228,7 @@ So watch the volume, not the probes:
 
     Open `https://<team hash id, lowercase>.<domain>` and sign in, or call `/exec` there with basic auth. The user name is `t_<team hash id, lowercase>`. A platform administrator can read the password from the team's database with `GET /api/v1/teams/<team id>/timeseries/<id>`.
 
-An empty QuestDB server already uses roughly 200 MB, so pick storage well above that.
+An empty QuestDB server already uses roughly 280 MB, and every table being written reserves about 16 MiB per column, so pick storage well above that (see [Capacity and limits](#capacity-and-limits)).
 
 Prevention is easier than recovery: ask teams to set a [TTL](../user/timeseries.md#keeping-the-disk-from-filling) on their tables.
 
@@ -255,7 +238,7 @@ Prevention is easier than recovery: ask teams to set a [TTL](../user/timeseries.
     1. Drop old partitions or tables: `ALTER TABLE <table> DROP PARTITION WHERE <timestamp column> < dateadd('d', -30, now())` or `DROP TABLE <table>`. This works on a table that is not suspended, even with no free space left.
     2. On Kubernetes, grow the volume by hand. This needs a StorageClass that allows expansion.
 2. Make sure there is enough free space for the next step. Resuming a table needs scratch space of the same order as the largest partitions it has to merge. A table that is nearly full will suspend again if there is too little.
-3. Resume every suspended table:
+3. Resume every suspended table. `RESUME WAL` returns OK but does nothing while the disk is still full, so free the space first:
 
     ```sql
     ALTER TABLE <table> RESUME WAL;
@@ -264,6 +247,77 @@ Prevention is easier than recovery: ask teams to set a [TTL](../user/timeseries.
 4. Check that `SELECT * FROM wal_tables() WHERE suspended` returns no rows, and that writes work again.
 
 Restarting the server does not resume tables. Setting a TTL on a suspended table only queues the change until the table is resumed, so it cannot rescue a full volume by itself. No acknowledged rows were lost in testing. They became visible once the table resumed.
+
+## Capacity and limits
+
+These numbers come from load tests of QuestDB 10.2.0 over QWP on a single small server (1 CPU and 2 GiB, or 0.5 CPU and 1 GiB), run on a laptop. Treat the ratios and limits as reliable and the absolute timings as indicative.
+
+### Throughput and storage
+
+1. A small server accepts far more than a typical team sends: 10,000 rows/s used about 40 to 75% of one CPU, and the ceiling was about 0.9M rows/s per client process.
+2. Disk use is about 55 bytes per row for a seven column table, so 1,000 rows/s is about 200 MB an hour and 4.7 GB a day. An empty server already uses about 280 MB.
+3. Tables created over QWP are partitioned by day with the write-ahead log on. A year of daily partitions (366) costs nothing measurable for `count()`.
+4. Space is reclaimed per partition. `DROP PARTITION` and `SET TTL` free it within seconds, and a TTL cannot remove the current day.
+5. Every table that is being written holds about 16 MiB of disk per column until its writer closes, so a 4 column table reserves about 85 MiB and a 1,000 column table about 17 GB. Size the volume for active tables times columns, and keep wide and many-table schemas off small volumes.
+
+### Memory
+
+1. The QuestDB JVM runs with no `-Xmx`, so its heap is 25% of the container memory: 455 MiB on 2 GiB and 228 MiB on 1 GiB. The heap runs out well before the 80% RSS limit does.
+2. Running out of heap does not stop the process. The server wedges, answering `500 Java heap space` through the ingress as `502` or `503`, while the container keeps passing its probes. Restart it by hand.
+3. Memory use depends on table count and query shape more than on ingest rate. An idle server holds 400 to 550 MB, and 10,000 rows/s holds 700 to 800 MB.
+4. A query that groups over millions of keys, or sorts a large table without a limit, can get the container killed by the kernel (`OOMKilled`, exit 137) even though QuestDB's own limit has not fired. The server comes back by itself in 3 to 10 s without losing data.
+
+### Tables, columns and symbols
+
+1. Tables are limited by heap, about 0.13 MiB of heap and 0.7 MiB of RSS per active table. The server wedged at about 700 to 1,300 tables on 1 GiB and about 2,150 on 2 GiB. Stay below 500 tables on 1 GiB and 1,000 on 2 GiB.
+2. Restarts replay every table, taking 12 s with 700 tables and 36 to 67 s with 1,250. The 2 minute startup limit becomes the next limit after about 1,250 tables.
+3. Wide tables ingest at roughly 1M values per second, so rows/s falls with the column count (178k rows/s at 10 columns, 33k at 200, 5k at 1,000). Reading one column stays under 5 ms at any width. The client allows at most 2,048 columns per table.
+4. Symbols are the right type up to about 1M distinct values on 2 GiB and about 10k to 100k on 1 GiB. A point lookup on a symbol took 5 ms against 102 ms on a varchar at 1M values. Above that, use varchar. A full `GROUP BY` over millions of keys kills a 2 GiB server whatever the type.
+5. A client connection accepts at most 2,000,000 distinct symbols.
+
+### Connections
+
+1. A server accepts about 256 HTTP and WebSocket connections by default (`http.net.connection.limit`). The ingress answers `502` or `503` on the upgrade past that.
+2. Raising it is not enough. Ingest connections each hold a write-ahead log writer, and the pool allows about 320 (`cairo.wal.writer.pool.max.segments`, default 10 segments of 32). Past it writers get `table busy [reason=pool size exceeded]`, and 35 to 60% of the rows a client believed it had sent were lost. Setting the key to 40 ran 500 connections cleanly.
+3. QuestDB counts about 2 MB per connection against its 80% RSS limit, which is about 280 connections on 1 GiB, 700 on 2 GiB and 1,500 on 4 GiB. Physical memory per connection was about 0.6 MB.
+4. Share one connection per Node-RED instance. A fleet of devices that each connect directly hits these limits.
+
+### Message and query limits
+
+1. One row or frame larger than 2,097,138 bytes (about 2 MiB) is rejected at `flush()` and can never succeed. A flush of any number of smaller rows works, and 1M rows (95 MiB) in one flush was fine.
+2. Queries are limited by CPU. Throughput stays flat at 0.3 to 0.9 heavy scans per second while latency grows with the number of clients. At 64 concurrent heavy queries on one server every query reaches the 60 s query timeout, and the server recovers afterwards.
+3. Queries do not slow ingest: 64 heavy queries on 0.5 CPU left 10,000 rows/s untouched. A slow client reading a large result does not affect the server.
+4. Scan queries scale with rows. Full-range aggregates took 3 s at 197M rows with one client and 14 to 18 s with four. `count()`, `latest on` and point lookups stayed under 30 ms.
+5. Out-of-order timestamps and deduplication cost memory and CPU at apply time and not ingest rate. A year of random timestamps used a whole core and 1.1 GB for a few seconds, and deduplication on `(timestamp, key)` had no measurable cost.
+
+### Timeouts through the ingress
+
+1. nginx-proxy closes an idle WebSocket after 60 s and Traefik's path after 300 s, both with code 1006. The Node client reconnects within about 2 s and loses no rows, but every reconnect is a new connection, so many idle connections cause constant churn.
+2. For nginx-proxy add `proxy_read_timeout 3600s;` and `proxy_send_timeout 3600s;` for the time-series hosts. Alternatively send a WebSocket ping every 30 s or less. 55 s was unreliable and 150 s did not help.
+3. A server that is paused or unreachable without refusing connections is noticed by the client only after about 3 minutes. A server that is scaled down or crashed is noticed at once.
+
+### Crashes, outages and recovery
+
+1. A crash (`kill -9`) under 10,000 rows/s lost no rows and corrupted nothing in 10 of 10 runs. The outage was 3 to 5 s on Docker. On Kubernetes it was 9 s for the first crash and grew with kubelet's crash loop back-off to 20, 31, 55 and 95 s for crashes within minutes of each other.
+2. Recovery is fast with data: 3 to 7 s to accept queries with 57M to 187M rows, 7 s to Ready on Kubernetes with 65M rows.
+3. The client never lost a row across outages of 30 s, 2 min and 10 min, and it buffers up to 128 MiB in memory. It delivers at least once, so a reconnect can write rows twice (up to 166,000 in one run). Enable deduplication on tables where this matters: `ALTER TABLE <table> DEDUP ENABLE UPSERT KEYS(timestamp, <key columns>)`.
+4. `flush()` returning means the rows were queued locally. `flushAndWait()` returning `true` means the server acknowledged them, and `false` means they are pending, not lost.
+5. A Node-RED restart during an outage loses the in-memory buffer. The client can journal to disk with `sf_dir=<path>` and `initial_connect_retry=async`, which replayed 11,800 of 11,800 rows after the producer was killed.
+
+### Checkpoints and snapshots
+
+1. `CHECKPOINT CREATE` took 0.25 to 1.4 s under 10,000 rows/s with four query clients and stalled neither ingest nor queries.
+2. A second `CREATE` before a `RELEASE` returns `400 Waiting for CHECKPOINT RELEASE to be called`. `CHECKPOINT RELEASE` can be repeated safely. Not releasing did not block writes or roll data back in 3 minutes.
+3. Safe volume snapshot procedure: run `CHECKPOINT CREATE`, take the volume snapshot, then run `CHECKPOINT RELEASE`, always, even if the snapshot failed. Alert if a checkpoint stays open for more than a few minutes.
+
+### Health checks
+
+1. The default probes only test that the health port answers, so a wedged or hung server stays `ready`. Probe `/exec?query=select 1` with the team's credentials instead.
+2. Kubernetes: the 2 minute startup probe is long enough. The liveness probe timeout of 1 s is too tight under node pressure and restarted healthy servers, so use `timeoutSeconds: 5` and `failureThreshold: 6`.
+3. Docker restarts a container only when its process exits, never because the health check says `unhealthy`.
+4. On Kubernetes a Pending or crash looping server can show as `starting` indefinitely, because the Deployment still counts as rolling out. Check the pod: `kubectl describe pod` shows `CrashLoopBackOff`, `OOMKilled` or `Unschedulable`.
+5. Prometheus metrics on port 9003 that map to alerts: `questdb_memory_jvm_free` and `questdb_memory_rss` (memory), `questdb_http_connections`, `questdb_suspended_tables`, `questdb_unhandled_errors_total`, and `questdb_wal_apply_seq_txn` minus `questdb_wal_apply_writer_txn` (pending transactions). There is no metric for free disk space or for write-ahead log writer pool exhaustion.
+6. Give the ingress a memory request equal to its limit. A BestEffort ingress pod is the first one the kernel kills under node memory pressure, and a restart drops every team's connections.
 
 ## Orphan servers
 
@@ -276,12 +330,11 @@ At startup the platform also finishes work a previous run left half done. A serv
 | Symptom | Check |
 |---------|-------|
 | Requests to `/api/v1/teams/<team id>/timeseries` return `404` | The feature is off in `flowforge.yml`, or the team's type does not include the Time-Series Database feature |
-| `not_supported` when creating a managed server | The container driver does not support managed servers. Use a driver version with the time-series API, or connect an external server |
+| `not_supported` when creating a managed server | The container driver does not support managed servers. Use a driver version with the time-series API |
 | A database is `error` | `stateDetail` has the reason. Common ones: the image cannot be pulled, the volume did not bind (wrong or missing StorageClass), the server did not become ready in time, or the server did not become ready. The platform log has the details. Delete the database and create it again |
 | Docker driver fails with `Unable to find the flowforge Docker network` | Set `driver.options.timeseries.network` |
 | QuestDB fails to start or keeps crashing | `vm.max_map_count` is too low on the node or host |
 | Instances or devices cannot connect | The host name does not resolve to your ingress or nginx-proxy, or the certificate is not valid for it |
-| The connection check says `private_address_not_allowed` | The external server is on a private address. See [External servers](#external-servers) |
 | A team cannot be deleted | It still owns a managed database. Delete the database first |
 | A suspended server will not resume | See the reasons in [Suspended databases](../user/timeseries.md#suspended-databases). A trial-ended server needs the owner to call the resume endpoint |
 | Writes fail with `No space left` | See [When the disk is full](#when-the-disk-is-full) |

@@ -14,12 +14,9 @@ meta:
 
 This page is for people changing the time-series code in the platform. For what the feature does, see [Time-Series Database](../user/timeseries.md). For running it, see [Time-series databases](../install/timeseries.md).
 
-Each team has at most one time-series database, stored in the `TimeseriesDatabase` table. It is one of two kinds:
+Each team has at most one time-series database, stored in the `TimeseriesDatabase` table. The container driver creates a QuestDB server for the team and the platform looks after it.
 
-- `managed`: the container driver creates a QuestDB server for the team and the platform looks after it.
-- `external`: the team owner entered the details of a server they run. The row is all there is. The container driver is never called for it.
-
-A third mode has no row: `timeseries.shared` is one server that every team without a database uses.
+A second mode has no row: `timeseries.shared` is one server that every team without a database uses.
 
 Every server is QuestDB 10.0 or later with its HTTP port reachable behind basic or bearer auth: REST `/exec`, ILP over HTTP `/write`, and the QuestDB Wire Protocol (QWP) at `/write/v4` for ingest and `/read/v1` for queries. The Node-RED nodes use QWP. PGWire and TCP ILP are disabled on managed servers.
 
@@ -33,8 +30,7 @@ forge/ee/lib/timeseries/
   wrapper.js            Timeseries class: state machine, background tasks, reconcile,
                         connection details per audience. Calls app.containers
   credentials.js        server id (team hash id) and credential generation, the timeseriesSecret setting
-  connection.js         validation of external server input, and the payloads the config endpoint returns
-  connectionCheck.js    /ping and a QWP select 1 against external servers, with address rules
+  connection.js         the payloads the config endpoint returns
 forge/containers/wrapper.js          forwards the time-series methods to the container driver
 forge/containers/stub/index.js       in-memory implementation for tests
 forge/ee/db/models/TimeseriesDatabase.js
@@ -51,7 +47,7 @@ Related changes outside the module:
 1. `forge/lib/features.js` registers the `timeseries` team type feature.
 2. `forge/lib/permissions.js` has the `team:timeseries:*` permissions.
 3. `forge/auditLog/team.js` has the `team.timeseries.*` events.
-4. `forge/db/models/Team.js` refuses to delete a team that owns a managed server.
+4. `forge/db/models/Team.js` refuses to delete a team that owns a database.
 5. `forge/routes/api/project.js` and `forge/routes/api/deviceLive.js` pass the `timeseries` flag to the launcher and the device agent, which inject the token the nodes use.
 
 ## Data model
@@ -61,12 +57,11 @@ Related changes outside the module:
 | Column | Notes |
 |--------|-------|
 | `name` | Display name |
-| `kind` | `managed` or `external` |
 | `state` | See [States](#states) |
 | `stateDetail` | Progress message, error text, or the reason a server is suspended |
-| `image` | The image the server runs, so upgrades are tracked per team. Managed only |
-| `endpoints` | JSON. Managed: `{ external: { protocol, host, port } }`, used by instances and devices alike. External: `{ qwp: { protocol, host, port, tlsVerify, tlsCa } }` as entered, without credentials |
-| `credentials` | The whole credentials object as one encrypted string, read and written only through `getCredentials()` and `setCredentials()`. Managed: `{ username, password }`. External: `{ authType, username, password, token }` |
+| `image` | The image the server runs, so upgrades are tracked per team |
+| `endpoints` | JSON. `{ external: { protocol, host, port } }`, used by instances and devices alike |
+| `credentials` | The credentials object `{ username, password }` as one encrypted string, read and written only through `getCredentials()` and `setCredentials()` |
 | `meta` | JSON. Driver data such as the container id |
 
 Credentials are encrypted with the `timeseriesSecret` platform setting, which is generated on first start.
@@ -109,8 +104,6 @@ stateDiagram-v2
     deleting --> [*]: row removed
 ```
 
-An external database is created in `ready` and has no other state. Deleting it removes the row.
-
 `stateDetail` carries the following values.
 
 | State | `stateDetail` |
@@ -152,15 +145,11 @@ Every background promise is added to a set by `track()`, which logs and swallows
 
 The trial task in `forge/ee/lib/billing/trialTask.js` calls `suspendTeam(team, 'trial_ended')` when a trial ends without billing.
 
-`suspendTeam` stops a `ready` managed server, records the reason in `stateDetail` and writes an audit entry. `resumeTeam(team, reason)` starts a `suspended` server and does nothing if the stored reason differs from `reason`, so an event can only undo its own suspension. If the team type has lost the feature in the meantime, it keeps the server suspended with `feature_disabled` instead.
+`suspendTeam` stops a `ready` server, records the reason in `stateDetail` and writes an audit entry. `resumeTeam(team, reason)` starts a `suspended` server and does nothing if the stored reason differs from `reason`, so an event can only undo its own suspension. If the team type has lost the feature in the meantime, it keeps the server suspended with `feature_disabled` instead.
 
 A server suspended for `trial_ended` is not resumed by an event. The owner calls `POST /:id/resume`, which runs `resumeAfterTrial()`, and the route refuses while the team is suspended.
 
-`Team.beforeDestroy` refuses to delete a team that owns a managed server. It looks the model up on the team's own Sequelize instance, because EE models are not in the core model registry.
-
-## External servers
-
-`connection.js` validates every field, because the values end up in Node-RED settings on instances and devices. `connectionCheck.js` connects to hosts a team owner typed in, so it resolves the host first and refuses private, loopback, link-local, CGNAT, multicast, reserved and IPv4-mapped addresses unless `timeseries.external.allowPrivateNetworks` is set. It then calls `/ping` and runs `select 1` with `connectQwpNodeEgress`, both pinned to the address it checked. Errors are reduced to a short code. Do not return raw errors from it.
+`Team.beforeDestroy` refuses to delete a team that owns a database. It looks the model up on the team's own Sequelize instance, because EE models are not in the core model registry.
 
 ## Running the tests
 

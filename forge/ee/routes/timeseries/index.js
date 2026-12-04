@@ -1,35 +1,12 @@
 /**
  * Team time-series database
  *
- * A team has at most one QuestDB server: managed (created by the container driver) or
- * external (run by the customer, connected here by a team owner).
+ * A team has at most one QuestDB server, created by the container driver.
  *
  * @namespace timeseries
  * @memberof forge.ee.routes
  */
 const { TimeseriesError } = require('../../lib/timeseries/wrapper')
-
-const connectionInput = {
-    type: 'object',
-    properties: {
-        qwp: {
-            type: 'object',
-            properties: {
-                protocol: { type: 'string', enum: ['ws', 'wss'] },
-                host: { type: 'string' },
-                port: { type: 'number' },
-                authType: { type: 'string', enum: ['none', 'basic', 'bearer'] },
-                username: { type: 'string' },
-                password: { type: 'string' },
-                token: { type: 'string' },
-                tlsVerify: { type: 'boolean' },
-                tlsCa: { type: 'string' }
-            },
-            required: ['protocol', 'host'],
-            additionalProperties: false
-        }
-    }
-}
 
 module.exports = async function (app) {
     // All routes are relative to /api/v1/teams/:teamId/timeseries
@@ -92,7 +69,6 @@ module.exports = async function (app) {
                             type: 'object',
                             properties: {
                                 managed: { type: 'boolean' },
-                                external: { type: 'boolean' },
                                 shared: { type: 'boolean' }
                             }
                         }
@@ -107,39 +83,28 @@ module.exports = async function (app) {
             databases: database ? [app.db.views.TimeseriesDatabase.summary(database)] : [],
             platform: {
                 managed: app.timeseries.canManage,
-                external: app.timeseries.externalEnabled,
                 shared: app.timeseries.shared
             }
         })
     })
 
     /**
-     * Create a managed server, or connect an external one with `kind: 'external'`
+     * Create the team's server
      * @name /api/v1/teams/:teamId/timeseries
      */
     app.post('/', {
         preHandler: app.needsPermission('team:timeseries:create'),
         schema: {
-            summary: 'Create or connect the team time-series database',
+            summary: 'Create the team time-series database',
             tags: ['Timeseries'],
             body: {
                 type: 'object',
                 properties: {
-                    name: { type: 'string', maxLength: 100 },
-                    kind: { type: 'string', enum: ['managed', 'external'] },
-                    qwp: connectionInput.properties.qwp,
-                    check: { type: 'boolean' }
+                    name: { type: 'string', maxLength: 100 }
                 },
                 additionalProperties: false
             },
             response: {
-                201: {
-                    type: 'object',
-                    properties: {
-                        database: { $ref: 'TimeseriesDatabaseSummary' },
-                        check: { type: 'object', additionalProperties: true }
-                    }
-                },
                 202: {
                     type: 'object',
                     properties: {
@@ -150,15 +115,8 @@ module.exports = async function (app) {
             }
         }
     }, async (request, reply) => {
-        const kind = request.body.kind || 'managed'
         let database
         try {
-            if (kind === 'external') {
-                const check = request.body.check === false ? undefined : await app.timeseries.check(request.body)
-                database = await app.timeseries.createExternal(request.team, request.body)
-                await app.auditLog.Team.timeseries.database.created(request.session.User, null, request.team, database)
-                return reply.status(201).send({ database: app.db.views.TimeseriesDatabase.summary(database), check })
-            }
             database = await app.timeseries.createManaged(request.team, request.body)
         } catch (err) {
             await app.auditLog.Team.timeseries.database.created(request.session.User, err, request.team, { name: request.body.name || 'Time-series' })
@@ -168,28 +126,6 @@ module.exports = async function (app) {
         const summary = app.db.views.TimeseriesDatabase.summary(database)
         await app.auditLog.Team.timeseries.database.created(request.session.User, null, request.team, database)
         reply.status(202).send({ database: summary })
-    })
-
-    /**
-     * Check external server details without saving them
-     * @name /api/v1/teams/:teamId/timeseries/check
-     */
-    app.post('/check', {
-        preHandler: app.needsPermission('team:timeseries:create'),
-        config: {
-            rateLimit: app.config.rate_limits ? { max: 10, timeWindow: 60000 } : false
-        },
-        schema: {
-            summary: 'Check that the platform can reach an external QuestDB server',
-            tags: ['Timeseries'],
-            body: connectionInput,
-            response: {
-                200: { type: 'object', additionalProperties: true },
-                '4xx': { $ref: 'APIError' }
-            }
-        }
-    }, async (request, reply) => {
-        reply.send(await app.timeseries.check(request.body))
     })
 
     /**
@@ -220,7 +156,7 @@ module.exports = async function (app) {
     })
 
     /**
-     * Rename, or for an external server change its connection details.
+     * Rename the server
      * @name /api/v1/teams/:teamId/timeseries/:databaseId
      */
     app.put('/:databaseId', {
@@ -231,8 +167,7 @@ module.exports = async function (app) {
             body: {
                 type: 'object',
                 properties: {
-                    name: { type: 'string', maxLength: 100 },
-                    qwp: connectionInput.properties.qwp
+                    name: { type: 'string', maxLength: 100 }
                 },
                 additionalProperties: false
             },
@@ -244,10 +179,6 @@ module.exports = async function (app) {
     }, async (request, reply) => {
         const database = request.timeseriesDatabase
         const updates = new app.auditLog.formatters.UpdatesCollection()
-        if (database.kind === 'external' && request.body.qwp) {
-            await app.timeseries.updateExternal(database, request.body)
-            updates.push('connection', 'hidden', 'changed')
-        }
         if (request.body.name && request.body.name !== database.name) {
             updates.push('name', database.name, request.body.name)
             database.name = request.body.name
@@ -348,25 +279,23 @@ module.exports = async function (app) {
     })
 
     /**
-     * Managed servers are deleted with their data. External servers are only disconnected.
+     * The server is deleted with its data.
      * @name /api/v1/teams/:teamId/timeseries/:databaseId
      */
     app.delete('/:databaseId', {
         preHandler: app.needsPermission('team:timeseries:delete'),
         schema: {
-            summary: 'Delete the managed time-series database, or disconnect the external one',
+            summary: 'Delete the time-series database',
             tags: ['Timeseries'],
             response: {
-                200: { $ref: 'APIStatus' },
                 202: { $ref: 'APIStatus' },
                 '4xx': { $ref: 'APIError' }
             }
         }
     }, async (request, reply) => {
         const database = request.timeseriesDatabase
-        const managed = database.kind === 'managed'
         await app.timeseries.remove(database)
         await app.auditLog.Team.timeseries.database.deleted(request.session.User, null, request.team, database)
-        reply.status(managed ? 202 : 200).send({ status: 'okay' })
+        reply.status(202).send({ status: 'okay' })
     })
 }

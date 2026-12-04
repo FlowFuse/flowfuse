@@ -8,13 +8,6 @@ const { Roles } = FF_UTIL.require('forge/lib/roles')
 const stubContainers = FF_UTIL.require('forge/containers/stub/index.js')
 const { imageMajor } = FF_UTIL.require('forge/ee/lib/timeseries/wrapper.js')
 
-const externalServer = {
-    kind: 'external',
-    name: 'Plant historian',
-    check: false,
-    qwp: { protocol: 'wss', host: 'questdb.customer.example', port: 9000, authType: 'basic', username: 'writer', password: 'w-secret' }
-}
-
 const stubDriver = { state: stubContainers.timeseriesState }
 
 describe('Timeseries API', function () {
@@ -128,7 +121,7 @@ describe('Timeseries API', function () {
             response.statusCode.should.equal(200)
             const body = response.json()
             body.databases.should.have.length(0)
-            body.platform.should.match({ managed: true, external: true, shared: false })
+            body.platform.should.match({ managed: true, shared: false })
         })
 
         it('returns 404 when the team type does not include the feature', async function () {
@@ -141,7 +134,7 @@ describe('Timeseries API', function () {
             const response = await inject('POST', '', 'bob', { name: 'Sensors' })
             response.statusCode.should.equal(202)
             const { database } = response.json()
-            database.should.match({ name: 'Sensors', kind: 'managed', state: 'provisioning' })
+            database.should.match({ name: 'Sensors', state: 'provisioning' })
 
             await app.timeseries.settle()
             const list = (await inject('GET', '', 'chris')).json()
@@ -166,7 +159,7 @@ describe('Timeseries API', function () {
 
         it('refuses a second database for the same team', async function () {
             await inject('POST', '', 'bob', {})
-            const response = await inject('POST', '', 'bob', externalServer)
+            const response = await inject('POST', '', 'bob', {})
             response.statusCode.should.equal(409)
             response.json().code.should.equal('already_exists')
         })
@@ -217,43 +210,12 @@ describe('Timeseries API', function () {
             stubDriver.state.servers[serverId()].credentials.should.eql(row.getCredentials())
         })
 
-        it('connects an external server without calling the driver', async function () {
-            const callsBefore = stubDriver.state.calls.length
-            const response = await inject('POST', '', 'bob', externalServer)
-            response.statusCode.should.equal(201)
-            response.json().database.should.match({ name: 'Plant historian', kind: 'external', state: 'ready' })
-            stubDriver.state.calls.should.have.length(callsBefore)
-        })
-
-        it('validates external server details', async function () {
-            const response = await inject('POST', '', 'bob', {
-                ...externalServer,
-                qwp: { ...externalServer.qwp, host: 'bad host; DROP' }
-            })
-            response.statusCode.should.equal(400)
-            response.json().error.should.match(/qwp.host/)
-        })
-
-        it('changes the connection of an external server and disconnects it', async function () {
-            const { database } = (await inject('POST', '', 'bob', externalServer)).json()
-            const updated = await inject('PUT', `/${database.id}`, 'bob', {
-                qwp: { ...externalServer.qwp, host: 'new.customer.example' }
-            })
+        it('renames the server', async function () {
+            const { database } = (await inject('POST', '', 'bob', {})).json()
+            await app.timeseries.settle()
+            const updated = await inject('PUT', `/${database.id}`, 'bob', { name: 'Plant historian' })
             updated.statusCode.should.equal(200)
-            const owner = (await inject('GET', `/${database.id}`, 'bob')).json()
-            owner.connection.qwp.host.should.equal('new.customer.example')
-
-            const removed = await inject('DELETE', `/${database.id}`, 'bob')
-            removed.statusCode.should.equal(200)
-            should.not.exist(await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id))
-        })
-
-        it('refuses a connection check against a private address', async function () {
-            const response = await inject('POST', '/check', 'bob', {
-                qwp: { protocol: 'ws', host: '127.0.0.1', port: 9000 }
-            })
-            response.statusCode.should.equal(200)
-            response.json().should.eql({ ok: false, error: 'private_address_not_allowed' })
+            updated.json().name.should.equal('Plant historian')
         })
 
         it('blocks deleting a team that owns a managed server', async function () {
@@ -491,9 +453,6 @@ describe('Timeseries API', function () {
             await app.timeseries.suspendTeam(TestObjects.team, 'trial_ended')
             ;(await inject('POST', `/${row.hashid}/upgrade`, 'alice', {})).statusCode.should.equal(409)
             await app.timeseries.settle()
-            await app.db.models.TimeseriesDatabase.destroy({ where: {} })
-            const external = (await inject('POST', '', 'bob', externalServer)).json().database
-            ;(await inject('POST', `/${external.id}/upgrade`, 'alice', {})).statusCode.should.equal(400)
         })
     })
 
@@ -541,17 +500,6 @@ describe('Timeseries API', function () {
             }
         })
 
-        it('gives instances and devices the external server as entered', async function () {
-            await inject('POST', '', 'bob', externalServer)
-            for (const token of [TestObjects.instanceToken, TestObjects.deviceToken]) {
-                const body = (await getConfig(token)).json()
-                body.should.match({
-                    available: true,
-                    qwp: { protocol: 'wss', host: 'questdb.customer.example', port: 9000, authType: 'basic', username: 'writer', password: 'w-secret' }
-                })
-            }
-        })
-
         it('reports a server that is not ready yet', async function () {
             stubDriver.state.options.fail = true
             await inject('POST', '', 'bob', {})
@@ -566,14 +514,14 @@ describe('Timeseries API', function () {
         })
 
         it('reports nothing available when the team type lacks the feature', async function () {
-            await inject('POST', '', 'bob', externalServer)
+            await inject('POST', '', 'bob', {})
             await enableFeature(false)
             const body = (await getConfig(TestObjects.deviceToken)).json()
             body.should.eql({ available: false })
         })
 
         it('refuses browser sessions, which would otherwise read credentials', async function () {
-            await inject('POST', '', 'bob', externalServer)
+            await inject('POST', '', 'bob', {})
             const response = await app.inject({
                 method: 'GET',
                 url: '/api/v1/timeseries/config',

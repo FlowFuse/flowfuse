@@ -1,6 +1,5 @@
 /**
- * Add TimeseriesDatabases: one QuestDB server per team, either managed by a driver or
- * connected by the team owner
+ * Add TimeseriesDatabases: one QuestDB server per team, managed by the container driver
  */
 const { DataTypes } = require('sequelize')
 
@@ -13,7 +12,6 @@ module.exports = {
         await context.createTable('TimeseriesDatabases', {
             id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
             name: { type: DataTypes.STRING, allowNull: false },
-            kind: { type: DataTypes.STRING, allowNull: false },
             state: { type: DataTypes.STRING, allowNull: false },
             stateDetail: { type: DataTypes.TEXT },
             image: { type: DataTypes.STRING },

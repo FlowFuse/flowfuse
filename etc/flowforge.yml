@@ -137,17 +137,13 @@ rate_limits:
 # One QuestDB server per team (Enterprise), reached over the QuestDB Wire
 # Protocol (QuestDB 10.0 or later). The container driver (driver.type docker or
 # kubernetes) creates the servers when it supports them, and its settings live in
-# driver.options.timeseries. Team owners can also connect a QuestDB server
-# FlowFuse doesn't manage (external), and `shared` serves one server you run to
-# every team (no isolation between teams).
+# driver.options.timeseries. `shared` serves one server you run to every team (no
+# isolation between teams).
 #
 # timeseries:
 #   enabled: false
 #   image: questdb/questdb:10.2.0
 #   size: { cpu: 1, memory: 2Gi, storage: 20Gi }  # one size for every team
-#   external:
-#     enabled: true                  # let team owners connect their own server
-#     allowPrivateNetworks: false    # let the connection check reach private addresses
 #   shared:                          # optional, one server for every team
 #     protocol: ws                   # ws or wss
 #     host: localhost
