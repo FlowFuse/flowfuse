@@ -1670,6 +1670,57 @@ describe('Broker Auth v2 API', async function () {
                     topic: `ff/v1/${TestObjects.ATeam.hashid}/p/an-instance/deleted`
                 })
             })
+            it('allows a team member to subscribe to the time-series database lifecycle wildcards', async function () {
+                for (const action of ['created', 'updated', 'deleted']) {
+                    await allowRead({
+                        username: teamFrontendUsername,
+                        topic: `ff/v1/${TestObjects.ATeam.hashid}/ts/+/${action}`
+                    })
+                }
+            })
+            it('denies a team viewer the time-series database lifecycle wildcards, but not instance lifecycle', async function () {
+                const membership = await app.db.models.TeamMember.findOne({ where: { UserId: bob.id, TeamId: TestObjects.ATeam.id } })
+                await membership.update({ role: Roles.Viewer })
+                try {
+                    const viewerUsername = `fe-team:${bob.hashid}:${TestObjects.ATeam.hashid}:session-1234567890`
+                    await denyRead({
+                        username: viewerUsername,
+                        topic: `ff/v1/${TestObjects.ATeam.hashid}/ts/+/created`
+                    })
+                    await allowRead({
+                        username: viewerUsername,
+                        topic: `ff/v1/${TestObjects.ATeam.hashid}/p/+/created`
+                    })
+                } finally {
+                    await membership.update({ role: Roles.Member })
+                }
+            })
+            it('allows a team member (not only owners) the time-series database lifecycle wildcards', async function () {
+                await allowRead({
+                    username: `fe-team:${bob.hashid}:${TestObjects.ATeam.hashid}:session-1234567890`,
+                    topic: `ff/v1/${TestObjects.ATeam.hashid}/ts/+/updated`
+                })
+            })
+            it('denies subscribe to another team\'s time-series database lifecycle wildcard', async function () {
+                await denyRead({
+                    username: teamFrontendUsername,
+                    topic: `ff/v1/${otherTeam.hashid}/ts/+/created`
+                })
+            })
+            it('denies fe-team from publishing time-series database lifecycle topics (read-only client)', async function () {
+                await denyWrite({
+                    username: teamFrontendUsername,
+                    topic: `ff/v1/${TestObjects.ATeam.hashid}/ts/+/created`
+                })
+            })
+            it('allows forge_platform to publish time-series database lifecycle topics', async function () {
+                for (const action of ['created', 'updated', 'deleted']) {
+                    await allowWrite({
+                        username: 'forge_platform',
+                        topic: `ff/v1/${TestObjects.ATeam.hashid}/ts/a-database/${action}`
+                    })
+                }
+            })
             it('denies fe-team from publishing to state (read-only client)', async function () {
                 await denyWrite({
                     username: teamFrontendUsername,
