@@ -12742,6 +12742,39 @@ export interface components {
         } & {
             [key: string]: unknown;
         })[];
+        /** TimeseriesDatabaseSummary */
+        TimeseriesDatabaseSummary: {
+            id: string;
+            name: string;
+            state: string;
+            stateDetail?: string | null;
+            createdAt?: string;
+            updatedAt?: string;
+        };
+        /** TimeseriesQwpConnection */
+        TimeseriesQwpConnection: {
+            protocol?: string;
+            host?: string;
+            port?: number;
+            authType?: string;
+            username?: string;
+            password?: string;
+            token?: string;
+            tlsVerify?: boolean;
+            tlsCa?: string;
+        };
+        /** TimeseriesDatabaseConnection */
+        TimeseriesDatabaseConnection: {
+            id?: string;
+            name?: string;
+            state?: string;
+            stateDetail?: string | null;
+            createdAt?: string;
+            updatedAt?: string;
+            connection?: {
+                qwp?: components["schemas"]["TimeseriesQwpConnection"];
+            };
+        };
     };
     responses: never;
     parameters: never;
@@ -12836,6 +12869,9 @@ export type McpRegistrationSummary = components['schemas']['MCPRegistrationSumma
 export type McpRegistrationSummaryList = components['schemas']['MCPRegistrationSummaryList'];
 export type DatabaseCredentials = components['schemas']['DatabaseCredentials'];
 export type DatabaseTable = components['schemas']['DatabaseTable'];
+export type TimeseriesDatabaseSummary = components['schemas']['TimeseriesDatabaseSummary'];
+export type TimeseriesQwpConnection = components['schemas']['TimeseriesQwpConnection'];
+export type TimeseriesDatabaseConnection = components['schemas']['TimeseriesDatabaseConnection'];
 export type $defs = Record<string, never>;
 type WithRequired<T, K extends keyof T> = T & {
     [P in K]-?: T[P];
