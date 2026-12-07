@@ -1,7 +1,7 @@
 import {
     BookOpenIcon, ChartBarIcon, ChartPieIcon, ChatBubbleOvalLeftEllipsisIcon, ChevronLeftIcon, CircleStackIcon, CodeBracketIcon, Cog8ToothIcon,
     ComputerDesktopIcon, CpuChipIcon, CurrencyDollarIcon,
-    HomeIcon, LockClosedIcon, RectangleGroupIcon, RectangleStackIcon,
+    HomeIcon, LockClosedIcon, PresentationChartLineIcon, RectangleGroupIcon, RectangleStackIcon,
     RssIcon, SwatchIcon, TableCellsIcon, UserGroupIcon, UsersIcon
 } from '@heroicons/vue/24/outline'
 import { defineStore } from 'pinia'
@@ -324,6 +324,14 @@ export const useUxNavigationStore = defineStore('ux-navigation', {
                                 disabled: requiresBilling,
                                 // the filter below keeps entries whose `hidden` is truthy
                                 hidden: features.isJsonSchemasFeatureEnabled
+                            },
+                            {
+                                label: 'Time-Series',
+                                to: { name: 'team-timeseries', params: { team_slug: team.slug } },
+                                tag: 'team-timeseries',
+                                icon: PresentationChartLineIcon,
+                                disabled: requiresBilling,
+                                hidden: features.isTimeseriesFeatureEnabled && hasALowerOrEqualTeamRoleThan(Roles.Member, teamMembership)
                             }
                         ]
                     },

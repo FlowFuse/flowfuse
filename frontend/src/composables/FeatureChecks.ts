@@ -154,6 +154,7 @@ export const FEATURE_CONFIGS: FeatureConfig[] = [
     },
     { output: 'isApplicationsRBACFeatureEnabled', platformKey: 'rbacApplication', teamKey: 'rbacApplication' },
     { output: 'isJsonSchemasFeatureEnabled', platformKey: 'schemas', teamKey: 'schemas', posthogKey: 'JSON_SCHEMAS' },
+    { output: 'isTimeseriesFeatureEnabled', platformKey: 'timeseries', teamKey: 'timeseries', posthogKey: 'TIMESERIES' },
 
     // Team-only
     { output: 'isDeviceGroupsFeatureEnabled', teamKey: 'deviceGroups' },

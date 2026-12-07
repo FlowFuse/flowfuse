@@ -370,4 +370,30 @@ describe('buildFeatureChecks', () => {
             expect(checks.isJsonSchemasFeatureEnabled).toBe(true)
         })
     })
+
+    describe('isTimeseriesFeatureEnabled', () => {
+        afterEach(() => {
+            delete window.posthog
+        })
+
+        test('follows the TIMESERIES flag when PostHog is available', () => {
+            window.posthog = {}
+            const checks = buildFeatureChecks(platformState({ posthogFlags: { TIMESERIES: true } }), team())
+            expect(checks.isTimeseriesFeatureEnabled).toBe(true)
+        })
+
+        test('keeps the team type answer when the TIMESERIES flag is on', () => {
+            window.posthog = {}
+            const checks = buildFeatureChecks(platformState({ posthogFlags: { TIMESERIES: true } }), team())
+            expect(checks.isTimeseriesFeatureEnabledForTeam).toBe(false)
+        })
+
+        test('follows the timeseries platform and team type features when PostHog is unavailable', () => {
+            const checks = buildFeatureChecks(
+                platformState({ features: { timeseries: true } }),
+                team({ features: { timeseries: true } })
+            )
+            expect(checks.isTimeseriesFeatureEnabled).toBe(true)
+        })
+    })
 })

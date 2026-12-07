@@ -9,24 +9,13 @@
         </template>
 
         <div id="team-tables" class="h-full">
-            <template v-if="!featuresCheck.isTablesFeatureEnabled">
-                <div class="banner-wrapper">
-                    <FeatureUnavailable v-if="!featuresCheck.isTablesFeatureEnabledForPlatform" />
-                    <FeatureUnavailableToTeam v-else-if="!featuresCheck.isTablesFeatureEnabledForTeam" />
-                </div>
-
-                <EmptyState>
-                    <template #img>
-                        <img alt="empty-state-logo" src="../../../images/empty-states/team-tables-unavailable.png">
-                    </template>
-                    <template #header>Tables are not available!</template>
-                    <template #message>
-                        <p>
-                            This feature is not supported for your Team Tier or in your Platform settings. Explore upgrade options to enable it.
-                        </p>
-                    </template>
-                </EmptyState>
-            </template>
+            <FeatureUnavailableState
+                v-if="!featuresCheck.isTablesFeatureEnabled"
+                :enabled-for-platform="featuresCheck.isTablesFeatureEnabledForPlatform"
+                :enabled-for-team="featuresCheck.isTablesFeatureEnabledForTeam"
+                title="Tables are not available!"
+                :image="unavailableImage"
+            />
             <template v-else>
                 <ff-loading v-if="loading || pendingTeamChange" message="Loading Databases..." />
 
@@ -59,10 +48,10 @@ import { mapActions, mapState } from 'pinia'
 import { defineComponent } from 'vue'
 
 import EmptyState from '../../../components/EmptyState.vue'
-import FeatureUnavailable from '../../../components/banners/FeatureUnavailable.vue'
-import FeatureUnavailableToTeam from '../../../components/banners/FeatureUnavailableToTeam.vue'
 
+import FeatureUnavailableState from '@/components/FeatureUnavailableState.vue'
 import usePermissions from '@/composables/Permissions.js'
+import unavailableImage from '@/images/empty-states/team-tables-unavailable.png'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useAccountStore } from '@/stores/account.js'
 import { useProductTablesStore } from '@/stores/product-tables.js'
@@ -70,13 +59,12 @@ import { useProductTablesStore } from '@/stores/product-tables.js'
 export default defineComponent({
     name: 'TeamTables',
     components: {
-        FeatureUnavailable,
-        FeatureUnavailableToTeam,
+        FeatureUnavailableState,
         EmptyState
     },
     setup () {
         const { hasPermission } = usePermissions()
-        return { hasPermission }
+        return { hasPermission, unavailableImage }
     },
     data () {
         return {
