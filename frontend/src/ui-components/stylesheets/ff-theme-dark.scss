@@ -94,6 +94,9 @@
     --ff-color-status-warning-text:    var(--ff-palette-yellow-400);
     --ff-color-status-warning-dot:     var(--ff-palette-yellow-400);
 
+    --ff-color-notice-warning-bg:      rgba(251, 191, 36, 0.25);
+    --ff-color-notice-warning-border:  rgba(251, 191, 36, 0.55);
+
     --ff-color-status-neutral-bg:      var(--ff-color-bg-surface-raised);
     --ff-color-status-neutral-border:  var(--ff-color-border);
     --ff-color-status-neutral-text:    var(--ff-color-text-subtle);
@@ -165,4 +168,11 @@
     --ff-color-tile-bevel-top:             var(--ff-palette-bevel-top);
     --ff-color-tile-ribbon-shadow-indigo:  var(--ff-palette-indigo-900);
     --ff-color-tile-ribbon-shadow-red:     var(--ff-palette-red-900);
+
+    --ff-color-diff-added-line-bg:         var(--ff-palette-green-alpha-15-dark);
+    --ff-color-diff-added-num-bg:          var(--ff-palette-green-alpha-30-dark);
+    --ff-color-diff-added-word-bg:         var(--ff-palette-green-alpha-40-dark);
+    --ff-color-diff-removed-line-bg:       var(--ff-palette-red-alpha-10-dark);
+    --ff-color-diff-removed-num-bg:        var(--ff-palette-red-alpha-30-dark);
+    --ff-color-diff-removed-word-bg:       var(--ff-palette-red-alpha-40-dark);
 }
