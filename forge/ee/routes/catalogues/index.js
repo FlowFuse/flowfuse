@@ -70,6 +70,71 @@ module.exports = async function (app) {
     })
 
     /**
+     * Delete one of the team's npm packages, including all of its versions
+     * @name /api/v1/teams/:teamId/npm/packages/:packageName
+     * @static
+     * @memberof forge.routes.api.team.npm
+     */
+    app.delete('/npm/packages/:packageName', {
+        preHandler: app.needsPermission('team:packages:manage'),
+        schema: {
+            summary: 'Deletes a private package owned by this team, including all of its versions',
+            tags: ['NPM Packages'],
+            params: {
+                type: 'object',
+                properties: {
+                    teamId: { type: 'string' },
+                    // The name without the team scope, the scope is always this team's
+                    packageName: { type: 'string', pattern: '^[a-z0-9][a-z0-9._~-]*$' }
+                }
+            },
+            response: {
+                200: {
+                    $ref: 'APIStatus'
+                },
+                '4xx': {
+                    $ref: 'APIError'
+                },
+                500: {
+                    $ref: 'APIError'
+                }
+            }
+        }
+    }, async (request, reply) => {
+        const registry = app.config.npmRegistry?.url
+        if (!registry) {
+            reply.status(412).send({ code: 'npm_not_configured', error: 'NPM not configured' })
+            return
+        }
+        const { username, password } = app.config.npmRegistry.admin
+        const name = `@flowfuse-${request.team.hashid}/${request.params.packageName}`
+
+        try {
+            // The delete needs the package's current revision, and a missing package should be a 404
+            const existing = await axios.get(`${registry}/${name.replace('/', '%2f')}`, {
+                auth: { username, password },
+                validateStatus: status => status === 200 || status === 404
+            })
+            if (existing.status === 404) {
+                reply.status(404).send({ code: 'not_found', error: 'Not Found' })
+                return
+            }
+
+            // A 404 means the package is already gone, which is the outcome we want
+            await axios.delete(`${registry}/${name.replace('/', '%2f')}/-rev/${existing.data._rev}`, {
+                auth: { username, password },
+                validateStatus: status => (status >= 200 && status < 300) || status === 404
+            })
+        } catch (err) {
+            reply.status(500).send({ code: 'unexpected_error', error: err.toString() })
+            return
+        }
+
+        await app.auditLog.Team.team.package.unpublished(request.session.User, null, request.team, { name })
+        reply.send({ status: 'okay' })
+    })
+
+    /**
      * Uploads a NPM packaged subflow to teams private repo
      * @name /api/v1/teams/:teamId/npm/subflow
      * @static
