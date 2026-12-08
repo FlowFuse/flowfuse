@@ -85,7 +85,12 @@ describe('builder rows', () => {
     test('notes what a root with fields has at its top level that the builder cannot show', () => {
         expect(rootNotes({ type: 'object', properties: {} })).toEqual([])
         expect(rootNotes({ type: 'object', properties: {}, anyOf: [{}], if: {} })).toEqual(['The schema also uses anyOf, if at its top level, which the builder can\'t show.'])
-        expect(rootNotes({ $id: 'urn:x', type: 'object', $defs: {} })).toEqual(['$defs is not supported yet, at the top level of the schema.'])
+        expect(rootNotes({ $id: 'urn:x', type: 'object', $defs: {} })).toEqual(['The schema also uses $defs at its top level, which the builder can\'t show.'])
+        expect(rootNotes({ type: 'object', $defs: { a: { type: 'object', properties: { b: { $ref: 'other.json' } } } } })).toEqual([
+            '$ref can only point inside this schema, inside $defs.',
+            'The schema also uses $defs at its top level, which the builder can\'t show.'
+        ])
+        expect(rootNotes({ type: 'object', properties: {}, definitions: {} })).toEqual(['definitions is not a supported keyword, at the top level of the schema.'])
         // a root that is not an object says so on its own row
         expect(rootNotes({ oneOf: [{ type: 'string' }] })).toEqual([])
     })
@@ -102,14 +107,25 @@ describe('builder rows', () => {
         expect(builderRows(root, new Set())[0]).toMatchObject({ jsonOnly: true, children: null, constraints: 'Not editable in the builder' })
     })
 
-    test('reports a reference keyword on a field, on its items and on the root', () => {
-        const root = { type: 'object', properties: { a: { $ref: '#/$defs/a' }, b: { type: 'array', items: { $dynamicRef: '#x' } }, c: { type: 'string' } } }
+    test('shows a field that is a $ref read-only, with its target as the type', () => {
+        const root = { type: 'object', properties: { a: { $ref: '#/$defs/a' }, b: { $ref: '#reading', description: 'A reading' }, c: { type: 'array', items: { $ref: '#/$defs/a' } } } }
+        expect(builderRows(root, new Set()).map(row => [row.path, row.type, row.problem, row.jsonOnly])).toEqual([
+            ['/a', '#/$defs/a', '', true],
+            ['/b', '#reading', '', true],
+            ['/c', 'array of #/$defs/a', '', true]
+        ])
+    })
+
+    test('reports what the backend refuses or does not support on a field, on its items and on the root', () => {
+        const root = { type: 'object', properties: { a: { $ref: 'other.json' }, b: { type: 'array', items: { $dynamicRef: '#x' } }, c: { type: 'string' } } }
         const rows = builderRows(root, new Set())
-        expect(rows.map(row => [row.path, row.problem, row.jsonOnly])).toEqual([['/a', '$ref is not supported yet', true], ['/b', '$dynamicRef is not supported yet', true], ['/c', '', false]])
-        expect(rows[0].constraints).toBe('$ref is not supported yet')
-        expect(builderRows({ $ref: '#' }, new Set())[0]).toMatchObject({ path: '/', problem: '$ref is not supported yet', jsonOnly: true })
+        expect(rows.map(row => [row.path, row.problem, row.jsonOnly])).toEqual([['/a', '$ref can only point inside this schema', true], ['/b', '$dynamicRef is not a supported keyword', true], ['/c', '', false]])
+        expect(rows[0].constraints).toBe('$ref can only point inside this schema')
+        expect(builderRows({ definitions: {} }, new Set())[0]).toMatchObject({ path: '/', problem: 'definitions is not a supported keyword', jsonOnly: true })
         expect(referenceProblem({ $id: 'urn:x' }, true)).toBe('')
-        expect(referenceProblem({ $id: 'urn:x' })).toBe('$id is not supported yet')
+        expect(referenceProblem({ $id: 'urn:x' })).toBe('$id is only allowed at the top level')
+        expect(referenceProblem({ $defs: {} }, true)).toBe('')
+        expect(referenceProblem({ $defs: {} })).toBe('$defs is not a supported keyword')
     })
 
     test('copes with a required that is not a list', () => {
