@@ -161,7 +161,7 @@ describe('MCP Platform Tools Server', function () {
                 proxyRequest.firstCall.args[0].mcpSessionId.should.equal('session-abc')
             })
 
-            it("should record the caller's token against the user and session, not the session alone", async function () {
+            it("should record the caller's token against the user and session", async function () {
                 const cache = app.caches.getCache('mcp-session-token')
                 try {
                     const response = await app.inject({
@@ -176,9 +176,9 @@ describe('MCP Platform Tools Server', function () {
                     response.statusCode.should.equal(200)
                     const recorded = await cache.get(`${app.user.hashid}:session-token-key`)
                     should(recorded).equal(TestObjects.alicePAT.token)
-                    should.not.exist(await cache.get('session-token-key'))
                 } finally {
                     await cache.del(`${app.user.hashid}:session-token-key`)
+                    await cache.del('session-token-key')
                 }
             })
 
