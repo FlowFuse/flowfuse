@@ -130,17 +130,14 @@ describe('DeviceCommsHandler', function () {
         })
 
         it('handles the device is not found', async function () {
-            client.emit('status/device', {
+            await app.comms.devices.handleStatus({
                 id: 'bad-device-id',
                 status: 'online'
             })
-
-            // Task happens async
-            await sleep(100)
         })
 
         it('handles receiving a status payload with unknown objects', async function () {
-            client.emit('status/device', {
+            await app.comms.devices.handleStatus({
                 id: TestObjects.device.hashid,
                 status: JSON.stringify({
                     state: 'online',
@@ -150,9 +147,6 @@ describe('DeviceCommsHandler', function () {
                     settings: 'incorrect-settings'
                 })
             })
-
-            // Task happens async
-            await sleep(100)
 
             // Should have received update command
             client.received().should.have.length(1)
@@ -176,7 +170,7 @@ describe('DeviceCommsHandler', function () {
                 UserId: TestObjects.alice.id
             })
 
-            client.emit('status/device', {
+            await app.comms.devices.handleStatus({
                 id: TestObjects.applicationDevice.hashid,
                 status: JSON.stringify({
                     state: 'online',
@@ -184,16 +178,13 @@ describe('DeviceCommsHandler', function () {
                 })
             })
 
-            // Task happens async
-            await sleep(100)
-
             await TestObjects.applicationDevice.reload()
 
             TestObjects.applicationDevice.activeSnapshotId.should.equal(knownSnapshot.id)
         })
 
         it('sends update to clear application device configuration if device agent is older than 1.11.0', async function () {
-            client.emit('status/device', {
+            await app.comms.devices.handleStatus({
                 id: TestObjects.applicationDevice.hashid,
                 status: JSON.stringify({
                     state: 'online',
@@ -203,9 +194,6 @@ describe('DeviceCommsHandler', function () {
                     agentVersion: '1.14.0'
                 })
             })
-
-            // Task happens async
-            await sleep(100)
 
             // Should have received update command
             client.received().should.have.length(1)
@@ -228,19 +216,16 @@ describe('DeviceCommsHandler', function () {
             const notifySpy = sinon.spy(app.comms.team, 'notifyDeviceState')
             try {
                 // state changes -> notifies with { teamHash, deviceHashid, state }
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running' }) })
                 notifySpy.calledOnce.should.be.true()
                 notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'running', onlineStatus: 'online' }])
 
                 // same state again -> no further notification
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running' }) })
                 notifySpy.calledOnce.should.be.true()
 
                 // state changes again -> notifies again
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'stopped' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'stopped' }) })
                 notifySpy.calledTwice.should.be.true()
                 notifySpy.secondCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'stopped', onlineStatus: 'online' }])
             } finally {
@@ -256,8 +241,7 @@ describe('DeviceCommsHandler', function () {
             await device.save()
             const notifySpy = sinon.spy(app.comms.team, 'notifyDeviceState')
             try {
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running' }) })
                 notifySpy.calledOnce.should.be.true()
                 notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'running', onlineStatus: 'online' }])
             } finally {
@@ -273,16 +257,14 @@ describe('DeviceCommsHandler', function () {
             const setRestarting = async () => { device.state = 'restarting'; device.lastSeenAt = new Date(); await device.save() }
             try {
                 await setRestarting()
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'stopped' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'stopped' }) })
                 // no UI broadcast (avoids the restarting → stopped flash)...
                 notifySpy.called.should.be.false()
                 await device.reload()
                 // ...but the real state is still persisted, so a genuinely-stopped device self-corrects
                 device.state.should.equal('stopped')
 
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running' }) })
                 notifySpy.calledOnce.should.be.true()
                 notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'running', onlineStatus: 'online' }])
                 await device.reload()
@@ -290,8 +272,7 @@ describe('DeviceCommsHandler', function () {
 
                 await setRestarting()
                 notifySpy.resetHistory()
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'crashed' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'crashed' }) })
                 notifySpy.calledOnce.should.be.true()
                 notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'crashed', onlineStatus: 'online' }])
                 await device.reload()
@@ -299,8 +280,7 @@ describe('DeviceCommsHandler', function () {
 
                 await setRestarting()
                 notifySpy.resetHistory()
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'warning' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'warning' }) })
                 notifySpy.calledOnce.should.be.true()
                 notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'warning', onlineStatus: 'online' }])
                 await device.reload()
@@ -353,8 +333,7 @@ describe('DeviceCommsHandler', function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
                 seenDownEarlier(device)
 
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
 
                 const commands = startEditorCommands()
                 commands.should.have.length(1)
@@ -378,8 +357,7 @@ describe('DeviceCommsHandler', function () {
                 seenDownEarlier(device)
 
                 for (let i = 0; i < 3; i++) {
-                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                    await sleep(100)
+                    await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                 }
 
                 const commands = startEditorCommands()
@@ -398,15 +376,13 @@ describe('DeviceCommsHandler', function () {
             it('waits until the tunnel has been down on an earlier status update before asking', async function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
 
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                 startEditorCommands().should.have.length(0)
                 app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('downSince').which.is.a.Number()
 
                 // the same status update 30s later
                 app.comms.devices.editorTunnelRestarts.get(device.hashid).downSince = Date.now() - 31000
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
 
                 const commands = startEditorCommands()
                 commands.should.have.length(1)
@@ -425,10 +401,8 @@ describe('DeviceCommsHandler', function () {
                 seenDownEarlier(device, { failures: 1 })
 
                 // an agent starting up reports Node-RED not running, then running as it starts its own tunnel
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'stopped', mode: 'developer' }) })
-                await sleep(100)
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'stopped', mode: 'developer' }) })
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
 
                 startEditorCommands().should.have.length(0)
                 app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 1)
@@ -438,8 +412,7 @@ describe('DeviceCommsHandler', function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
                 seenDownEarlier(device)
 
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer', health: { uptime: 5 } }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer', health: { uptime: 5 } }) })
 
                 startEditorCommands().should.have.length(0)
                 app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('downSince', null)
@@ -449,12 +422,10 @@ describe('DeviceCommsHandler', function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
                 seenDownEarlier(device)
 
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer', agentVersion: '4.3.1' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer', agentVersion: '4.3.1' }) })
                 startEditorCommands().should.have.length(0)
 
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer', agentVersion: '4.3.0' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer', agentVersion: '4.3.0' }) })
                 const commands = startEditorCommands()
                 commands.should.have.length(1)
                 client.emit('response/device', {
@@ -472,8 +443,7 @@ describe('DeviceCommsHandler', function () {
 
                 const enabling = app.comms.devices.enableEditor(TestObjects.ATeam.hashid, device.hashid, 'ffde_editor-token')
                 await sleep(5)
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
 
                 const commands = startEditorCommands()
                 commands.should.have.length(1)
@@ -494,22 +464,19 @@ describe('DeviceCommsHandler', function () {
                 seenDownEarlier(device)
                 const stub = sinon.stub(app.comms.devices, 'sendCommandAwaitReply').rejects(new Error('Command timed out'))
                 try {
-                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                    await sleep(100)
+                    await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                     stub.callCount.should.equal(1)
                     app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 1)
                     app.comms.devices.editorTunnelRestartInterval(device.hashid).should.equal(20000)
 
                     // 15s later is past the base interval but not the doubled one
                     app.comms.devices.editorTunnelRestarts.get(device.hashid).lastAttempt = Date.now() - 15000
-                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                    await sleep(100)
+                    await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                     stub.callCount.should.equal(1)
 
                     // 25s later it asks again, and a second failure doubles the interval again
                     app.comms.devices.editorTunnelRestarts.get(device.hashid).lastAttempt = Date.now() - 25000
-                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                    await sleep(100)
+                    await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                     stub.callCount.should.equal(2)
                     app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 2)
                     app.comms.devices.editorTunnelRestartInterval(device.hashid).should.equal(40000)
@@ -524,16 +491,16 @@ describe('DeviceCommsHandler', function () {
                 const warnSpy = sinon.spy(app.log, 'warn')
                 try {
                     seenDownEarlier(device, { failures: 4 })
-                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                    await sleep(100)
+                    await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                     stub.callCount.should.equal(1)
                     app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 5)
+                    // the abandon warning is logged from enableEditor's detached .catch
+                    await sleep(0)
                     warnSpy.calledWithMatch({ msg: 'Device editor tunnel restart abandoned', device: device.hashid }).should.be.true()
 
                     // long past any interval, it still does not ask again
                     app.comms.devices.editorTunnelRestarts.get(device.hashid).lastAttempt = 0
-                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                    await sleep(100)
+                    await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                     stub.callCount.should.equal(1)
                 } finally {
                     stub.restore()
@@ -559,8 +526,7 @@ describe('DeviceCommsHandler', function () {
                 seenDownEarlier(device, { failures: 3 })
                 const stub = sinon.stub(app.comms.devices, 'sendCommandAwaitReply').resolves(true)
                 try {
-                    client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                    await sleep(100)
+                    await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
                     stub.callCount.should.equal(1)
                     app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('failures', 0)
                     app.comms.devices.editorTunnelRestarts.get(device.hashid).should.have.property('downSince', null)
@@ -574,8 +540,7 @@ describe('DeviceCommsHandler', function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: true })
                 app.comms.devices.editorTunnelRestarts.set(device.hashid, { lastAttempt: Date.now(), failures: 4 })
 
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
 
                 app.comms.devices.editorTunnelRestarts.has(device.hashid).should.be.false()
                 app.comms.devices.editorTunnelRestartInterval(device.hashid).should.equal(10000)
@@ -585,8 +550,7 @@ describe('DeviceCommsHandler', function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: true })
                 app.comms.devices.editorTunnelRestarts.set(device.hashid, { lastAttempt: Date.now(), failures: 0 })
 
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
 
                 startEditorCommands().should.have.length(0)
                 app.comms.devices.editorTunnelRestarts.has(device.hashid).should.be.false()
@@ -595,8 +559,7 @@ describe('DeviceCommsHandler', function () {
             it('does not start the editor tunnel when the editor is not enabled', async function () {
                 const device = await setEditorState({ editorToken: '', editorConnected: false })
 
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running', mode: 'developer' }) })
 
                 startEditorCommands().should.have.length(0)
             })
@@ -604,8 +567,7 @@ describe('DeviceCommsHandler', function () {
             it('does not start the editor tunnel when Node-RED is not running', async function () {
                 const device = await setEditorState({ editorToken: 'ffde_editor-token', editorConnected: false })
 
-                client.emit('status/device', { id: device.hashid, status: JSON.stringify({ state: 'stopped', mode: 'developer' }) })
-                await sleep(100)
+                await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'stopped', mode: 'developer' }) })
 
                 startEditorCommands().should.have.length(0)
             })
