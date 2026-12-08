@@ -354,7 +354,7 @@ describe('Tables API', function () {
         const response = await createTable({ name: 'twokeys', columns: [{ name: 'a', type: 'bigint', primaryKey: true }, { name: 'b', type: 'bigint', primaryKey: true }] })
         spy.restore()
         response.statusCode.should.equal(400)
-        response.json().should.eql({ code: 'invalid_primary_key', error: 'Only one column can be the primary key' })
+        response.json().should.eql({ code: 'invalid_primary_key', error: 'Only one primary key column is supported when creating a table for now' })
         spy.called.should.be.false()
     })
 

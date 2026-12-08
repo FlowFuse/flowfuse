@@ -34,7 +34,7 @@ function findInvalidDateDefault (columns, err) {
 function findInvalidPrimaryKey (columns) {
     const keyColumns = columns.filter(col => col.name && col.type && col.primaryKey)
     if (keyColumns.length > 1) {
-        return 'Only one column can be the primary key'
+        return 'Only one primary key column is supported when creating a table for now'
     }
     if (keyColumns[0]?.nullable) {
         return `Primary key column "${keyColumns[0].name}" cannot allow null`
