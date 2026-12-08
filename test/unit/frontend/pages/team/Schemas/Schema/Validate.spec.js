@@ -22,6 +22,9 @@ vi.mock('../../../../../../../frontend/src/utils/eventHandling', () => ({
     }
 }))
 
+const alerts = vi.hoisted(() => ({ emit: vi.fn() }))
+vi.mock('../../../../../../../frontend/src/services/alerts.js', () => ({ default: alerts }))
+
 const DRAFT_DOC = { type: 'object', required: ['value'], properties: { value: { type: 'number' } } }
 const PUBLISHED_DOC = { type: 'object', properties: { value: { type: 'string' } } }
 
@@ -169,6 +172,17 @@ describe('Validate a message page', () => {
         const { page } = mountPage()
         await page.find('[data-target="1.1.0"]').trigger('click')
         expect(router.replace).toHaveBeenCalledWith({ query: { against: '1.1.0' } })
+    })
+
+    test('says so when it cannot build an example from the schema', async () => {
+        const { page, schemas } = mountPage()
+        const deep = Array.from({ length: 20_000 }).reduce(inner => [inner], 0)
+        schemas.activeDraft = { status: 'draft', schema: { type: 'array', default: deep }, notes: '' }
+        await flushPromises()
+        await typePayload(page, '{"x":1}')
+        await page.find('[data-action="example-from-schema"]').trigger('click')
+        expect(alerts.emit).toHaveBeenCalledWith('Couldn\'t build an example from this schema.', 'warning')
+        expect(page.find('[data-el="validate-payload"]').element.value).toBe('{"x":1}')
     })
 
     test('fills in an example message for the version checked against, and clears it', async () => {

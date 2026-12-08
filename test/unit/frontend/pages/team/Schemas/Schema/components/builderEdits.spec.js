@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { addField, allowedValuesFor, applyForm, deleteField, formFor, formProblem, moveField, moveFieldTo, nestedPaths, removeField, restoreField, setOtherFieldsAllowed, storedValueNote, valueProblem } from '../../../../../../../../frontend/src/pages/team/Schemas/Schema/components/builderEdits.ts'
+import { addField, allowedValuesFor, applyForm, deleteField, formFor, formProblem, moveField, moveFieldTo, nestedPaths, referencesTo, removeField, restoreField, setOtherFieldsAllowed, storedValueNote, valueProblem } from '../../../../../../../../frontend/src/pages/team/Schemas/Schema/components/builderEdits.ts'
 
 const SCHEMA = () => ({
     type: 'object',
@@ -20,6 +20,16 @@ const edit = (pointer, changes, root = SCHEMA()) => apply(pointer, changes, root
 const problem = (pointer, changes) => formProblem(SCHEMA(), pointer, { ...formFor(SCHEMA(), pointer), ...changes })
 
 describe('builder edits', () => {
+    test('keeps $defs, $ref and $anchor through builder edits', () => {
+        const root = { $defs: { reading: { $anchor: 'reading', type: 'number' } }, type: 'object', properties: { a: { $ref: '#/$defs/reading' }, b: { type: 'string', $anchor: 'b' } } }
+        let next = addField(root, '').root
+        next = edit('/properties/b', { name: 'bee', description: 'Renamed' }, next)
+        next = moveField(next, '/properties/bee', -1)
+        expect(next.$defs).toEqual(root.$defs)
+        expect(next.properties.a).toEqual({ $ref: '#/$defs/reading' })
+        expect(next.properties.bee).toMatchObject({ $anchor: 'b', description: 'Renamed' })
+    })
+
     test('reads a field into the form', () => {
         expect(formFor(SCHEMA(), '/properties/value')).toMatchObject({ name: 'value', type: 'number', nullable: false, required: true, description: 'Measured temperature', minimum: '-50', maximum: '200' })
         expect(formFor(SCHEMA(), '/properties/fault_code')).toMatchObject({ type: 'string', nullable: true, required: false })
@@ -46,6 +56,39 @@ describe('builder edits', () => {
             // an empty required list is not removed either
             expect(root.required).toEqual([])
         })
+    })
+
+    test('points the $ref to a renamed field, and to anything below it, at its new name', () => {
+        const root = {
+            $defs: { copy: { $ref: '#/properties/a' } },
+            type: 'object',
+            properties: {
+                a: { type: 'object', properties: { id: { type: 'string' } } },
+                ab: { type: 'string' },
+                byPath: { $ref: '#/properties/a' },
+                encoded: { $ref: '#/properties/%61/properties/id' },
+                list: { type: 'array', items: { $ref: '#/properties/a/properties/id' } },
+                sibling: { $ref: '#/properties/ab' },
+                anchored: { $ref: '#a' },
+                data: { type: 'object', default: { $ref: '#/properties/a' } }
+            }
+        }
+        const next = edit('/properties/a', { name: 'renamed' }, root)
+        expect(next.$defs.copy.$ref).toBe('#/properties/renamed')
+        expect(next.properties.byPath.$ref).toBe('#/properties/renamed')
+        expect(next.properties.encoded.$ref).toBe('#/properties/renamed/properties/id')
+        expect(next.properties.list.items.$ref).toBe('#/properties/renamed/properties/id')
+        expect(next.properties.sibling.$ref).toBe('#/properties/ab')
+        expect(next.properties.anchored.$ref).toBe('#a')
+        expect(next.properties.data.default.$ref).toBe('#/properties/a')
+        expect(edit('/properties/a/properties/id', { name: 'key' }, root).properties.list.items.$ref).toBe('#/properties/a/properties/key')
+    })
+
+    test('encodes the new name in a renamed $ref, and escapes a / in it', () => {
+        const root = { type: 'object', properties: { 'p%': { type: 'object', properties: { 'q%': { type: 'string' } } }, ref: { $ref: '#/properties/p%25/properties/q%25' } } }
+        expect(edit('/properties/p%', { name: '50%' }, root).properties.ref.$ref).toBe('#/properties/50%25/properties/q%25')
+        expect(edit('/properties/p%', { name: 'a/b' }, root).properties.ref.$ref).toBe('#/properties/a~1b/properties/q%25')
+        expect(edit('/properties/p%', { name: 'b c#é' }, root).properties.ref.$ref).toBe('#/properties/b%20c%23%C3%A9/properties/q%25')
     })
 
     test('shows a field that states no type as taking any, or as an object when it lists fields', () => {
@@ -264,6 +307,36 @@ describe('builder edits', () => {
         const root = { type: 'object', properties: { location: { type: 'object', properties: { site: { type: 'string' }, cell: { type: 'object', properties: { id: {} } }, readings: { type: 'array', items: { type: 'object', properties: { at: {} } } } } } } }
         expect(nestedPaths(root, '/properties/location', '/location')).toEqual(['/location/site', '/location/cell', '/location/cell/id', '/location/readings', '/location/readings/at'])
         expect(nestedPaths(root, '/properties/location/properties/site', '/location/site')).toEqual([])
+    })
+
+    test('finds where a $ref points to a field or below it, leaving out those inside the field', () => {
+        const root = {
+            $defs: { copy: { $ref: '#/properties/a' } },
+            type: 'object',
+            properties: {
+                a: { type: 'object', properties: { id: { type: 'string' }, self: { $ref: '#/properties/a' } } },
+                ab: { type: 'string' },
+                list: { type: 'array', items: { $ref: '#/properties/a/properties/id' } },
+                sibling: { $ref: '#/properties/ab' },
+                data: { default: { $ref: '#/properties/a' } }
+            }
+        }
+        expect(referencesTo(root, '/properties/a')).toEqual(['/$defs/copy', '/properties/list/items'])
+        expect(referencesTo(root, '/properties/ab')).toEqual(['/properties/sibling'])
+    })
+
+    test('finds a $ref to an anchor on a field or below it', () => {
+        const root = {
+            $defs: { c: { $ref: '#sens' } },
+            type: 'object',
+            properties: {
+                a: { $anchor: 'sens', type: 'object', properties: { id: { $anchor: 'inner', type: 'string' } } },
+                b: { $ref: '#inner' },
+                d: { $anchor: 'other', type: 'string' },
+                e: { $ref: '#other' }
+            }
+        }
+        expect(referencesTo(root, '/properties/a')).toEqual(['/$defs/c', '/properties/b'])
     })
 
     test('restores a deleted field as the published version has it, in its place and on the required list', () => {
