@@ -367,6 +367,18 @@ describe('Tables API', function () {
         spy.called.should.be.false()
     })
 
+    it('Ignores the primary key of a column that has no type, as that column is never created', async function () {
+        const columns = [
+            { name: 'dropped', type: '', primaryKey: true, nullable: true },
+            { name: 'id', type: 'bigint', primaryKey: true }
+        ]
+        const spy = sinon.spy(app.tables, 'createTable')
+        const response = await createTable({ name: 'typelesskey', columns })
+        spy.restore()
+        response.statusCode.should.equal(201)
+        spy.firstCall.args[3].should.eql(columns)
+    })
+
     it('Create a table with numeric defaults the driver can already use', async function () {
         // parseInt/parseFloat accept a leading number, so these work today and must keep working
         const spy = sinon.spy(app.tables, 'createTable')

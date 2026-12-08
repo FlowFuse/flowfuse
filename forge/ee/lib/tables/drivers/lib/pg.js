@@ -187,10 +187,10 @@ function createTableQuery (table, columns) {
  * The columns of a table's primary key, in the order the key has them.
  * @param {pg.Client} client - Client connected to the team database
  * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema
- * @returns {Promise<string[]>} the column names, none when the table has no primary key
+ * @returns {Promise<string[]>} the column names, none when the table has no primary key or cannot be found
  */
 async function getPrimaryKey (client, table) {
-    const res = await client.query('SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indrelid = $1::regclass AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum)', [qualifiedTableName(table)])
+    const res = await client.query('SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indrelid = to_regclass($1) AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum)', [qualifiedTableName(table)])
     return res.rows.map(row => row.attname)
 }
 

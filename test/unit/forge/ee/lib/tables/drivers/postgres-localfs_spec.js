@@ -347,6 +347,8 @@ describe('Tables: Postgres LocalFS Driver', function () {
             const result = await driver.getTable(team, team.hashid, 'table1')
             result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false, primaryKey: false }])
             query.secondCall.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1', ['table1']).should.be.true()
+            query.thirdCall.args[0].should.match(/to_regclass\(\$1\)/)
+            query.thirdCall.args[0].should.not.match(/::regclass/)
         })
         it('should throw if table is not found', async function () {
             const team = { id: 1, hashid: 't1hash' }

@@ -30,8 +30,9 @@ function findInvalidDateDefault (columns, err) {
 
 // A table has one primary key. It can be made of several columns, but for now only one can be picked,
 // and a key column always holds a value, so one that allows null is turned down rather than quietly changed.
+// A column with no name or no type is never created, so it does not count.
 function findInvalidPrimaryKey (columns) {
-    const keyColumns = columns.filter(col => col.name && col.primaryKey)
+    const keyColumns = columns.filter(col => col.name && col.type && col.primaryKey)
     if (keyColumns.length > 1) {
         return 'Only one column can be the primary key'
     }
