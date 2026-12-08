@@ -1,12 +1,12 @@
 <template>
-    <DatabaseForm name-required @submit="onSubmit" />
+    <DatabaseForm :has-back-button="true" @submit="onSubmit" />
 </template>
 
 <script>
 import { mapActions, mapState } from 'pinia'
 import { defineComponent } from 'vue'
 
-import DatabaseForm from '@/components/DatabaseForm.vue'
+import DatabaseForm from './DatabaseForm.vue'
 
 import { useContextStore } from '@/stores/context.js'
 
