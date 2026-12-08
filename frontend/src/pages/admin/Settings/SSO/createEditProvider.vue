@@ -145,6 +145,10 @@
                         <FormRow v-if="input.type === 'saml'" v-model="input.options.sendIdpHintShort" type="checkbox" :disabled="!input.options.sendIdpHint">Send only instance name as hint to IDP</FormRow>
                     </div>
                     <FormRow v-model="input.options.provisionNewUsers" type="checkbox">Allow Provisioning of New Users on first login</FormRow>
+                    <FormRow v-if="input.type === 'saml'" v-model="input.options.allowAnyDomain" type="checkbox">
+                        Allow users from any email domain
+                        <template #description>Only applies while this provider is selected for Automatic SSO Redirect. Otherwise, only users whose email matches the Email Domain can log in with this provider.</template>
+                    </FormRow>
                     <FormRow v-model="input.options.sessionExpiry" :error="sessionExpiryError" type="number">
                         Custom Session Expiry (hours)
                         <template #description>How long should a user be logged in for, leave blank for the default ({{ defaultExpiryHours }})</template>
@@ -349,6 +353,7 @@ export default {
                     opts.options.sendIdpHintShort = false
                 }
                 if (opts.type === 'ldap') {
+                    delete opts.options.allowAnyDomain
                     if (!opts.options.tls) {
                         delete opts.options.tls
                         delete opts.options.tlsVerifyServer
@@ -433,6 +438,7 @@ export default {
                 this.input.options.sendIdpHint = this.input.options.sendIdpHint ?? false
                 this.input.options.sendIdpHintShort = this.input.options.sendIdpHintShort ?? false
                 this.input.options.debugEnabled = this.input.options.debugEnabled ?? false
+                this.input.options.allowAnyDomain = this.input.options.allowAnyDomain ?? false
             } else {
                 // eslint-disable-next-line no-template-curly-in-string
                 this.input.options.userFilter = this.input.options.userFilter || '(uid=${username})'

@@ -213,6 +213,9 @@
             </FormRow>
             <FormRow v-if="input['platform:sso:only']" v-model="input['platform:sso:only:provider']" :error="errors.ssoOnlyProvider" :options="ssoProvidersOptions" containerClass="max-w-sm ml-9" data-el="single-sso-provider">
                 Which active SAML SSO provider to use for all logins
+                <template v-if="ssoOnlyProviderDomainFilter" #description>
+                    This provider will only accept users with {{ ssoOnlyProviderDomainFilter }} email addresses, unless 'Allow users from any email domain' is enabled in its settings.
+                </template>
             </FormRow>
             <FormRow v-if="input['platform:sso:only']" v-model="input['platform:sso:only:logoutURL']" containerClass="max-w-sm ml-9" type="text" data-el="single-sso-url">
                 URL to redirect to on logout
@@ -304,6 +307,12 @@ export default {
         },
         ssoEnabled () {
             return this.features.sso
+        },
+        ssoOnlyProviderDomainFilter () {
+            // The domain filter of the selected Automatic SSO Redirect provider, if it
+            // will reject users from other domains
+            const provider = this.ssoProvidersOptions.find(p => p.value === this.input['platform:sso:only:provider'])
+            return (provider && !provider.allowAnyDomain) ? provider.domainFilter : null
         },
         tcsDate () {
             const _tcsDate = this.input['user:tcs-date']
@@ -426,7 +435,9 @@ export default {
             return {
                 order: sso.order,
                 value: sso.id,
-                label: sso.name
+                label: sso.name,
+                domainFilter: sso.domainFilter,
+                allowAnyDomain: sso.allowAnyDomain
             }
         })
     },

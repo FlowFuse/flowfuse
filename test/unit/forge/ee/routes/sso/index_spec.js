@@ -117,7 +117,7 @@ d
             result.providers.should.have.length(5)
 
             result.providers.forEach(p => {
-                p.should.have.only.keys('id', 'name', 'active', 'domainFilter', 'type')
+                p.should.have.only.keys('id', 'name', 'active', 'domainFilter', 'type', 'allowAnyDomain')
             })
 
             result.providers[0].should.have.property('id', app.samlProviders.provider1.hashid)
