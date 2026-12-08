@@ -1,131 +1,167 @@
+import { createTestingPinia } from '@pinia/testing'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { h, reactive } from 'vue'
+import { h } from 'vue'
 
+import { Roles } from '../../../../../forge/lib/roles.js'
 import TeamTimeSeries from '../../../../../frontend/src/pages/team/TimeSeries/index.vue'
+import { useAccountSettingsStore } from '../../../../../frontend/src/stores/account-settings.js'
+import { useContextStore } from '../../../../../frontend/src/stores/context.js'
+import { useDataFarmTimeseriesStore } from '../../../../../frontend/src/stores/data-farm-timeseries.ts'
+import { useUxLoadingStore } from '../../../../../frontend/src/stores/ux-loading.js'
+
+const showDialog = vi.fn()
 
 const enabled = { isTimeseriesFeatureEnabled: true, isTimeseriesFeatureEnabledForPlatform: true, isTimeseriesFeatureEnabledForTeam: true }
 
-const mocks = vi.hoisted(() => ({
-    settingsStore: null,
-    accountStore: null,
-    contextStore: null,
-    timeseriesStore: null,
-    showDialog: vi.fn()
-}))
-
-vi.mock('@/stores/account-settings.js', () => ({ useAccountSettingsStore: () => mocks.settingsStore }))
-vi.mock('@/stores/account.js', () => ({ useAccountStore: () => mocks.accountStore }))
-vi.mock('@/stores/context.js', () => ({ useContextStore: () => mocks.contextStore }))
-vi.mock('@/stores/data-farm-timeseries', () => ({ useDataFarmTimeseriesStore: () => mocks.timeseriesStore }))
-
-async function mountPage () {
-    const wrapper = mount(TeamTimeSeries, {
+async function mountPage ({ features = {}, role = Roles.Owner, database = null, loadError, pending = false, teamId = 'team-1', hydrated = false } = {}) {
+    const pinia = createTestingPinia({ createSpy: vi.fn })
+    useAccountSettingsStore(pinia).featuresCheck = { ...enabled, ...features }
+    const context = useContextStore(pinia)
+    context.team = teamId ? { id: teamId, slug: 'team' } : null
+    context.teamMembership = { role }
+    const store = useDataFarmTimeseriesStore(pinia)
+    store.hydrated = hydrated
+    store.database = hydrated ? database : null
+    store.loadDatabase.mockImplementation(async () => {
+        if (pending) return new Promise(() => {})
+        if (loadError) throw loadError
+        store.database = database
+        store.hydrated = true
+    })
+    const page = mount(TeamTimeSeries, {
         global: {
+            plugins: [pinia],
             stubs: {
                 'ff-page': { template: '<div data-el="timeseries-page"><slot name="header" /><slot /></div>' },
                 'ff-page-header': true,
                 'ff-loading': { props: ['message'], template: '<div data-el="loading">{{ message }}</div>' },
                 'ff-button': { emits: ['click'], template: '<button @click="$emit(\'click\')"><slot /></button>' },
+                FeatureUnavailable: { template: '<div data-el="platform-unavailable" />' },
+                FeatureUnavailableToTeam: { template: '<div data-el="team-unavailable" />' },
                 CreateDatabaseDialog: {
                     name: 'CreateDatabaseDialog',
                     setup (_, { expose }) {
-                        expose({ show: mocks.showDialog })
+                        expose({ show: showDialog })
                         return () => h('div', { 'data-el': 'create-dialog' })
                     }
-                },
-                FeatureUnavailable: { template: '<div data-el="platform-unavailable" />' },
-                FeatureUnavailableToTeam: { template: '<div data-el="team-unavailable" />' }
+                }
             }
         }
     })
     await flushPromises()
-    return wrapper
-}
-
-const loadsDatabase = database => {
-    mocks.timeseriesStore.loadDatabase.mockImplementation(async () => {
-        mocks.timeseriesStore.database = database
-    })
+    return { page, store, context, settings: useAccountSettingsStore(pinia), uxLoading: useUxLoadingStore(pinia) }
 }
 
 describe('Team Time-Series page', () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        mocks.settingsStore = reactive({ featuresCheck: { ...enabled } })
-        mocks.accountStore = reactive({ pendingTeamChange: false })
-        mocks.contextStore = reactive({ teamMembership: { role: 50 } })
-        mocks.timeseriesStore = reactive({ database: null, loadDatabase: vi.fn() })
-        loadsDatabase(null)
     })
 
-    test('shows nothing when the feature is off', async () => {
-        mocks.settingsStore.featuresCheck.isTimeseriesFeatureEnabled = false
-        expect((await mountPage()).find('[data-el="timeseries-page"]').exists()).toBe(false)
+    test('shows nothing and loads nothing when the feature is off', async () => {
+        const { page, store, uxLoading } = await mountPage({ features: { isTimeseriesFeatureEnabled: false } })
+        expect(page.find('[data-el="timeseries-page"]').exists()).toBe(false)
+        expect(store.loadDatabase).not.toHaveBeenCalled()
+        expect(uxLoading.setPageLoader).toHaveBeenLastCalledWith(false, 'Loading Time-Series...')
     })
 
     test('shows the platform banner and loads nothing when the platform does not have the feature', async () => {
-        mocks.settingsStore.featuresCheck.isTimeseriesFeatureEnabledForPlatform = false
-        const wrapper = await mountPage()
-        expect(wrapper.find('[data-el="platform-unavailable"]').exists()).toBe(true)
-        expect(wrapper.text()).toContain('Time-Series is not available!')
-        expect(mocks.timeseriesStore.loadDatabase).not.toHaveBeenCalled()
+        const { page, store, uxLoading } = await mountPage({ features: { isTimeseriesFeatureEnabledForPlatform: false } })
+        expect(page.find('[data-el="platform-unavailable"]').exists()).toBe(true)
+        expect(page.text()).toContain('Time-Series is not available!')
+        expect(store.loadDatabase).not.toHaveBeenCalled()
+        expect(uxLoading.setPageLoader).toHaveBeenLastCalledWith(false, 'Loading Time-Series...')
     })
 
     test('shows the team banner and loads nothing when the team type does not have the feature', async () => {
-        mocks.settingsStore.featuresCheck.isTimeseriesFeatureEnabledForTeam = false
-        const wrapper = await mountPage()
-        expect(wrapper.find('[data-el="team-unavailable"]').exists()).toBe(true)
-        expect(wrapper.find('[data-el="platform-unavailable"]').exists()).toBe(false)
-        expect(mocks.timeseriesStore.loadDatabase).not.toHaveBeenCalled()
+        const { page, store } = await mountPage({ features: { isTimeseriesFeatureEnabledForTeam: false } })
+        expect(page.find('[data-el="team-unavailable"]').exists()).toBe(true)
+        expect(page.find('[data-el="platform-unavailable"]').exists()).toBe(false)
+        expect(store.loadDatabase).not.toHaveBeenCalled()
     })
 
     test('loads the team database once', async () => {
-        await mountPage()
-        expect(mocks.timeseriesStore.loadDatabase).toHaveBeenCalledOnce()
+        const { store } = await mountPage()
+        expect(store.loadDatabase).toHaveBeenCalledOnce()
     })
 
-    test('shows a loader while the database loads', async () => {
-        mocks.timeseriesStore.loadDatabase.mockReturnValue(new Promise(() => {}))
-        const wrapper = await mountPage()
-        expect(wrapper.find('[data-el="loading"]').text()).toBe('Loading Time-Series...')
+    test('waits for the team before loading', async () => {
+        const { store, context } = await mountPage({ teamId: null })
+        expect(store.loadDatabase).not.toHaveBeenCalled()
+        context.team = { id: 'team-1', slug: 'team' }
+        await flushPromises()
+        expect(store.loadDatabase).toHaveBeenCalledOnce()
     })
 
-    test('shows a loader and loads nothing while the team is changing', async () => {
-        mocks.accountStore.pendingTeamChange = true
-        const wrapper = await mountPage()
-        expect(wrapper.find('[data-el="loading"]').exists()).toBe(true)
-        expect(mocks.timeseriesStore.loadDatabase).not.toHaveBeenCalled()
+    test('loads once the feature flag resolves after the team', async () => {
+        const { store, settings } = await mountPage({ features: { isTimeseriesFeatureEnabled: false } })
+        settings.featuresCheck = { ...enabled }
+        await flushPromises()
+        expect(store.loadDatabase).toHaveBeenCalledOnce()
+    })
+
+    test('does not reload a database the store already holds', async () => {
+        const { page, store } = await mountPage({ hydrated: true, database: { id: 'db-1', state: 'provisioning' } })
+        expect(store.loadDatabase).not.toHaveBeenCalled()
+        expect(page.find('[data-el="loading"]').text()).toBe('Setting up your database...')
+    })
+
+    test('reloads after switching team', async () => {
+        const { store, context } = await mountPage()
+        store.hydrated = false
+        context.team = { id: 'team-2', slug: 'other' }
+        await flushPromises()
+        expect(store.loadDatabase).toHaveBeenCalledTimes(2)
+    })
+
+    test('shows the page loader until the database has loaded', async () => {
+        const { page, uxLoading } = await mountPage({ pending: true })
+        expect(uxLoading.setPageLoader).toHaveBeenLastCalledWith(true, 'Loading Time-Series...')
+        expect(page.find('[data-el="no-database"]').exists()).toBe(false)
+    })
+
+    test('hides the page loader once the database has loaded', async () => {
+        const { uxLoading } = await mountPage()
+        expect(uxLoading.setPageLoader).toHaveBeenLastCalledWith(false, 'Loading Time-Series...')
+    })
+
+    test('hides the page loader and shows no empty state when the load fails', async () => {
+        const { page, uxLoading } = await mountPage({ loadError: new Error('forbidden') })
+        expect(uxLoading.setPageLoader).toHaveBeenLastCalledWith(false, 'Loading Time-Series...')
+        expect(page.find('[data-el="no-database"]').exists()).toBe(false)
+    })
+
+    test('hides the page loader when leaving the page', async () => {
+        const { page, uxLoading } = await mountPage({ pending: true })
+        page.unmount()
+        expect(uxLoading.setPageLoader).toHaveBeenLastCalledWith(false)
     })
 
     describe('when the team has no database', () => {
         test('offers an owner a button that opens the create dialog', async () => {
-            const wrapper = await mountPage()
-            await wrapper.find('[data-el="no-database"] [data-action="create-database"]').trigger('click')
-            expect(mocks.showDialog).toHaveBeenCalledOnce()
+            const { page } = await mountPage()
+            await page.find('[data-el="no-database"] [data-action="create-database"]').trigger('click')
+            expect(showDialog).toHaveBeenCalledOnce()
         })
 
         test('tells a member an owner needs to set it up, with no button', async () => {
-            mocks.contextStore.teamMembership = { role: 30 }
-            const wrapper = await mountPage()
-            const emptyState = wrapper.find('[data-el="no-database"]')
+            const { page } = await mountPage({ role: Roles.Member })
+            const emptyState = page.find('[data-el="no-database"]')
             expect(emptyState.text()).toContain('Once a team owner sets one up')
             expect(emptyState.find('[data-action="create-database"]').exists()).toBe(false)
-            expect(wrapper.find('[data-el="create-dialog"]').exists()).toBe(false)
+            expect(page.find('[data-el="create-dialog"]').exists()).toBe(false)
         })
     })
 
     test('shows progress while the database is provisioning', async () => {
-        loadsDatabase({ id: 'db-1', state: 'provisioning' })
-        const wrapper = await mountPage()
-        expect(wrapper.find('[data-el="loading"]').text()).toBe('Setting up your database...')
-        expect(wrapper.find('[data-el="no-database"]').exists()).toBe(false)
+        const { page } = await mountPage({ database: { id: 'db-1', state: 'provisioning' } })
+        expect(page.find('[data-el="loading"]').text()).toBe('Setting up your database...')
+        expect(page.find('[data-el="no-database"]').exists()).toBe(false)
     })
 
     test('shows neither the empty state nor progress once the database is past provisioning', async () => {
-        loadsDatabase({ id: 'db-1', state: 'ready' })
-        const wrapper = await mountPage()
-        expect(wrapper.find('[data-el="no-database"]').exists()).toBe(false)
-        expect(wrapper.find('[data-el="loading"]').exists()).toBe(false)
+        const { page } = await mountPage({ database: { id: 'db-1', state: 'ready' } })
+        expect(page.find('[data-el="no-database"]').exists()).toBe(false)
+        expect(page.find('[data-el="loading"]').exists()).toBe(false)
     })
 })

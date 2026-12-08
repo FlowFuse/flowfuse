@@ -28,6 +28,8 @@ import { ref } from 'vue'
 import FormRow from '@/components/FormRow.vue'
 import { useDataFarmTimeseriesStore } from '@/stores/data-farm-timeseries'
 
+defineOptions({ name: 'CreateDatabaseDialog' })
+
 const timeseriesStore = useDataFarmTimeseriesStore()
 
 const dialog = ref<{ show: () => void, close: () => void } | null>(null)
@@ -49,7 +51,7 @@ async function confirm () {
         await timeseriesStore.createDatabase(name.value || undefined)
         dialog.value?.close()
     } catch (err) {
-        error.value = (err as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Failed to create the database'
+        error.value = err.response?.data?.error || 'Failed to create the database'
     } finally {
         submitting.value = false
     }

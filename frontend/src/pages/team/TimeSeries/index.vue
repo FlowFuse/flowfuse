@@ -1,5 +1,5 @@
 <template>
-    <ff-page v-if="settingsStore.featuresCheck.isTimeseriesFeatureEnabled">
+    <ff-page v-if="featuresCheck.isTimeseriesFeatureEnabled">
         <template #header>
             <ff-page-header title="Time-Series">
                 <template #context>
@@ -11,15 +11,13 @@
         <div id="team-timeseries" class="h-full">
             <FeatureUnavailableState
                 v-if="!featureAvailable"
-                :enabled-for-platform="settingsStore.featuresCheck.isTimeseriesFeatureEnabledForPlatform"
-                :enabled-for-team="settingsStore.featuresCheck.isTimeseriesFeatureEnabledForTeam"
+                :enabled-for-platform="featuresCheck.isTimeseriesFeatureEnabledForPlatform"
+                :enabled-for-team="featuresCheck.isTimeseriesFeatureEnabledForTeam"
                 title="Time-Series is not available!"
                 :image="unavailableImage"
             />
-            <template v-else>
-                <ff-loading v-if="loading || accountStore.pendingTeamChange" message="Loading Time-Series..." />
-
-                <EmptyState v-else-if="!timeseriesStore.database" data-el="no-database">
+            <template v-else-if="hydrated">
+                <EmptyState v-if="!database" data-el="no-database">
                     <template #img>
                         <img alt="No database" :src="emptyImage">
                     </template>
@@ -35,7 +33,7 @@
                     </template>
                 </EmptyState>
 
-                <ff-loading v-else-if="timeseriesStore.database.state === 'provisioning'" message="Setting up your database..." />
+                <ff-loading v-else-if="database.state === 'provisioning'" message="Setting up your database..." />
             </template>
 
             <CreateDatabaseDialog v-if="canCreate" ref="createDialog" />
@@ -44,7 +42,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import CreateDatabaseDialog from './dialogs/CreateDatabaseDialog.vue'
 
@@ -54,28 +53,40 @@ import usePermissions from '@/composables/Permissions.js'
 import unavailableImage from '@/images/empty-states/team-tables-unavailable.png'
 import emptyImage from '@/images/empty-states/team-tables.png'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
-import { useAccountStore } from '@/stores/account.js'
+import { useContextStore } from '@/stores/context.js'
 import { useDataFarmTimeseriesStore } from '@/stores/data-farm-timeseries'
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
 defineOptions({ name: 'TeamTimeSeries' })
 
-const { hasPermission } = usePermissions()
-const settingsStore = useAccountSettingsStore()
-const accountStore = useAccountStore()
 const timeseriesStore = useDataFarmTimeseriesStore()
+const { featuresCheck } = storeToRefs(useAccountSettingsStore())
+const { team } = storeToRefs(useContextStore())
+const { database, hydrated } = storeToRefs(timeseriesStore)
+const { hasPermission } = usePermissions()
+const uxLoading = useUxLoadingStore()
 
-const loading = ref(true)
+const loadFailed = ref(false)
 const createDialog = ref<InstanceType<typeof CreateDatabaseDialog> | null>(null)
 
-const featureAvailable = computed(() => settingsStore.featuresCheck.isTimeseriesFeatureEnabledForPlatform && settingsStore.featuresCheck.isTimeseriesFeatureEnabledForTeam)
+const featureAvailable = computed(() => featuresCheck.value.isTimeseriesFeatureEnabledForPlatform && featuresCheck.value.isTimeseriesFeatureEnabledForTeam)
+const canLoad = computed(() => featuresCheck.value.isTimeseriesFeatureEnabled && featureAvailable.value)
 const canCreate = computed(() => hasPermission('team:timeseries:create'))
 
-onMounted(() => {
-    if (accountStore.pendingTeamChange || !featureAvailable.value) return
-    timeseriesStore.loadDatabase()
-        .catch(() => {})
-        .finally(() => {
-            loading.value = false
-        })
-})
+async function load () {
+    loadFailed.value = false
+    try {
+        await timeseriesStore.loadDatabase()
+    } catch {
+        loadFailed.value = true
+    }
+}
+
+watch([() => team.value?.id, canLoad, hydrated], ([teamId, available, loaded]) => {
+    if (!teamId || !available || loaded) return
+    load()
+}, { immediate: true })
+watch([canLoad, hydrated, loadFailed], ([available, loaded, failed]) => uxLoading.setPageLoader(available && !loaded && !failed, 'Loading Time-Series...'), { immediate: true })
+
+onBeforeUnmount(() => uxLoading.setPageLoader(false))
 </script>
