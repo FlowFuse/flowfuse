@@ -29,7 +29,9 @@ function keyFor (userId, mcpSessionId) {
  * @param {string} token The caller's Personal Access Token
  */
 async function setMcpSessionToken (app, userId, mcpSessionId, token) {
-    await getCache(app)?.set(keyFor(userId, mcpSessionId), token)
+    const cache = getCache(app)
+    await cache?.set(keyFor(userId, mcpSessionId), token)
+    await cache?.set(mcpSessionId, token) // TODO: remove once replicas have all been upgraded to this release
 }
 
 /**

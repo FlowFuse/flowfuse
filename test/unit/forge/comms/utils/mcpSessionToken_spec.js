@@ -51,4 +51,13 @@ describe('MCP session token cache', function () {
         should.not.exist(await getMcpSessionToken({}, 'user-a', 'session-1'))
         await setMcpSessionToken({}, 'user-a', 'session-1', 'token-a')
     })
+    
+    // TODO: remove together with the session-id-only write in setMcpSessionToken
+    it('also records the token under the session id alone for pods on the previous release', async function () {
+        const app = stubApp()
+        await setMcpSessionToken(app, 'user-a', 'session-1', 'token-a')
+        const cache = app.caches.getCache('mcp-session-token')
+        ;(await cache.get('session-1')).should.equal('token-a')
+        ;(await cache.get('user-a:session-1')).should.equal('token-a')
+    })
 })

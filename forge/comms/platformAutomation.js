@@ -194,7 +194,7 @@ class PlatformAutomationHandler {
                 // which carries the user's full access.
                 if (callerScope && !sessionToken) {
                     return onError(
-                        'The token for this MCP session is no longer available. Reconnect the MCP client and try again.',
+                        'The token for this MCP session is no longer available. Try again, and reconnect the MCP client if it keeps happening.',
                         'MCP_PLATFORM_SESSION_TOKEN_MISSING'
                     )
                 }
