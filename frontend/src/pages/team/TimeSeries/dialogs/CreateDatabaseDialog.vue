@@ -1,7 +1,7 @@
 <template>
     <ff-dialog
         ref="dialog"
-        header="Create Time-Series Database"
+        header="Create time-series database"
         confirm-label="Create"
         :close-on-confirm="false"
         :disable-primary="submitting"

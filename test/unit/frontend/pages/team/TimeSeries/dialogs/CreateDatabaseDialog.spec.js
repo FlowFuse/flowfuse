@@ -1,8 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-import CreateDatabaseDialog from '../../../../../../frontend/src/pages/team/TimeSeries/dialogs/CreateDatabaseDialog.vue'
-import ForgeUIComponents from '../../../../../../frontend/src/ui-components/index.js'
+import CreateDatabaseDialog from '../../../../../../../frontend/src/pages/team/TimeSeries/dialogs/CreateDatabaseDialog.vue'
+import ForgeUIComponents from '../../../../../../../frontend/src/ui-components/index.js'
 
 const mocks = vi.hoisted(() => ({
     timeseriesStore: { createDatabase: vi.fn() }
