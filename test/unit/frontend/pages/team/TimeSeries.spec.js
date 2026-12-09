@@ -34,7 +34,9 @@ async function mountPage ({ features = {}, role = Roles.Owner, database = null, 
             plugins: [pinia],
             stubs: {
                 'ff-page': { template: '<div data-el="timeseries-page"><slot name="header" /><slot /></div>' },
-                'ff-page-header': true,
+                'ff-page-header': { name: 'ff-page-header', props: ['tabs'], template: '<div data-el="page-header"><slot name="status" /></div>' },
+                'router-view': { template: '<div data-el="router-view" />' },
+                StatusBadge: { props: ['status', 'text'], template: '<span data-el="timeseries-status" :data-status="status">{{ text }}</span>' },
                 'ff-loading': { props: ['message'], template: '<div data-el="loading">{{ message }}</div>' },
                 'ff-button': { emits: ['click'], template: '<button @click="$emit(\'click\')"><slot /></button>' },
                 FeatureUnavailable: { template: '<div data-el="platform-unavailable" />' },
@@ -106,7 +108,7 @@ describe('Team Time-Series page', () => {
     test('does not reload a database the store already holds', async () => {
         const { page, store } = await mountPage({ hydrated: true, database: { id: 'db-1', state: 'provisioning' } })
         expect(store.loadDatabase).not.toHaveBeenCalled()
-        expect(page.find('[data-el="loading"]').text()).toBe('Setting up your database...')
+        expect(page.find('[data-el="router-view"]').exists()).toBe(true)
     })
 
     test('reloads after switching team', async () => {
@@ -166,15 +168,35 @@ describe('Team Time-Series page', () => {
         })
     })
 
-    test('shows progress while the database is provisioning', async () => {
-        const { page } = await mountPage({ database: { id: 'db-1', state: 'provisioning' } })
-        expect(page.find('[data-el="loading"]').text()).toBe('Setting up your database...')
-        expect(page.find('[data-el="no-database"]').exists()).toBe(false)
+    describe('with a database', () => {
+        test('shows the Overview, Connection and Settings tabs and the tab content', async () => {
+            const { page } = await mountPage({ database: { id: 'db-1', state: 'ready' } })
+            const tabs = page.findComponent({ name: 'ff-page-header' }).props('tabs')
+            expect(tabs.map(t => t.label)).toEqual(['Overview', 'Connection', 'Settings'])
+            expect(tabs.map(t => t.to.name)).toEqual(['team-timeseries-overview', 'team-timeseries-connection', 'team-timeseries-settings'])
+            expect(page.find('[data-el="router-view"]').exists()).toBe(true)
+            expect(page.find('[data-el="no-database"]').exists()).toBe(false)
+        })
+
+        test.each([
+            [{ state: 'provisioning' }, 'info', 'Provisioning'],
+            [{ state: 'provisioning', stateDetail: 'Resuming' }, 'info', 'Resuming'],
+            [{ state: 'ready' }, 'success', 'Ready'],
+            [{ state: 'suspended', stateDetail: 'trial_ended' }, 'suspended', 'Suspended'],
+            [{ state: 'error', stateDetail: 'boom' }, 'error', 'Error'],
+            [{ state: 'deleting' }, 'stopping', 'Deleting']
+        ])('shows a %o database as a %s badge reading %s', async (database, status, text) => {
+            const { page } = await mountPage({ database: { id: 'db-1', ...database } })
+            const badge = page.find('[data-el="timeseries-status"]')
+            expect(badge.attributes('data-status')).toBe(status)
+            expect(badge.text()).toBe(text)
+        })
     })
 
-    test('shows neither the empty state nor progress once the database is past provisioning', async () => {
-        const { page } = await mountPage({ database: { id: 'db-1', state: 'ready' } })
-        expect(page.find('[data-el="no-database"]').exists()).toBe(false)
-        expect(page.find('[data-el="loading"]').exists()).toBe(false)
+    test('shows no tabs or badge without a database', async () => {
+        const { page } = await mountPage()
+        expect(page.findComponent({ name: 'ff-page-header' }).props('tabs')).toBeFalsy()
+        expect(page.find('[data-el="timeseries-status"]').exists()).toBe(false)
+        expect(page.find('[data-el="router-view"]').exists()).toBe(false)
     })
 })

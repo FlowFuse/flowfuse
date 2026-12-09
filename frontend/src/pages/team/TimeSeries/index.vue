@@ -1,9 +1,12 @@
 <template>
     <ff-page>
         <template #header>
-            <ff-page-header title="Time-Series">
+            <ff-page-header title="Time-Series" :tabs="database ? tabs : undefined">
                 <template #context>
                     Manage your team's time-series database for sensor readings, metrics and other timestamped data.
+                </template>
+                <template v-if="badge" #status>
+                    <StatusBadge :status="badge.status" :text="badge.text" data-el="timeseries-status" />
                 </template>
             </ff-page-header>
         </template>
@@ -37,7 +40,7 @@
                     </template>
                 </EmptyState>
 
-                <ff-loading v-else-if="database.state === 'provisioning'" message="Setting up your database..." />
+                <router-view v-else />
             </template>
 
             <CreateDatabaseDialog v-if="canCreate" ref="createDialog" />
@@ -53,6 +56,7 @@ import CreateDatabaseDialog from './dialogs/CreateDatabaseDialog.vue'
 
 import EmptyState from '@/components/EmptyState.vue'
 import FeatureUnavailableState from '@/components/FeatureUnavailableState.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
 import usePermissions from '@/composables/Permissions.js'
 import unavailableImage from '@/images/empty-states/team-tables-unavailable.png'
 import emptyImage from '@/images/empty-states/team-tables.png'
@@ -75,6 +79,26 @@ const createDialog = ref<InstanceType<typeof CreateDatabaseDialog> | null>(null)
 
 const featureAvailable = computed(() => featuresCheck.value.isTimeseriesFeatureEnabled && featuresCheck.value.isTimeseriesFeatureEnabledForPlatform && featuresCheck.value.isTimeseriesFeatureEnabledForTeam)
 const canCreate = computed(() => hasPermission('team:timeseries:create'))
+
+const tabs = [
+    { label: 'Overview', to: { name: 'team-timeseries-overview' }, tag: 'team-timeseries-overview' },
+    { label: 'Connection', to: { name: 'team-timeseries-connection' }, tag: 'team-timeseries-connection' },
+    { label: 'Settings', to: { name: 'team-timeseries-settings' }, tag: 'team-timeseries-settings' }
+]
+
+const badges = {
+    provisioning: { status: 'info', text: 'Provisioning' },
+    ready: { status: 'success', text: 'Ready' },
+    suspended: { status: 'suspended', text: 'Suspended' },
+    error: { status: 'error', text: 'Error' },
+    deleting: { status: 'stopping', text: 'Deleting' }
+}
+
+const badge = computed(() => {
+    if (!database.value) return null
+    if (database.value.state === 'provisioning' && database.value.stateDetail === 'Resuming') return { status: 'info', text: 'Resuming' }
+    return badges[database.value.state]
+})
 
 async function load () {
     loadFailed.value = false
