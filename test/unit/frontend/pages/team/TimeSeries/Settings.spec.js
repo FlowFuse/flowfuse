@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { Roles } from '../../../../../../forge/lib/roles.js'
 import Settings from '../../../../../../frontend/src/pages/team/TimeSeries/Settings.vue'
+import ConfirmDatabaseDeleteDialog from '../../../../../../frontend/src/pages/team/TimeSeries/dialogs/ConfirmDatabaseDeleteDialog.vue'
 import { useContextStore } from '../../../../../../frontend/src/stores/context.js'
 import { useDataFarmTimeseriesStore } from '../../../../../../frontend/src/stores/data-farm-timeseries.ts'
 import ForgeUIComponents from '../../../../../../frontend/src/ui-components/index.js'
@@ -97,6 +98,39 @@ describe('Time-Series Settings', () => {
         const section = page.find('[data-el="timeseries-delete"]')
         expect(section.text()).toContain('Deleting the database removes it and all of its data. This cannot be undone.')
         expect(section.find('[data-action="delete-database"]').exists()).toBe(true)
+    })
+
+    describe('deleting', () => {
+        async function confirmDelete (page) {
+            await page.find('[data-action="delete-database"]').trigger('click')
+            const [options, onConfirm] = mocks.dialog.show.mock.calls.at(-1)
+            return { options, onConfirm }
+        }
+
+        test('asks for the name before deleting', async () => {
+            const { page } = mountSettings()
+            const { options } = await confirmDelete(page)
+            expect(options).toMatchObject({ header: "Delete database: 'Factory data'", kind: 'danger', confirmLabel: 'Delete', disablePrimary: true, is: { payload: { name: 'Factory data' } } })
+            expect(options.is.component).toBe(ConfirmDatabaseDeleteDialog)
+        })
+
+        test('deletes the database and goes to the Overview tab', async () => {
+            const { page, store } = mountSettings()
+            store.deleteDatabase.mockResolvedValue()
+            const { onConfirm } = await confirmDelete(page)
+            await onConfirm()
+            expect(store.deleteDatabase).toHaveBeenCalledOnce()
+            expect(mocks.router.push).toHaveBeenCalledWith({ name: 'team-timeseries-overview' })
+        })
+
+        test('warns and stays when deleting fails', async () => {
+            const { page, store } = mountSettings()
+            store.deleteDatabase.mockRejectedValue({ response: { data: { error: 'Nope' } } })
+            const { onConfirm } = await confirmDelete(page)
+            await onConfirm()
+            expect(mocks.alerts.emit).toHaveBeenCalledWith('Nope', 'warning')
+            expect(mocks.router.push).not.toHaveBeenCalled()
+        })
     })
 
     test('gives members no Edit and no delete section', () => {

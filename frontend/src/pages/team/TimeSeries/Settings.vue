@@ -18,7 +18,7 @@
                     <div class="max-w-sm pr-2">Deleting the database removes it and all of its data. This cannot be undone.</div>
                 </div>
                 <div class="min-w-fit shrink-0">
-                    <ff-button kind="danger" data-action="delete-database">Delete database</ff-button>
+                    <ff-button kind="danger" data-action="delete-database" @click="confirmDelete">Delete database</ff-button>
                 </div>
             </div>
         </section>
@@ -27,17 +27,22 @@
 
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, markRaw, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+
+import ConfirmDatabaseDeleteDialog from './dialogs/ConfirmDatabaseDeleteDialog.vue'
 
 import FormHeading from '@/components/FormHeading.vue'
 import FormRow from '@/components/FormRow.vue'
 import usePermissions from '@/composables/Permissions.js'
 import Alerts from '@/services/alerts.js'
+import Dialog from '@/services/dialog.js'
 import { useDataFarmTimeseriesStore } from '@/stores/data-farm-timeseries'
 
 defineOptions({ name: 'TimeSeriesSettings' })
 
 const timeseriesStore = useDataFarmTimeseriesStore()
+const router = useRouter()
 const { database } = storeToRefs(timeseriesStore)
 const { hasPermission } = usePermissions()
 
@@ -76,5 +81,26 @@ async function save () {
     } finally {
         saving.value = false
     }
+}
+
+function confirmDelete () {
+    const current = database.value!
+    Dialog.show({
+        header: `Delete database: '${current.name}'`,
+        kind: 'danger',
+        confirmLabel: 'Delete',
+        disablePrimary: true,
+        is: {
+            component: markRaw(ConfirmDatabaseDeleteDialog),
+            payload: { name: current.name }
+        }
+    }, async () => {
+        try {
+            await timeseriesStore.deleteDatabase()
+            router.push({ name: 'team-timeseries-overview' })
+        } catch (err) {
+            Alerts.emit(err.response?.data?.error || 'Failed to delete the database.', 'warning')
+        }
+    })
 }
 </script>
