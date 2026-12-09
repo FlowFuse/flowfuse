@@ -349,6 +349,15 @@ describe('Tables API', function () {
         spy.firstCall.args[3].should.eql(keyed)
     })
 
+    it('Fail to create a table with two columns of the same name', async function () {
+        const spy = sinon.spy(app.tables, 'createTable')
+        const response = await createTable({ name: 'twins', columns: [{ name: 'id', type: 'bigint' }, { name: 'label', type: 'text' }, { name: 'id', type: 'text' }] })
+        spy.restore()
+        response.statusCode.should.equal(400)
+        response.json().should.eql({ code: 'invalid_column_name', error: 'Column "id" is defined more than once' })
+        spy.called.should.be.false()
+    })
+
     it('Fail to create a table with more than one primary key column', async function () {
         const spy = sinon.spy(app.tables, 'createTable')
         const response = await createTable({ name: 'twokeys', columns: [{ name: 'a', type: 'bigint', primaryKey: true }, { name: 'b', type: 'bigint', primaryKey: true }] })
@@ -522,6 +531,15 @@ describe('Tables API', function () {
     it('Get table data sorts the whole table, not only the page asked for', async function () {
         const response = await getTableData('?sort=id&dir=desc&page=2&limit=1')
         response.json().rows.should.eql([{ id: 1, name: 'Row 1' }])
+    })
+
+    it('Get table data returns 404 for a table that does not exist', async function () {
+        const missing = Object.assign(new Error('Table not found'), { statusCode: 404, code: 'table_not_found' })
+        const stub = sinon.stub(app.tables, 'getTableData').rejects(missing)
+        const response = await getTableData('')
+        stub.restore()
+        response.statusCode.should.equal(404)
+        response.json().should.eql({ code: 'table_not_found', error: 'Table not found' })
     })
 
     it('Get table data rejects a sort by a column the table does not have', async function () {

@@ -389,7 +389,7 @@ describe('Tables: Postgres Supavisor Driver', function () {
             }
             const result = await driver.getTable(team, team.hashid, 'table1')
             result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false, primaryKey: true }])
-            query.secondCall.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1 AND table_schema = $2', ['table1', 'public']).should.be.true()
+            query.secondCall.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1 AND table_schema = $2 ORDER BY table_schema, ordinal_position', ['table1', 'public']).should.be.true()
             query.thirdCall.args[1].should.eql(['"public"."table1"'])
         })
         it('should use the given schemaName without looking it up', async function () {
@@ -407,7 +407,7 @@ describe('Tables: Postgres Supavisor Driver', function () {
             const result = await driver.getTable(team, team.hashid, 'table1', 'reports')
             result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false, primaryKey: false }])
             query.calledTwice.should.be.true()
-            query.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1 AND table_schema = $2', ['table1', 'reports']).should.be.true()
+            query.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1 AND table_schema = $2 ORDER BY table_schema, ordinal_position', ['table1', 'reports']).should.be.true()
         })
         it('should query without a schema qualifier when the table\'s schema cannot be resolved', async function () {
             const team = { id: 1, hashid: 't1hash' }
@@ -425,7 +425,7 @@ describe('Tables: Postgres Supavisor Driver', function () {
             }
             const result = await driver.getTable(team, team.hashid, 'table1')
             result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false, primaryKey: false }])
-            query.secondCall.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1', ['table1']).should.be.true()
+            query.secondCall.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1 ORDER BY table_schema, ordinal_position', ['table1']).should.be.true()
         })
         it('should throw if table is not found', async function () {
             const team = { id: 1, hashid: 't1hash' }
@@ -439,6 +439,20 @@ describe('Tables: Postgres Supavisor Driver', function () {
             }
             const table = await driver.getTable(team, team.hashid, 'table1')
             should.not.exist(table)
+        })
+        it('should return no columns for a table that has none', async function () {
+            const team = { id: 1, hashid: 't1hash' }
+            app.db.models.Table.byId.resolves({ TeamId: 1 })
+            await driver.init(app, options)
+            const query = sinon.stub().resolves({ rows: [] })
+            query.withArgs('SELECT to_regclass($1) IS NOT NULL AS found', ['"public"."empty"']).resolves({ rows: [{ found: true }] })
+            pgClients[team.hashid] = {
+                connect: sinon.stub().resolves(),
+                query,
+                end: sinon.stub().resolves()
+            }
+            const table = await driver.getTable(team, team.hashid, 'empty', 'public')
+            table.should.eql([])
         })
         it('should throw if db does not exist', async function () {
             app.db.models.Table.byId.resolves(null)

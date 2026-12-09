@@ -286,7 +286,7 @@ module.exports = {
                 throw err
             }
             // a mistake in the request, which the route reports as it is
-            if (err.statusCode === 400) {
+            if (err.statusCode === 400 || err.statusCode === 404) {
                 throw err
             }
             console.error('Error retrieving table:', err)

@@ -245,6 +245,13 @@ describe('Tables: helper lib for pg', function () {
             })
         })
 
+        it('should say so when the table does not exist', async function () {
+            const missing = Object.assign(new Error('relation "public.t" does not exist'), { code: '42P01' })
+            const client = fakeClient({ rowsError: missing })
+            await pgLib.getTableDataPage(client, { schema: 'public', tableName: 't' }, { sort: 'name' })
+                .should.be.rejectedWith({ statusCode: 404, code: 'table_not_found', message: 'Table not found' })
+        })
+
         it('should pass on any other database error as it is', async function () {
             const broken = Object.assign(new Error('connection lost'), { code: '08006' })
             const client = fakeClient({ rowsError: broken })
