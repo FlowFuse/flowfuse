@@ -52,7 +52,7 @@ module.exports = async function (app) {
     }
 
     /**
-     * What the team can do on this platform, for the UI
+     * The team's database, as a list of at most one
      * @name /api/v1/teams/:teamId/timeseries
      */
     app.get('/', {
@@ -64,13 +64,7 @@ module.exports = async function (app) {
                 200: {
                     type: 'object',
                     properties: {
-                        databases: { type: 'array', items: { $ref: 'TimeseriesDatabaseSummary' } },
-                        platform: {
-                            type: 'object',
-                            properties: {
-                                managed: { type: 'boolean' }
-                            }
-                        }
+                        databases: { type: 'array', items: { $ref: 'TimeseriesDatabaseSummary' } }
                     }
                 },
                 '4xx': { $ref: 'APIError' }
@@ -79,10 +73,7 @@ module.exports = async function (app) {
     }, async (request, reply) => {
         const database = await app.db.models.TimeseriesDatabase.byTeamId(request.team.id)
         reply.send({
-            databases: database ? [app.db.views.TimeseriesDatabase.summary(database)] : [],
-            platform: {
-                managed: app.timeseries.canManage
-            }
+            databases: database ? [app.db.views.TimeseriesDatabase.summary(database)] : []
         })
     })
 

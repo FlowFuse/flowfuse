@@ -112,12 +112,12 @@ describe('Timeseries API', function () {
     }
 
     describe('team routes', function () {
-        it('returns no database and what the platform supports', async function () {
+        it('returns no database', async function () {
             const response = await inject('GET', '', 'chris')
             response.statusCode.should.equal(200)
             const body = response.json()
             body.databases.should.have.length(0)
-            body.platform.should.match({ managed: true })
+            body.should.not.have.property('platform')
         })
 
         it('returns 404 when the team type does not include the feature', async function () {

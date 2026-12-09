@@ -67,7 +67,7 @@ A managed server's identity is the team's hash id, lowercased because hashids ar
 
 ## Container driver API
 
-Time-series servers are created by the container driver, `app.containers`, the same one that runs hosted instances. `forge/containers/wrapper.js` forwards each method below to the driver and throws `Driver does not implement time-series API` when the driver lacks it, like the broker agent methods. `app.containers.supportsTimeseries()` is true when the driver has `createTimeseriesDatabase`, and that is what `canManage` reads. There is no separate time-series driver setting.
+Time-series servers are created by the container driver, `app.containers`, the same one that runs hosted instances. `forge/containers/wrapper.js` forwards each method below to the driver and throws `Driver does not implement time-series API` when the driver lacks it, like the broker agent methods. `app.containers.supportsTimeseries()` is true when the driver has `createTimeseriesDatabase`. When it is false, init logs a warning and the feature is not registered, so the routes return 404. There is no separate time-series driver setting.
 
 `database` is the `TimeseriesDatabase` row with `Team` loaded, and `database.Team.hashid` gives the server id. The forge passes only the credentials. The driver owns the image and the size, one for every team, and reads them with its other settings from `app.config.driver.options.timeseries` (`image` and `size`).
 

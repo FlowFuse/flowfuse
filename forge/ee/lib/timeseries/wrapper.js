@@ -43,11 +43,6 @@ class Timeseries {
         return this.app.db.models
     }
 
-    /** Whether the container driver can create servers */
-    get canManage () {
-        return this.containers.supportsTimeseries()
-    }
-
     /**
      * Runs a driver operation in the background, starting on the next tick so the caller's
      * response always describes the state before the operation
@@ -85,9 +80,6 @@ class Timeseries {
     }
 
     async createManaged (team, { name } = {}) {
-        if (!this.canManage) {
-            throw new TimeseriesError('not_supported', 'This platform does not create time-series databases')
-        }
         await this.ensureNoDatabase(team)
         const database = this.M.TimeseriesDatabase.build({
             name: name || 'Time-series',
@@ -160,7 +152,7 @@ class Timeseries {
      */
     async suspendTeam (team, reason = 'team_suspended') {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
-        if (!database || database.state !== 'ready' || !this.canManage) {
+        if (!database || database.state !== 'ready') {
             return
         }
         await this.containers.suspendTimeseriesDatabase(database)
@@ -174,7 +166,7 @@ class Timeseries {
      */
     async resumeTeam (team, reason) {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
-        if (!database || database.state !== 'suspended' || !this.canManage) {
+        if (!database || database.state !== 'suspended') {
             return
         }
         if (reason && database.stateDetail !== reason) {
@@ -211,9 +203,6 @@ class Timeseries {
     async resumeAfterTrial (database) {
         if (database.state !== 'suspended' || database.stateDetail !== 'trial_ended') {
             throw new TimeseriesError('not_resumable', 'The database was not suspended by the end of a trial', 409)
-        }
-        if (!this.canManage) {
-            throw new TimeseriesError('not_supported', 'This platform does not resume time-series databases')
         }
         await this.setState(database, 'provisioning', 'Resuming')
         this.background(async () => {
@@ -252,9 +241,6 @@ class Timeseries {
      * servers whose container or pod has gone.
      */
     async reconcile () {
-        if (!this.canManage) {
-            return
-        }
         const databases = await this.M.TimeseriesDatabase.findAll({ include: [{ model: this.M.Team }] })
         let ids = null
         try {

@@ -276,8 +276,7 @@ At startup the platform also finishes work a previous run left half done. A serv
 
 | Symptom | Check |
 |---------|-------|
-| Requests to `/api/v1/teams/<team id>/timeseries` return `404` | The feature is off in `flowforge.yml`, or the team's type does not include the Time-Series Database feature |
-| `not_supported` when creating a managed server | The container driver does not support managed servers. Use a driver version with the time-series API |
+| Requests to `/api/v1/teams/<team id>/timeseries` return `404` | The feature is off in `flowforge.yml`, the container driver does not support time-series databases (the platform log says so at startup), or the team's type does not include the Time-Series Database feature |
 | A database is `error` | `stateDetail` has the reason. Common ones: the image cannot be pulled, the volume did not bind (wrong or missing StorageClass), the server did not become ready in time, or the server did not become ready. The platform log has the details. Delete the database and create it again |
 | Docker driver fails with `Unable to find the flowforge Docker network` | Set `driver.options.timeseries.network` |
 | QuestDB fails to start or keeps crashing | `vm.max_map_count` is too low on the node or host |
