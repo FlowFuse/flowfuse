@@ -28,8 +28,10 @@ export const useDataFarmTimeseriesStore = defineStore('data-farm-timeseries', ()
     }
 
     async function loadDatabase (): Promise<void> {
-        const { databases } = await timeseriesApi.listDatabases(teamId())
-        const found = databases[0] ? await timeseriesApi.getDatabase(teamId(), databases[0].id) : null
+        const team = teamId()
+        const { databases } = await timeseriesApi.listDatabases(team)
+        const found = databases[0] ? await timeseriesApi.getDatabase(team, databases[0].id) : null
+        if (teamId() !== team) return
         database.value = found
         hydrated.value = true
     }

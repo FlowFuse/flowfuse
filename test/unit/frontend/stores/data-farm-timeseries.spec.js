@@ -16,8 +16,10 @@ vi.mock('@/api/timeseries', () => ({
     }
 }))
 
+const context = vi.hoisted(() => ({ team: { id: 'team-1' } }))
+
 vi.mock('@/stores/context.js', () => ({
-    useContextStore: () => ({ team: { id: 'team-1' } })
+    useContextStore: () => context
 }))
 
 const summary = (state, extra = {}) => ({ id: 'db-1', name: 'Factory data', state, stateDetail: null, ...extra })
@@ -45,6 +47,7 @@ describe('data-farm-timeseries store', () => {
     beforeEach(() => {
         setActivePinia(createPinia())
         vi.clearAllMocks()
+        context.team = { id: 'team-1' }
     })
 
     it('starts empty', () => {
@@ -59,6 +62,20 @@ describe('data-farm-timeseries store', () => {
         expect(timeseriesApi.getDatabase).toHaveBeenCalledWith('team-1', 'db-1')
         expect(store.database.connection).toEqual(CONNECTION)
         expect(store.hydrated).toBe(true)
+    })
+
+    it('drops a load that finishes after a team switch', async () => {
+        let resolveRequest
+        timeseriesApi.listDatabases.mockReturnValueOnce(new Promise(resolve => { resolveRequest = resolve }))
+        timeseriesApi.getDatabase.mockResolvedValueOnce(summary('ready', { connection: CONNECTION }))
+        const store = useDataFarmTimeseriesStore()
+        const loading = store.loadDatabase()
+        store.reset()
+        context.team = { id: 'team-2' }
+        resolveRequest({ databases: [summary('ready')] })
+        await loading
+        expect(store.database).toBeNull()
+        expect(store.hydrated).toBe(false)
     })
 
     it('loads no database when the team has none', async () => {
