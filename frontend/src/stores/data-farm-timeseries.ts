@@ -44,7 +44,11 @@ export const useDataFarmTimeseriesStore = defineStore('data-farm-timeseries', ()
 
     const resumeDatabase = async () => upsertDatabase(await timeseriesApi.resumeDatabase(teamId(), databaseId()))
 
-    const deleteDatabase = () => timeseriesApi.deleteDatabase(teamId(), databaseId())
+    async function deleteDatabase (): Promise<void> {
+        const id = databaseId()
+        await timeseriesApi.deleteDatabase(teamId(), id)
+        if (database.value?.id === id) upsertDatabase({ ...database.value, state: 'deleting' })
+    }
 
     function applyRealtimeEvent (event: { id?: string, action?: string, data?: TimeseriesDatabaseSummary }): void {
         if (!event?.id || !event.action) return

@@ -187,14 +187,22 @@ describe('data-farm-timeseries store', () => {
         expect(store.database.state).toBe('provisioning')
     })
 
-    it('deletes the database and leaves the state to the events', async () => {
+    it('marks the database as deleting once the delete is accepted', async () => {
         const store = await loaded('ready')
         timeseriesApi.deleteDatabase.mockResolvedValue()
         await store.deleteDatabase()
         expect(timeseriesApi.deleteDatabase).toHaveBeenCalledWith('team-1', 'db-1')
-        store.applyRealtimeEvent(event('updated', summary('deleting')))
-        expect(store.database.state).toBe('deleting')
+        expect(store.database).toMatchObject({ id: 'db-1', state: 'deleting' })
         expect(store.database.connection).toBeUndefined()
+    })
+
+    it('does not bring back a database whose deleted event arrived first', async () => {
+        const store = await loaded('ready')
+        timeseriesApi.deleteDatabase.mockImplementation(async () => {
+            store.applyRealtimeEvent({ id: 'db-1', action: 'deleted' })
+        })
+        await store.deleteDatabase()
+        expect(store.database).toBeNull()
     })
 
     it('clears the database when a load finds none', async () => {
