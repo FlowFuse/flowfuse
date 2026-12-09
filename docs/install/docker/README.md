@@ -248,6 +248,8 @@ Once you have finished setting up the admin user there are some Docker specific 
 
 **Note: If you are upgrading from version `2.10.0` or lower, please follow [this guide](https://github.com/FlowFuse/docker-compose/blob/main/UPGRADE.md)**
 
+**Note: If you are upgrading from `3.33.x` or lower, please follow [this guide]((https://github.com/FlowFuse/docker-compose/blob/main/POSTGERS-UPGRADE.md) for details about how to upgrade PostgreSQL**
+
 1. Find the Docker Compose project name:
     ```bash
     docker compose ls
