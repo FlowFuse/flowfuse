@@ -218,7 +218,7 @@ describe('DeviceCommsHandler', function () {
                 // state changes -> notifies with { teamHash, deviceHashid, state }
                 await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running' }) })
                 notifySpy.calledOnce.should.be.true()
-                notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'running', onlineStatus: 'online' }])
+                notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'running', onlineStatus: 'online', affinity: false }])
 
                 // same state again -> no further notification
                 await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running' }) })
@@ -227,7 +227,7 @@ describe('DeviceCommsHandler', function () {
                 // state changes again -> notifies again
                 await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'stopped' }) })
                 notifySpy.calledTwice.should.be.true()
-                notifySpy.secondCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'stopped', onlineStatus: 'online' }])
+                notifySpy.secondCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'stopped', onlineStatus: 'online', affinity: false }])
             } finally {
                 notifySpy.restore()
             }
@@ -243,7 +243,7 @@ describe('DeviceCommsHandler', function () {
             try {
                 await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running' }) })
                 notifySpy.calledOnce.should.be.true()
-                notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'running', onlineStatus: 'online' }])
+                notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'running', onlineStatus: 'online', affinity: false }])
             } finally {
                 notifySpy.restore()
                 await device.destroy()
@@ -266,7 +266,7 @@ describe('DeviceCommsHandler', function () {
 
                 await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'running' }) })
                 notifySpy.calledOnce.should.be.true()
-                notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'running', onlineStatus: 'online' }])
+                notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'running', onlineStatus: 'online', affinity: false }])
                 await device.reload()
                 device.state.should.equal('running')
 
@@ -274,7 +274,7 @@ describe('DeviceCommsHandler', function () {
                 notifySpy.resetHistory()
                 await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'crashed' }) })
                 notifySpy.calledOnce.should.be.true()
-                notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'crashed', onlineStatus: 'online' }])
+                notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'crashed', onlineStatus: 'online', affinity: false }])
                 await device.reload()
                 device.state.should.equal('crashed')
 
@@ -282,7 +282,7 @@ describe('DeviceCommsHandler', function () {
                 notifySpy.resetHistory()
                 await app.comms.devices.handleStatus({ id: device.hashid, status: JSON.stringify({ state: 'warning' }) })
                 notifySpy.calledOnce.should.be.true()
-                notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'warning', onlineStatus: 'online' }])
+                notifySpy.firstCall.args.should.eql([TestObjects.ATeam.hashid, device.hashid, { state: 'warning', onlineStatus: 'online', affinity: false }])
                 await device.reload()
                 device.state.should.equal('warning')
             } finally {
