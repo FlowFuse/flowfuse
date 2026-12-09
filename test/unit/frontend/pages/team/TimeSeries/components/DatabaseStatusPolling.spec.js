@@ -61,6 +61,14 @@ describe('Time-Series DatabaseStatusPolling', () => {
         expect(store.loadDatabase).toHaveBeenCalledOnce()
     })
 
+    test('starts polling when a resume moves the database back to provisioning', async () => {
+        const { store } = mountPolling('suspended')
+        store.database = { id: 'db-1', state: 'provisioning', stateDetail: 'Resuming' }
+        await flushPromises()
+        await tick()
+        expect(store.loadDatabase).toHaveBeenCalledOnce()
+    })
+
     test('keeps polling after a failed reload', async () => {
         const { store } = mountPolling('provisioning')
         store.loadDatabase.mockRejectedValueOnce(new Error('offline'))

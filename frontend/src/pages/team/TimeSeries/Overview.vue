@@ -12,7 +12,7 @@
         </div>
 
         <div v-else-if="database.state === 'error'" class="ff-page-banner" data-el="timeseries-error">
-            <p>The database stopped with an error: {{ database.stateDetail }}</p>
+            <p>The database has an error: {{ database.stateDetail }}</p>
         </div>
     </div>
 </template>
@@ -35,8 +35,7 @@ const resuming = ref(false)
 
 const suspendedMessages = {
     team_suspended: 'This team is suspended, so the database is stopped. It will start again when the team is reactivated.',
-    trial_ended: 'Your trial has ended, so the database is stopped.',
-    feature_disabled: 'This team\'s type no longer includes time-series databases, so the database is stopped. It will start again when the team moves to a type that includes it.'
+    trial_ended: 'Your trial has ended, so the database is stopped.'
 }
 
 const canEdit = computed(() => hasPermission('team:timeseries:edit'))
@@ -52,7 +51,6 @@ const progress = computed(() => {
 })
 
 async function resume () {
-    if (resuming.value) return
     resuming.value = true
     try {
         await timeseriesStore.resumeDatabase()

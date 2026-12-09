@@ -51,8 +51,7 @@ describe('Time-Series Overview', () => {
     describe('when suspended', () => {
         test.each([
             ['team_suspended', 'This team is suspended, so the database is stopped. It will start again when the team is reactivated.'],
-            ['trial_ended', 'Your trial has ended, so the database is stopped.'],
-            ['feature_disabled', "This team's type no longer includes time-series databases, so the database is stopped. It will start again when the team moves to a type that includes it."]
+            ['trial_ended', 'Your trial has ended, so the database is stopped.']
         ])('explains a %s suspension', (stateDetail, message) => {
             const { page } = mountOverview({ state: 'suspended', stateDetail })
             const suspended = page.find('[data-el="timeseries-suspended"]')
@@ -103,7 +102,7 @@ describe('Time-Series Overview', () => {
     test('shows the reason when in error, without telling anyone to delete it', () => {
         const { page } = mountOverview({ state: 'error', stateDetail: 'QuestDB did not become ready within 120s' })
         const error = page.find('[data-el="timeseries-error"]')
-        expect(error.text()).toBe('The database stopped with an error: QuestDB did not become ready within 120s')
+        expect(error.text()).toBe('The database has an error: QuestDB did not become ready within 120s')
         expect(error.classes()).toContain('ff-page-banner')
     })
 })
