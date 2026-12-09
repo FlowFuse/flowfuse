@@ -84,6 +84,28 @@ describe('data-farm-timeseries store', () => {
             expect(store.database.connection).toEqual(CONNECTION)
         })
 
+        it('drops connection details that arrive after the database was deleted', async () => {
+            const store = await loaded('provisioning')
+            let resolveRequest
+            timeseriesApi.getDatabase.mockReturnValueOnce(new Promise(resolve => { resolveRequest = resolve }))
+            store.applyRealtimeEvent(event('updated', summary('ready')))
+            store.applyRealtimeEvent({ id: 'db-1', action: 'deleted' })
+            resolveRequest(summary('ready', { connection: CONNECTION }))
+            await flush()
+            expect(store.database).toBeNull()
+        })
+
+        it('drops connection details that arrive after a team switch', async () => {
+            const store = await loaded('provisioning')
+            let resolveRequest
+            timeseriesApi.getDatabase.mockReturnValueOnce(new Promise(resolve => { resolveRequest = resolve }))
+            store.applyRealtimeEvent(event('updated', summary('ready')))
+            store.reset()
+            resolveRequest(summary('ready', { connection: CONNECTION }))
+            await flush()
+            expect(store.database).toBeNull()
+        })
+
         it('keeps the connection details on an update that stays ready', async () => {
             const store = await loaded('ready')
             store.applyRealtimeEvent(event('updated', summary('ready', { name: 'Line 2' })))

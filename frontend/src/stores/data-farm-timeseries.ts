@@ -22,7 +22,9 @@ export const useDataFarmTimeseriesStore = defineStore('data-farm-timeseries', ()
     }
 
     async function refreshConnection (id: string): Promise<void> {
-        database.value = await timeseriesApi.getDatabase(teamId(), id)
+        const loaded = await timeseriesApi.getDatabase(teamId(), id)
+        if (database.value?.id !== id) return
+        database.value = loaded
     }
 
     async function loadDatabase (): Promise<void> {
