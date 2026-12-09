@@ -268,10 +268,6 @@ module.exports = {
                 async resumed (actionedBy, error, team, database, reason) {
                     const body = generateBody({ error, team, database, info: { reason } })
                     await log('team.timeseries.resumed', actionedBy, team?.id, body)
-                },
-                async upgraded (actionedBy, error, team, database, updates) {
-                    const body = generateBody({ error, team, database, updates })
-                    await log('team.timeseries.upgraded', actionedBy, team?.id, body)
                 }
             }
         }

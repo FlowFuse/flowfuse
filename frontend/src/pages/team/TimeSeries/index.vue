@@ -1,9 +1,9 @@
 <template>
-    <ff-page v-if="featuresCheck.isTimeseriesFeatureEnabled">
+    <ff-page>
         <template #header>
             <ff-page-header title="Time-Series">
                 <template #context>
-                    Store and query timestamped data, like sensor readings and metrics, from your instances and devices.
+                    Manage your team's time-series database for sensor readings, metrics and other timestamped data.
                 </template>
             </ff-page-header>
         </template>
@@ -69,8 +69,7 @@ const uxLoading = useUxLoadingStore()
 const loadFailed = ref(false)
 const createDialog = ref<InstanceType<typeof CreateDatabaseDialog> | null>(null)
 
-const featureAvailable = computed(() => featuresCheck.value.isTimeseriesFeatureEnabledForPlatform && featuresCheck.value.isTimeseriesFeatureEnabledForTeam)
-const canLoad = computed(() => featuresCheck.value.isTimeseriesFeatureEnabled && featureAvailable.value)
+const featureAvailable = computed(() => featuresCheck.value.isTimeseriesFeatureEnabled && featuresCheck.value.isTimeseriesFeatureEnabledForPlatform && featuresCheck.value.isTimeseriesFeatureEnabledForTeam)
 const canCreate = computed(() => hasPermission('team:timeseries:create'))
 
 async function load () {
@@ -82,11 +81,11 @@ async function load () {
     }
 }
 
-watch([() => team.value?.id, canLoad, hydrated], ([teamId, available, loaded]) => {
+watch([() => team.value?.id, featureAvailable, hydrated], ([teamId, available, loaded]) => {
     if (!teamId || !available || loaded) return
     load()
 }, { immediate: true })
-watch([canLoad, hydrated, loadFailed], ([available, loaded, failed]) => uxLoading.setPageLoader(available && !loaded && !failed, 'Loading Time-Series...'), { immediate: true })
+watch([featureAvailable, hydrated, loadFailed], ([available, loaded, failed]) => uxLoading.setPageLoader(available && !loaded && !failed, 'Loading Time-Series...'), { immediate: true })
 
 onBeforeUnmount(() => uxLoading.setPageLoader(false))
 </script>

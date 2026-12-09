@@ -28,22 +28,15 @@ FlowFuse runs a dedicated QuestDB server for the team and looks after it. The da
 
 ## Before you start
 
-The team's type must include the **Time-Series Database** feature, which a platform administrator turns on for each team type. Without it every request to the endpoints on this page returns `404`.
+The team's type must include the **Time-Series Database** feature, which a platform administrator turns on for each team type. Without it the team has no database and none of this applies.
 
-You manage the database through the FlowFuse API, using a [personal access token](./http-access-tokens.md) of a team owner. All endpoints are under `/api/v1/teams/<team id>/timeseries`. They are listed in [API endpoints](#api-endpoints).
+A team owner manages the database. Other team members can see it.
 
 ## Creating a database
 
-Send a `POST` to the endpoint with an optional name:
+A team owner creates the database for the team and can give it a name. The server is created in the background and its state is `provisioning` until it is ready, which usually takes from a few seconds to a few minutes, depending on whether the platform has to pull the QuestDB image. If creation fails, the state is `error` and `stateDetail` says why. Delete the database and create it again.
 
-```bash
-curl -X POST https://forge.example.com/api/v1/teams/<team id>/timeseries \
-     -H "Authorization: Bearer <token>" \
-     -H "Content-Type: application/json" \
-     -d '{ "name": "Factory data" }'
-```
-
-The response is `202`. The server is created in the background and its `state` is `provisioning` until it is ready, which usually takes from a few seconds to a few minutes, depending on whether the platform has to pull the QuestDB image. Poll `GET /api/v1/teams/<team id>/timeseries` until the state is `ready`. If creation fails, the state is `error` and `stateDetail` says why. Delete the database and create it again.
+The states a database goes through are `provisioning`, `ready`, `error`, `suspended` and `deleting`.
 
 Every managed server has the same size, set by the platform administrator. The default is 1 CPU, 2 GiB of memory and 20 GiB of disk. Other sizes may come later.
 
@@ -65,14 +58,7 @@ The nodes work with the manual settings in the config node as well, in plain Nod
 
 ## Credential rotation
 
-Rotate the password of the database from the API:
-
-```bash
-curl -X POST https://forge.example.com/api/v1/teams/<team id>/timeseries/<id>/rotate-credentials \
-     -H "Authorization: Bearer <token>"
-```
-
-The response is `202`. The server restarts with a new password, which takes it offline for a short time, and the state goes to `provisioning` and back to `ready`. The data is kept.
+A team owner can rotate the password of the database. The server restarts with a new password, which takes it offline for a short time, and the state goes to `provisioning` and back to `ready`. The data is kept.
 
 What clients see:
 
@@ -85,16 +71,16 @@ The platform stops the server, and keeps its data, in three cases:
 | `stateDetail` | Cause | How it resumes |
 |---------------|-------|----------------|
 | `team_suspended` | The team is suspended | Automatically when the team is unsuspended |
-| `trial_ended` | The team's trial ended without billing being set up | A team owner resumes it with `POST /api/v1/teams/<team id>/timeseries/<id>/resume`, once the team is no longer suspended |
+| `trial_ended` | The team's trial ended without billing being set up | A team owner resumes it, once the team is no longer suspended |
 | `feature_disabled` | The team's type no longer includes the Time-Series Database feature | Automatically when the team moves to a type that includes it again |
 
 While a database is `suspended`, its instances and devices are told it is unavailable and the nodes wait. A server is only resumed by the event that matches the reason it was suspended. For example, unsuspending a team does not start a server that was suspended because the team's type lost the feature.
 
-When a team's type does not include the feature, the endpoints on this page answer `404`. The team's owners cannot see or delete the stopped server until the feature is back.
+When a team's type does not include the feature, the team's owners cannot see or delete the stopped server until the feature is back.
 
 ## Deleting
 
-Delete the database with `DELETE /api/v1/teams/<team id>/timeseries/<id>`. The response is `202`, and the server is removed in the background, including its disk. There is no undo.
+A team owner can delete the database. The server is removed in the background, including its disk. There is no undo.
 
 A team cannot be deleted while it has a database. Delete the database first.
 
@@ -120,25 +106,4 @@ When the disk of the server fills up:
 2. QuestDB stays up and still reports itself healthy, so the database's state in FlowFuse remains `ready`.
 3. Data that was acknowledged before the disk filled is not lost, but QuestDB may stop making it visible to queries until space is freed and the table is resumed.
 
-To recover, free space first, then resume the tables. Connect with the web console, REST `/exec` or a QWP client using the connection details from `GET /api/v1/teams/<team id>/timeseries/<id>` and drop old data with `ALTER TABLE ... DROP PARTITION` or `DROP TABLE`. Then run `ALTER TABLE <table> RESUME WAL` on every table that QuestDB suspended. Writes do not resume by themselves, and restarting the server does not help. Resuming needs free space of the same order as the largest partitions being merged, so a table that is nearly full may suspend again. The platform administrator can add disk space or help with recovery. The administrator's steps are in [Time-series databases](../install/timeseries.md#when-the-disk-is-full).
-
-## API endpoints
-
-All endpoints are under `/api/v1/teams/<team id>/timeseries`. Team members can read. Team owners can change things. Platform administrators can also upgrade a server's image.
-
-| Method and path | Who | Purpose |
-|-----------------|-----|---------|
-| `GET /` | Member | The team's database, and what the platform supports (whether managed and shared servers are available) |
-| `POST /` | Owner | Create the database |
-| `GET /<id>` | Member | The database. Owners also get the connection details a device would use, credentials included, once the database is ready |
-| `PUT /<id>` | Owner | Rename the database |
-| `POST /<id>/rotate-credentials` | Owner | New password for the server |
-| `POST /<id>/resume` | Owner | Start a server that was suspended when a trial ended |
-| `POST /<id>/upgrade` | Platform administrator | Move the server to another image. See [Time-series databases](../install/timeseries.md#upgrading-the-questdb-image) |
-| `DELETE /<id>` | Owner | Delete the server and its data |
-
-Creating, rotating, resuming and deleting a server return straight away with `202` and finish in the background. Poll `GET /` to follow the `state`.
-
-The states are `provisioning`, `ready`, `error`, `suspended` and `deleting`.
-
-Errors carry a `code`. The common ones are `invalid_request` (a field failed validation), `not_supported` (the platform does not offer this), `already_exists` (the team already has a database), `not_ready` (the database is not in the `ready` state) and `not_resumable`.
+To recover, free space first, then resume the tables. Connect with the web console, REST `/exec` or a QWP client using the connection details a team owner can see for the database, and drop old data with `ALTER TABLE ... DROP PARTITION` or `DROP TABLE`. Then run `ALTER TABLE <table> RESUME WAL` on every table that QuestDB suspended. Writes do not resume by themselves, and restarting the server does not help. Resuming needs free space of the same order as the largest partitions being merged, so a table that is nearly full may suspend again. The platform administrator can add disk space or help with recovery. The administrator's steps are in [Time-series databases](../install/timeseries.md#when-the-disk-is-full).

@@ -58,9 +58,12 @@ describe('Team Time-Series page', () => {
         vi.clearAllMocks()
     })
 
-    test('shows nothing and loads nothing when the feature is off', async () => {
+    test('shows the not available state without a banner and loads nothing when the feature flag is off', async () => {
         const { page, store, uxLoading } = await mountPage({ features: { isTimeseriesFeatureEnabled: false } })
-        expect(page.find('[data-el="timeseries-page"]').exists()).toBe(false)
+        expect(page.find('[data-el="timeseries-page"]').exists()).toBe(true)
+        expect(page.text()).toContain('Time-Series is not available!')
+        expect(page.find('[data-el="platform-unavailable"]').exists()).toBe(false)
+        expect(page.find('[data-el="team-unavailable"]').exists()).toBe(false)
         expect(store.loadDatabase).not.toHaveBeenCalled()
         expect(uxLoading.setPageLoader).toHaveBeenLastCalledWith(false, 'Loading Time-Series...')
     })

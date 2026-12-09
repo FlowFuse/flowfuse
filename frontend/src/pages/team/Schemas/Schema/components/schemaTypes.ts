@@ -31,10 +31,13 @@ export function typesOf (schema: Schema): string[] {
     return schema.type ? [schema.type] : []
 }
 
-// `string | null`, `array of string`, `oneOf (2)`
+// `string | null`, `array of string`, `oneOf (2)`, `#/$defs/reading`
 export function typeLabel (schema: Schema): string {
     if (!isObject(schema)) {
         return ''
+    }
+    if (typeof schema.$ref === 'string') {
+        return schema.$ref
     }
     if (Object.hasOwn(schema, 'const')) {
         return 'const'
@@ -48,7 +51,7 @@ export function typeLabel (schema: Schema): string {
         return combinator ? `${combinator} (${(schema[combinator] as unknown[]).length})` : 'any'
     }
     return types.map(type => {
-        if (type === 'array' && isObject(schema.items) && schema.items.type) {
+        if (type === 'array' && isObject(schema.items) && (schema.items.type || typeof schema.items.$ref === 'string')) {
             return `array of ${typeLabel(schema.items)}`
         }
         return type
