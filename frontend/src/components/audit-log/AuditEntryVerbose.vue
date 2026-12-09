@@ -211,6 +211,33 @@
     </template>
 
     <!-- Team Data Schema Events -->
+    <!-- Team Time-Series Events -->
+    <template v-else-if="entry.event === 'team.timeseries.created'">
+        <label>{{ AuditEvents[entry.event] }}</label>
+        <span v-if="!error && entry.body?.database">Database '{{ entry.body.database.name }}' created</span>
+    </template>
+    <template v-else-if="entry.event === 'team.timeseries.updated'">
+        <label>{{ AuditEvents[entry.event] }}</label>
+        <span v-if="!error && nameUpdate">Database renamed from '{{ nameUpdate.old }}' to '{{ nameUpdate.new }}'</span>
+        <span v-else-if="!error && entry.body?.database">Database '{{ entry.body.database.name }}' updated</span>
+    </template>
+    <template v-else-if="entry.event === 'team.timeseries.credentials-rotated'">
+        <label>{{ AuditEvents[entry.event] }}</label>
+        <span v-if="!error && entry.body?.database">Credentials rotated for database '{{ entry.body.database.name }}'</span>
+    </template>
+    <template v-else-if="entry.event === 'team.timeseries.deleted'">
+        <label>{{ AuditEvents[entry.event] }}</label>
+        <span v-if="!error && entry.body?.database">Database '{{ entry.body.database.name }}' and all its data deleted</span>
+    </template>
+    <template v-else-if="entry.event === 'team.timeseries.suspended'">
+        <label>{{ AuditEvents[entry.event] }}</label>
+        <span v-if="!error && entry.body?.database">Database '{{ entry.body.database.name }}' suspended because {{ timeseriesReason }}</span>
+    </template>
+    <template v-else-if="entry.event === 'team.timeseries.resumed'">
+        <label>{{ AuditEvents[entry.event] }}</label>
+        <span v-if="!error && entry.body?.database">Database '{{ entry.body.database.name }}' resumed after it was suspended because {{ timeseriesReason }}</span>
+    </template>
+
     <template v-else-if="entry.event === 'team.schema.created'">
         <label>{{ AuditEvents[entry.event] }}</label>
         <span v-if="!error && entry.body?.dataSchema">Schema '{{ entry.body.dataSchema.name }}' created</span>
@@ -897,6 +924,13 @@ export default {
         },
         nameUpdate: function () {
             return this.updates?.find(update => update.key === 'name')
+        },
+        timeseriesReason: function () {
+            return {
+                team_suspended: 'the team was suspended',
+                trial_ended: 'the team\'s trial ended',
+                feature_disabled: 'the team type no longer included time-series databases'
+            }[this.entry.body?.info?.reason]
         }
     },
     setup () {
