@@ -1017,7 +1017,7 @@ describe('Project API', function () {
                     teamType.properties = properties
                     await teamType.save()
                 }
-                async function getRuntimeFeatures () {
+                async function getRuntimeSettings () {
                     const project = await createInstance()
                     const newAccessToken = (await project.refreshAuthTokens()).token
                     const runtimeSettings = (await app.inject({
@@ -1028,7 +1028,10 @@ describe('Project API', function () {
                         }
                     })).json()
                     runtimeSettings.should.have.property('features')
-                    return runtimeSettings.features
+                    return runtimeSettings
+                }
+                async function getRuntimeFeatures () {
+                    return (await getRuntimeSettings()).features
                 }
                 let originalTeamTypeProperties
                 beforeEach(async function () {
@@ -1046,6 +1049,20 @@ describe('Project API', function () {
                     await enableTeamTypeFeatureFlag(app, true, 'schemas')
                     const features = await getRuntimeFeatures()
                     features.should.have.property('schemas', true)
+                })
+                it('sends the schemas settings object when schemas are enabled', async function () {
+                    app.config.features.register('schemas', true, true)
+                    await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                    const runtimeSettings = await getRuntimeSettings()
+                    runtimeSettings.should.have.property('schemas')
+                    runtimeSettings.schemas.should.have.property('enabled', true)
+                })
+                it('sends the schemas settings object disabled when the platform does not enable schemas', async function () {
+                    app.config.features.register('schemas', false, true)
+                    await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                    const runtimeSettings = await getRuntimeSettings()
+                    runtimeSettings.should.have.property('schemas')
+                    runtimeSettings.schemas.should.have.property('enabled', false)
                 })
                 it('is false when the platform does not enable schemas', async function () {
                     app.config.features.register('schemas', false, true)

@@ -1031,12 +1031,18 @@ module.exports = async function (app) {
             settings.httpStatic = sharingConfig
         }
 
+        const schemasEnabled = !!(app.config.features.enabled('schemas') && team.getFeatureProperty('schemas', false))
+        // Passed through by nr-launcher as `flowforge.schemas`, so new fields need no launcher release
+        settings.schemas = {
+            enabled: schemasEnabled
+        }
+
         settings.features = {
             'shared-library': app.config.features.enabled('shared-library') && team.getFeatureProperty('shared-library', true),
             projectComms: app.config.features.enabled('projectComms') && team.getFeatureProperty('projectComms', true),
             teamBroker: app.config.features.enabled('teamBroker') && team.getFeatureProperty('teamBroker', true),
             tables: app.config.features.enabled('tables') && team.getFeatureProperty('tables', false),
-            schemas: app.config.features.enabled('schemas') && team.getFeatureProperty('schemas', false),
+            schemas: schemasEnabled,
             teamNPM: teamNPMEnabled
         }
         reply.send(settings)
