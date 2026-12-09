@@ -331,6 +331,7 @@ export const useUxNavigationStore = defineStore('ux-navigation', {
                                 tag: 'team-timeseries',
                                 icon: PresentationChartLineIcon,
                                 disabled: requiresBilling,
+                                featureUnavailable: !features.isTimeseriesFeatureEnabledForPlatform || !features.isTimeseriesFeatureEnabledForTeam,
                                 hidden: features.isTimeseriesFeatureEnabled && hasALowerOrEqualTeamRoleThan(Roles.Member, teamMembership)
                             }
                         ]

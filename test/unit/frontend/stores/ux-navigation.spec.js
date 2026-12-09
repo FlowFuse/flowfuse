@@ -188,7 +188,7 @@ describe('ux-navigation store', () => {
         })
 
         describe('Time-Series entry', () => {
-            async function timeseriesEntry (isTimeseriesFeatureEnabled, role = 50) {
+            async function timeseriesEntry (isTimeseriesFeatureEnabled, role = 50, features = {}) {
                 const { useContextStore } = await import('@/stores/context.js')
                 const { useAccountSettingsStore } = await import('@/stores/account-settings.js')
                 vi.mocked(useContextStore).mockReturnValue({
@@ -198,7 +198,7 @@ describe('ux-navigation store', () => {
                 })
                 vi.mocked(useAccountSettingsStore).mockReturnValue({
                     features: {},
-                    featuresCheck: { ...FEATURES_STUB, isJsonSchemasFeatureEnabled: true, isTimeseriesFeatureEnabled },
+                    featuresCheck: { ...FEATURES_STUB, isJsonSchemasFeatureEnabled: true, isTimeseriesFeatureEnabled, isTimeseriesFeatureEnabledForPlatform: true, isTimeseriesFeatureEnabledForTeam: true, ...features },
                     requiresBilling: false
                 })
 
@@ -224,6 +224,21 @@ describe('ux-navigation store', () => {
             it('is not shown to team viewers', async () => {
                 const { entry } = await timeseriesEntry(true, 10)
                 expect(entry).toBeUndefined()
+            })
+
+            it('is a normal link when the platform and team have the feature', async () => {
+                const { entry } = await timeseriesEntry(true)
+                expect(entry.featureUnavailable).toBe(false)
+            })
+
+            it('is marked unavailable when the team type does not have the feature', async () => {
+                const { entry } = await timeseriesEntry(true, 50, { isTimeseriesFeatureEnabledForTeam: false })
+                expect(entry.featureUnavailable).toBe(true)
+            })
+
+            it('is marked unavailable when the platform does not have the feature', async () => {
+                const { entry } = await timeseriesEntry(true, 50, { isTimeseriesFeatureEnabledForPlatform: false })
+                expect(entry.featureUnavailable).toBe(true)
             })
         })
     })
