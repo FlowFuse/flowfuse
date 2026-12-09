@@ -1,5 +1,5 @@
 <template>
-    <ff-page v-if="featuresCheck.isTimeseriesFeatureEnabled">
+    <ff-page>
         <template #header>
             <ff-page-header title="Time-Series">
                 <template #context>
@@ -10,7 +10,7 @@
 
         <div id="team-timeseries" class="h-full">
             <FeatureUnavailableState
-                v-if="!featuresCheck.isTimeseriesFeatureEnabledForPlatform || !featuresCheck.isTimeseriesFeatureEnabledForTeam"
+                v-if="!featuresCheck.isTimeseriesFeatureEnabled || !featuresCheck.isTimeseriesFeatureEnabledForPlatform || !featuresCheck.isTimeseriesFeatureEnabledForTeam"
                 :enabled-for-platform="featuresCheck.isTimeseriesFeatureEnabledForPlatform"
                 :enabled-for-team="featuresCheck.isTimeseriesFeatureEnabledForTeam"
                 title="Time-Series is not available!"
