@@ -30,13 +30,13 @@
             </div>
             <div class="section table-columns">
                 <h3>Define Columns</h3>
-                <div class="header grid grid-cols-12 gap-1 mb-1">
-                    <span class="col-span-3 title">Name</span>
-                    <span class="col-span-3 title">Type</span>
-                    <span class="col-span-3 title">Default</span>
+                <div class="header grid grid-cols-24 gap-1 mb-1">
+                    <span class="col-span-6 title">Name</span>
+                    <span class="col-span-6 title">Type</span>
+                    <span class="col-span-6 title">Default</span>
                     <!-- <span class="col-span-2 title">Options</span>-->
-                    <span v-ff-tooltip:left="'The column that identifies each row. Its values must be unique and it cannot be empty. Not the same as an auto-increment type, which only fills in the next number.'" class="col-span-1 title">Primary key</span>
-                    <span class="col-span-1 title">Allow null</span>
+                    <span v-ff-tooltip:left="'The column that identifies each row. Its values must be unique and it cannot be empty. Not the same as an auto-increment type, which only fills in the next number.'" class="col-span-3 title">Primary key</span>
+                    <span class="col-span-2 title">Allow null</span>
                     <!-- <span class="col-span-1 title -ml-2">Unsigned</span>-->
                 </div>
                 <ul class="columns">

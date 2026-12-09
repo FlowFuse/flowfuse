@@ -1,13 +1,13 @@
 <template>
-    <div class="column grid grid-cols-12 gap-1 mb-2">
-        <div class="col-section col-span-3">
+    <div class="column grid grid-cols-24 gap-1 mb-2">
+        <div class="col-section col-span-6">
             <ff-text-input
                 v-model="localColumn.name"
                 placeholder="Name"
                 type="text"
             />
         </div>
-        <div class="col-section col-span-3">
+        <div class="col-section col-span-6">
             <ff-combobox
                 v-model="localColumn.type"
                 :options="typeOptions"
@@ -28,7 +28,7 @@
                 </template>
             </ff-combobox>
         </div>
-        <div class="col-section flex gap-1 col-span-3">
+        <div class="col-section flex gap-1 col-span-6">
             <ff-checkbox v-model="localColumn.hasDefault" :disabled="cantHaveDefault" />
             <ff-text-input
                 v-if="!hasPreDefinedDefaultValues"
@@ -56,10 +56,10 @@
                 option-title-key="title"
             />
         </div>
-        <div class="col-section col-span-1">
+        <div class="col-section col-span-3">
             <ff-checkbox v-model="localColumn.primaryKey" data-el="primary-key" />
         </div>
-        <div class="col-section col-span-1">
+        <div class="col-section col-span-2">
             <ff-checkbox v-model="localColumn.nullable" :disabled="cantBeNull" data-el="nullable" />
         </div>
         <div class="col-section col-span-1 flex items-center justify-end">
@@ -67,8 +67,8 @@
                 <XMarkIcon class="ff-icon ff-icon-sm cursor-pointer text-gray-600" />
             </span>
         </div>
-        <div v-if="hasFixedDefaultOnPrimaryKey" class="col-span-12 text-xs text-yellow-600" data-el="primary-key-default-warning">
-            Every row needs its own primary key, so only one row will be able to use this default value.
+        <div v-if="primaryKeyDefaultWarning" class="col-span-full text-xs text-yellow-600" data-el="primary-key-default-warning">
+            {{ primaryKeyDefaultWarning }}
         </div>
     </div>
 </template>
@@ -237,14 +237,21 @@ export default defineComponent({
             return Object.prototype.hasOwnProperty.call(this.typeRestrictions, this.localColumn.type) &&
                 Object.prototype.hasOwnProperty.call(this.typeRestrictions[this.localColumn.type], 'default')
         },
-        // a key column whose default is the same value every time: fine for one row, a duplicate key for the next.
-        // The predefined defaults (today, now) change from one insert to the next, so they are left alone
-        hasFixedDefaultOnPrimaryKey () {
+        // a key column whose default repeats: fine for one row, a duplicate key for the next.
+        // A typed value is the same every time and today's date is the same all day. Only the current time is left alone
+        primaryKeyDefaultWarning () {
             const { primaryKey, hasDefault, default: value, type } = this.localColumn
             if (!primaryKey || !hasDefault || !value) {
-                return false
+                return null
             }
-            return !this.predefinedDefaultValues[type]?.values.some(option => option.value === value)
+            const isPredefined = this.predefinedDefaultValues[type]?.values.some(option => option.value === value)
+            if (!isPredefined) {
+                return 'Every row needs its own primary key, so only one row will be able to use this default value.'
+            }
+            if (type === 'date') {
+                return 'Every row needs its own primary key, so only one row a day will be able to use this default value.'
+            }
+            return null
         },
         hasPreDefinedDefaultValues () {
             return Object.prototype.hasOwnProperty.call(this.predefinedDefaultValues, this.localColumn.type)

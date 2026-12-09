@@ -34,13 +34,16 @@ describe('TableColumn', () => {
         expect(wrapper.emitted('primary-key')).toBeUndefined()
     })
 
-    test('warns that a fixed default on the primary key only works for one row', async () => {
-        const warning = wrapper => wrapper.find('[data-el="primary-key-default-warning"]').exists()
+    test('warns that a default that repeats on the primary key only works for one row', async () => {
+        const warningEl = wrapper => wrapper.find('[data-el="primary-key-default-warning"]')
+        const warning = wrapper => warningEl(wrapper).exists()
 
         expect(warning(mountColumn({ primaryKey: true, hasDefault: true, default: '5' }).wrapper)).toBe(true)
         expect(warning(mountColumn({ type: 'date', primaryKey: true, hasDefault: true, default: '2026-01-01' }).wrapper)).toBe(true)
-        // a default that changes from one insert to the next
-        expect(warning(mountColumn({ type: 'date', primaryKey: true, hasDefault: true, default: 'CURRENT_DATE' }).wrapper)).toBe(false)
+        // today's date is the same for every row added that day
+        const today = warningEl(mountColumn({ type: 'date', primaryKey: true, hasDefault: true, default: 'CURRENT_DATE' }).wrapper)
+        expect(today.text()).toContain('only one row a day')
+        // the current time changes from one insert to the next
         expect(warning(mountColumn({ type: 'timestamptz', primaryKey: true, hasDefault: true, default: 'NOW()' }).wrapper)).toBe(false)
         // no default, or not the key
         expect(warning(mountColumn({ primaryKey: true }).wrapper)).toBe(false)
