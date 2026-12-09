@@ -210,7 +210,6 @@
         <span v-if="!error && entry.body?.libraryEntry">Library path '{{ entry.body.libraryEntry.name }}' deleted, {{ entry.body.libraryEntry.deleteCount }} {{ entry.body.libraryEntry.deleteCount === 1 ? 'entry' : 'entries' }} removed<span v-if="entry.body?.project"> by instance '{{ entry.body.project.name }}'</span><span v-else-if="entry.body?.device"> by device '{{ entry.body.device.name }}'</span></span>
     </template>
 
-    <!-- Team Data Schema Events -->
     <!-- Team Time-Series Events -->
     <template v-else-if="entry.event === 'team.timeseries.created'">
         <label>{{ AuditEvents[entry.event] }}</label>
@@ -238,6 +237,7 @@
         <span v-if="!error && entry.body?.database">Database '{{ entry.body.database.name }}' resumed after it was suspended because {{ timeseriesReason }}</span>
     </template>
 
+    <!-- Team Data Schema Events -->
     <template v-else-if="entry.event === 'team.schema.created'">
         <label>{{ AuditEvents[entry.event] }}</label>
         <span v-if="!error && entry.body?.dataSchema">Schema '{{ entry.body.dataSchema.name }}' created</span>
