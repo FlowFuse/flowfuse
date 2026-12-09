@@ -90,8 +90,10 @@
                                 <ff-data-table-cell v-if="entry.row.problem" class="schema-builder__error" data-el="builder-row-problem">{{ entry.row.problem }}</ff-data-table-cell>
                                 <ff-data-table-cell v-else class="schema-builder__muted" :class="{ 'font-mono': !entry.row.jsonOnly && entry.row.constraints !== 'None' }">{{ entry.row.constraints }}</ff-data-table-cell>
                                 <ff-data-table-cell>
-                                    <button v-if="entry.row.jsonOnly" class="schema-builder__link whitespace-nowrap" data-action="builder-edit-in-json" @click="emit('edit-json')">Edit in JSON →</button>
-                                    <span v-else>{{ entry.row.description }}</span>
+                                    <div class="flex flex-wrap items-center gap-x-2">
+                                        <span v-if="entry.row.description" class="schema-builder__muted">{{ entry.row.description }}</span>
+                                        <button v-if="entry.row.jsonOnly" class="schema-builder__link whitespace-nowrap" data-action="builder-edit-in-json" @click="emit('edit-json')">Edit in JSON →</button>
+                                    </div>
                                 </ff-data-table-cell>
                                 <!-- the menu button is taller than a line of text: with no padding around it, it does not make the row taller -->
                                 <ff-data-table-cell v-if="!readOnly" class="py-0!">
@@ -127,11 +129,12 @@
 <script setup lang="ts">
 import { ArrowRightCircleIcon, ChevronDownIcon, ChevronRightIcon } from '@heroicons/vue/20/solid'
 import { InformationCircleIcon, PlusIcon } from '@heroicons/vue/24/outline'
-import { computed, nextTick, onDeactivated, ref, watch } from 'vue'
+import { computed, markRaw, nextTick, onDeactivated, ref, watch } from 'vue'
 
+import DeleteFieldDialog from './DeleteFieldDialog.vue'
 import FieldEditPanel from './FieldEditPanel.vue'
 import { type FieldRow, type OtherFields, builderRows, fieldTrail, fieldsHolder, focusedHolder, otherFields, propertiesOf, rootNotes, schemaAt } from './builder'
-import { addField, deleteField, moveField, moveFieldTo, nestedPaths, restoreField, setOtherFieldsAllowed, splitPointer } from './builderEdits'
+import { addField, deleteField, moveField, moveFieldTo, nestedPaths, referencesTo, restoreField, setOtherFieldsAllowed, splitPointer } from './builderEdits'
 import { pointerFor } from './pointer'
 import type { Schema } from './schemaTypes'
 
@@ -303,22 +306,14 @@ function reorderRow (entry: RowEntry) {
     return reorder.row(entry.holder!, entry.index!)
 }
 
-const NESTED_SHOWN = 10
-
 async function remove (row: FieldRow) {
     const nested = nestedPaths(props.schema!, row.pointer, row.path)
-    if (nested.length) {
-        const holderName = fieldTrail(splitPointer(row.pointer).holder).at(-1)?.name ?? 'the root object'
-        const hidden = nested.length - NESTED_SHOWN
+    const references = referencesTo(props.schema!, row.pointer)
+    if (nested.length || references.length) {
+        const requiredIn = row.required ? fieldTrail(splitPointer(row.pointer).holder).at(-1)?.name ?? 'the root object' : null
         const result = await Dialog.showAsync({
             header: `Delete ${row.name}?`,
-            text: [
-                `This removes ${row.name} and the ${nested.length} ${nested.length === 1 ? 'field' : 'fields'} inside it from the draft:`,
-                '',
-                ...nested.slice(0, NESTED_SHOWN),
-                ...(hidden > 0 ? [`and ${hidden} more`] : []),
-                ...(row.required ? ['', `${row.name} is also removed from the required list of ${holderName}.`] : [])
-            ].join('\n'),
+            is: { component: markRaw(DeleteFieldDialog), payload: { name: row.name, nested, references, requiredIn } },
             confirmLabel: `Delete ${row.name}`,
             kind: 'danger'
         })

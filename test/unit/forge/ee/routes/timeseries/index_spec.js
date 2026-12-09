@@ -6,7 +6,6 @@ const setup = require('../../setup')
 const FF_UTIL = require('flowforge-test-utils')
 const { Roles } = FF_UTIL.require('forge/lib/roles')
 const stubContainers = FF_UTIL.require('forge/containers/stub/index.js')
-const { imageMajor } = FF_UTIL.require('forge/ee/lib/timeseries/wrapper.js')
 
 const stubDriver = { state: stubContainers.timeseriesState }
 
@@ -63,9 +62,7 @@ describe('Timeseries API', function () {
         app = await setup({
             driver: { type: 'stub' },
             timeseries: {
-                enabled: true,
-                image: 'questdb/questdb:9.0.1',
-                size: { cpu: '1', memory: '2Gi', storage: '20Gi' }
+                enabled: true
             }
         })
         TestObjects.team = app.team
@@ -91,7 +88,6 @@ describe('Timeseries API', function () {
     afterEach(async function () {
         await removeAll()
         stubDriver.state.options.fail = false
-        stubDriver.state.options.failUpgrade = false
         stubDriver.state.servers = {}
         await app.team.reload()
         if (app.team.suspended) {
@@ -116,12 +112,12 @@ describe('Timeseries API', function () {
     }
 
     describe('team routes', function () {
-        it('returns no database and what the platform supports', async function () {
+        it('returns no database', async function () {
             const response = await inject('GET', '', 'chris')
             response.statusCode.should.equal(200)
             const body = response.json()
             body.databases.should.have.length(0)
-            body.platform.should.match({ managed: true, shared: false })
+            body.should.not.have.property('platform')
         })
 
         it('returns 404 when the team type does not include the feature', async function () {
@@ -376,86 +372,6 @@ describe('Timeseries API', function () {
         })
     })
 
-    describe('image upgrade', function () {
-        it('reads the major version from the tag', function () {
-            imageMajor('questdb/questdb:9.0.1').should.equal(9)
-            imageMajor('registry.example.com:5000/questdb/questdb:10.1').should.equal(10)
-            imageMajor('questdb/questdb:v8').should.equal(8)
-            should(imageMajor('questdb/questdb:latest')).be.null()
-            should(imageMajor('questdb/questdb')).be.null()
-            should(imageMajor(undefined)).be.null()
-        })
-
-        it('is for administrators only', async function () {
-            const row = await createReady()
-            ;(await inject('POST', `/${row.hashid}/upgrade`, 'bob', {})).statusCode.should.equal(403)
-        })
-
-        it('moves a ready server to a newer image of the same major version', async function () {
-            const row = await createReady()
-            const response = await inject('POST', `/${row.hashid}/upgrade`, 'alice', { image: 'questdb/questdb:9.0.2' })
-            response.statusCode.should.equal(202)
-            response.json().state.should.equal('provisioning')
-            await app.timeseries.settle()
-            await row.reload()
-            row.state.should.equal('ready')
-            row.image.should.equal('questdb/questdb:9.0.2')
-            stubDriver.state.calls.should.containEql(['upgrade', serverId(), 'questdb/questdb:9.0.2'])
-            ;(await auditEvents()).should.containEql('team.timeseries.upgraded')
-        })
-
-        it('defaults to the configured image', async function () {
-            const row = await createReady()
-            row.image = 'questdb/questdb:9.0.0'
-            await row.save()
-            ;(await inject('POST', `/${row.hashid}/upgrade`, 'alice', {})).statusCode.should.equal(202)
-            await app.timeseries.settle()
-            await row.reload()
-            row.image.should.equal('questdb/questdb:9.0.1')
-        })
-
-        it('refuses another major version unless forced', async function () {
-            const row = await createReady()
-            const refused = await inject('POST', `/${row.hashid}/upgrade`, 'alice', { image: 'questdb/questdb:10.0.0' })
-            refused.statusCode.should.equal(409)
-            refused.json().code.should.equal('major_upgrade')
-            await row.reload()
-            row.state.should.equal('ready')
-            row.image.should.equal('questdb/questdb:9.0.1')
-
-            const forced = await inject('POST', `/${row.hashid}/upgrade`, 'alice', { image: 'questdb/questdb:10.0.0', force: true })
-            forced.statusCode.should.equal(202)
-            await app.timeseries.settle()
-            await row.reload()
-            row.image.should.equal('questdb/questdb:10.0.0')
-        })
-
-        it('needs force for a tag it cannot read', async function () {
-            const row = await createReady()
-            const refused = await inject('POST', `/${row.hashid}/upgrade`, 'alice', { image: 'questdb/questdb:latest' })
-            refused.statusCode.should.equal(409)
-            refused.json().code.should.equal('major_upgrade')
-        })
-
-        it('marks the server as errored and keeps the recorded image when the driver fails', async function () {
-            const row = await createReady()
-            stubDriver.state.options.failUpgrade = true
-            ;(await inject('POST', `/${row.hashid}/upgrade`, 'alice', { image: 'questdb/questdb:9.0.2' })).statusCode.should.equal(202)
-            await app.timeseries.settle()
-            await row.reload()
-            row.state.should.equal('error')
-            row.stateDetail.should.match(/stub upgrade failure/)
-            row.image.should.equal('questdb/questdb:9.0.1')
-        })
-
-        it('only upgrades ready managed servers', async function () {
-            const row = await createReady()
-            await app.timeseries.suspendTeam(TestObjects.team, 'trial_ended')
-            ;(await inject('POST', `/${row.hashid}/upgrade`, 'alice', {})).statusCode.should.equal(409)
-            await app.timeseries.settle()
-        })
-    })
-
     describe('reconcile', function () {
         it('logs servers without a row and leaves them alone', async function () {
             await createReady()
@@ -532,54 +448,22 @@ describe('Timeseries API', function () {
     })
 })
 
-describe('Timeseries API with a shared server', function () {
+describe('Timeseries API with a driver that cannot create servers', function () {
     let app
 
     before(async function () {
         app = await setup({
             driver: { type: 'localfs' },
-            timeseries: {
-                enabled: true,
-                shared: {
-                    protocol: 'ws',
-                    host: 'questdb',
-                    port: 9000,
-                    authType: 'basic',
-                    username: 'admin',
-                    password: 'quest',
-                    external: { protocol: 'wss', host: 'questdb.example.com', port: 443 }
-                }
-            }
+            timeseries: { enabled: true }
         })
-        const properties = app.defaultTeamType.properties
-        properties.features = { ...(properties.features || {}), timeseries: true }
-        app.defaultTeamType.properties = properties
-        await app.defaultTeamType.save()
     })
 
     after(async function () {
         await app.close()
     })
 
-    it('is shared and cannot create managed servers with a driver without the time-series API', async function () {
-        app.timeseries.shared.should.be.true()
-        app.timeseries.canManage.should.be.false()
-    })
-
-    it('gives every team the shared server, with external overrides for devices', async function () {
-        const instanceToken = (await app.instance.refreshAuthTokens()).token
-        const device = await app.factory.createDevice({ name: 'd' }, app.team)
-        const deviceToken = (await app.db.controllers.AccessToken.createTokenForDevice(device)).token
-
-        const internal = (await app.inject({ method: 'GET', url: '/api/v1/timeseries/config', headers: { Authorization: `Bearer ${instanceToken}` } })).json()
-        internal.should.match({ available: true, qwp: { protocol: 'ws', host: 'questdb', port: 9000, username: 'admin', password: 'quest' } })
-        internal.qwp.should.not.have.property('tlsVerify')
-
-        const external = (await app.inject({ method: 'GET', url: '/api/v1/timeseries/config', headers: { Authorization: `Bearer ${deviceToken}` } })).json()
-        external.should.match({ available: true, qwp: { protocol: 'wss', host: 'questdb.example.com', port: 443, username: 'admin', tlsVerify: true } })
-    })
-
-    it('refuses to create a managed server', async function () {
-        await app.timeseries.createManaged(app.team, {}).should.be.rejectedWith({ code: 'not_supported' })
+    it('does not enable the feature', async function () {
+        should.not.exist(app.timeseries)
+        should(app.config.features.enabled('timeseries')).not.be.ok()
     })
 })

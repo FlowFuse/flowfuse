@@ -371,13 +371,6 @@ module.exports = {
             throw new Error('Driver does not implement time-series API')
         }
     },
-    upgradeTimeseriesDatabase: async (database, image) => {
-        if (this._driver.upgradeTimeseriesDatabase) {
-            return this._driver.upgradeTimeseriesDatabase(database, image)
-        } else {
-            throw new Error('Driver does not implement time-series API')
-        }
-    },
     listTimeseriesDatabases: async () => {
         if (this._driver.listTimeseriesDatabases) {
             return this._driver.listTimeseriesDatabases()

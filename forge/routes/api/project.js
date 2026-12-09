@@ -556,10 +556,14 @@ module.exports = async function (app) {
             if (changesToPersist.settings) {
                 await request.project.updateSetting(KEY_SETTINGS, changesToPersist.settings.to, { transaction })
 
+                const { oldEnvArray, newEnvArray } = app.auditLog.formatters.maskHiddenEnvs(changesToPersist.settings.from.env || [], changesToPersist.settings.to.env || [])
+                const from = { ...changesToPersist.settings.from, env: oldEnvArray }
+                const to = { ...changesToPersist.settings.to, env: newEnvArray }
+
                 if (request.allSettingsEdit) {
-                    updates.pushDifferences(changesToPersist.settings.from, changesToPersist.settings.to)
+                    updates.pushDifferences(from, to)
                 } else {
-                    updates.pushDifferences({ env: changesToPersist.settings.from.env }, { env: changesToPersist.settings.to.env })
+                    updates.pushDifferences({ env: from.env }, { env: to.env })
                 }
             }
 

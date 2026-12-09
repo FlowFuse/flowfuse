@@ -12,6 +12,9 @@ export function useHubspotHelper () {
             canBeCanceled: false,
             is: {
                 component: defineComponent({
+                    data () {
+                        return { teamTypeName: teamType.name }
+                    },
                     computed: {
                         url () {
                             const url = new URL('flowfuse/book-a-demo-call', 'https://meetings-eu1.hubspot.com')
@@ -32,7 +35,7 @@ export function useHubspotHelper () {
                         document.body.appendChild(script)
                     },
                     template: `
-                            <p>Unlock FlowFuse by upgrading to ${teamType.name}. Schedule a call to discuss your needs.</p>
+                            <p>Unlock FlowFuse by upgrading to {{ teamTypeName }}. Schedule a call to discuss your needs.</p>
                             <div class="meetings-iframe-container" :data-src="url"></div>
                           `
                 })

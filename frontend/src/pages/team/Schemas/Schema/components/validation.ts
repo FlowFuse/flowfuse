@@ -1,4 +1,5 @@
-import { escapePointer, isObject } from './pointer'
+import { escapePointer, isObject, unescapePointer } from './pointer'
+import { SUBSCHEMA_KEYWORDS, SUBSCHEMA_LIST_KEYWORDS, SUBSCHEMA_MAP_KEYWORDS } from './referenceProblems'
 import { COMBINATORS, type Schema, typeLabel, typesOf } from './schemaTypes'
 
 import type { ValidationError } from '@/api/schemas'
@@ -60,21 +61,23 @@ export function valueLabel (value: unknown): string {
  */
 export function validationRows (schema: Schema, payload: unknown, errors: ValidationError[]): ValidationRow[] {
     const rows: ValidationRow[] = []
+    const context = contextFor(schema)
 
     function visit (fieldSchema: Schema, value: unknown, path: string) {
         const present = value !== MISSING
         rows.push({ path: path || '/', type: typeLabel(fieldSchema), value: present ? valueLabel(value) : 'missing', present, result: present ? 'pass' : 'optional', message: '' })
-        if (!present || !isObject(fieldSchema) || !isObject(value) || !isObject(fieldSchema.properties)) {
+        const objectSchema = withReferences(fieldSchema, context)
+        if (!present || !isObject(value) || !isObject(objectSchema.properties)) {
             return
         }
-        for (const [name, child] of Object.entries(fieldSchema.properties)) {
+        for (const [name, child] of Object.entries(objectSchema.properties)) {
             visit(child, Object.hasOwn(value, name) ? value[name] : MISSING, `${path}/${escapePointer(name)}`)
         }
         for (const name of Object.keys(value)) {
-            if (Object.hasOwn(fieldSchema.properties, name)) {
+            if (Object.hasOwn(objectSchema.properties, name)) {
                 continue
             }
-            rows.push({ path: `${path}/${escapePointer(name)}`, type: 'not in schema', value: valueLabel(value[name]), present: true, result: 'extra', message: extraMessage(fieldSchema, name) })
+            rows.push({ path: `${path}/${escapePointer(name)}`, type: 'not in schema', value: valueLabel(value[name]), present: true, result: 'extra', message: extraMessage(objectSchema, name) })
         }
     }
     visit(schema, payload, '')
@@ -166,6 +169,8 @@ export function sampleForPattern (pattern: string): string | undefined {
             count = quantifier[2] !== undefined ? parseInt(quantifier[2]) : quantifier[0] === '+' ? 1 : 0
             index += quantifier[0].length
         }
+        // the backend's regex engine allows no more repeats than this
+        if (count > 1000) return undefined
         result += piece.repeat(count)
     }
     return result
@@ -185,7 +190,74 @@ function sampleNumber (schema: Schema, integer: boolean): number {
  * A string with a `pattern` too involved to follow is a placeholder to replace.
  */
 export function exampleFromSchema (schema: Schema): unknown {
-    return sample(schema) ?? null
+    return sample(schema, contextFor(schema)) ?? null
+}
+
+function contextFor (schema: Schema): Context {
+    const context: Context = { subschemas: new Map(), anchors: new Map(), following: new Set(), depth: 0, nesting: 0, sizeLeft: MAX_EXAMPLE_SIZE }
+    indexSubschemas(schema, '', context)
+    return context
+}
+
+// Validated documents have no recursive refs, so the chain ends
+function withReferences (schema: Schema, context: Context): Schema {
+    let merged: Schema = {}
+    for (let current: Schema | undefined = schema; isObject(current); current = typeof current.$ref === 'string' ? resolveReference(current.$ref, context) : undefined) {
+        merged = mergeOver(current, merged)
+    }
+    return merged
+}
+
+// The keywords next to a `$ref` win over those of its target, and both lists of fields are kept
+function mergeOver (target: Schema, own: Schema): Schema {
+    const properties = isObject(target.properties) || isObject(own.properties) ? { properties: { ...target.properties, ...own.properties } } : {}
+    return { ...target, ...own, ...properties }
+}
+
+interface Context {
+    // by escaped pointer
+    subschemas: Map<string, Schema>
+    anchors: Map<string, Schema>
+    // the `$ref`s being followed on the way to the current value, so one met again has led back to itself
+    following: Set<Schema>
+    depth: number
+    // of the example's objects and arrays, which sets its indentation
+    nesting: number
+    // roughly, in characters of the example as the page shows it, indented
+    sizeLeft: number
+}
+
+// The example is built from the draft, before the backend refuses refs that loop or expand too far. Twice the
+// backend's depth limit, as the keywords next to a `$ref` are a level further down here
+const MAX_EXAMPLE_DEPTH = 256
+const MAX_EXAMPLE_SIZE = 2_000_000
+
+// Only subschemas can be `$ref` targets, as for the backend, so a pointer or anchor into data such as `default` points nowhere
+function indexSubschemas (schema: unknown, pointer: string, context: Context) {
+    if (!isObject(schema)) return
+    context.subschemas.set(pointer, schema as Schema)
+    if (typeof schema.$anchor === 'string' && !context.anchors.has(schema.$anchor)) context.anchors.set(schema.$anchor, schema as Schema)
+    for (const [keyword, value] of Object.entries(schema)) {
+        if (SUBSCHEMA_KEYWORDS.includes(keyword)) {
+            indexSubschemas(value, `${pointer}/${keyword}`, context)
+        } else if (SUBSCHEMA_LIST_KEYWORDS.includes(keyword) && Array.isArray(value)) {
+            value.forEach((child, index) => indexSubschemas(child, `${pointer}/${keyword}/${index}`, context))
+        } else if ((SUBSCHEMA_MAP_KEYWORDS.includes(keyword) || (pointer === '' && keyword === '$defs')) && isObject(value)) {
+            for (const [name, child] of Object.entries(value)) indexSubschemas(child, `${pointer}/${keyword}/${escapePointer(name)}`, context)
+        }
+    }
+}
+
+function resolveReference (ref: string, context: Context): Schema | undefined {
+    if (!ref.startsWith('#')) return undefined
+    const fragment = ref.slice(1)
+    if (fragment !== '' && !fragment.startsWith('/')) return context.anchors.get(fragment)
+    try {
+        // Per segment, as the backend does, so an encoded `/` stays inside one name
+        return context.subschemas.get(fragment.split('/').map(segment => escapePointer(unescapePointer(decodeURIComponent(segment)))).join('/'))
+    } catch {
+        return undefined
+    }
 }
 
 // Two examples for the same value: objects are combined, otherwise the later one wins unless it has nothing to say
@@ -195,12 +267,25 @@ function combine (first: unknown, second: unknown): unknown {
 }
 
 // Undefined when the schema says nothing about the value, so that a branch with only `required` doesn't replace it
-function sample (schema: Schema): unknown {
-    if (!isObject(schema)) return undefined
-    if (Array.isArray(schema.examples) && schema.examples.length) return schema.examples[0]
-    if (Object.hasOwn(schema, 'default')) return schema.default
-    if (Object.hasOwn(schema, 'const')) return schema.const
-    if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum[0]
+function sample (schema: Schema, context: Context): unknown {
+    if (!isObject(schema) || context.depth >= MAX_EXAMPLE_DEPTH || context.sizeLeft <= 0) return undefined
+    context.depth++
+    try {
+        return sampleSchema(schema, context)
+    } finally {
+        context.depth--
+    }
+}
+
+function sampleSchema (schema: Schema, context: Context): unknown {
+    const target = typeof schema.$ref === 'string' ? resolveReference(schema.$ref, context) : undefined
+    // A `$ref` is counted where its target is filled in, so a chain of them counts once
+    if (target) return sampleReference(schema, target, context)
+    context.sizeLeft -= 20 + 2 * context.nesting
+    if (Array.isArray(schema.examples) && schema.examples.length) return given(schema.examples[0], context)
+    if (Object.hasOwn(schema, 'default')) return given(schema.default, context)
+    if (Object.hasOwn(schema, 'const')) return given(schema.const, context)
+    if (Array.isArray(schema.enum) && schema.enum.length) return given(schema.enum[0], context)
     // A schema can list fields and combine branches at the same level, so the value also has to match the first
     // branch of each `oneOf` / `anyOf` and every part of `allOf`
     const parts: Schema[] = Array.isArray(schema.allOf) ? [...schema.allOf as Schema[]] : []
@@ -208,28 +293,65 @@ function sample (schema: Schema): unknown {
         const branches = schema[keyword]
         if (Array.isArray(branches) && branches.length) parts.push(branches[0])
     }
-    return parts.reduce((merged: unknown, part) => combine(merged, sample(part)), sampleOwnType(schema))
+    return parts.reduce((merged: unknown, part) => combine(merged, sample(part, context)), sampleOwnType(schema, context))
 }
 
-function sampleOwnType (schema: Schema): unknown {
+// A value the schema gives can be of any size, so it is counted as it is
+function given (value: unknown, context: Context): unknown {
+    const size = JSON.stringify(value)?.length ?? 0
+    if (size > context.sizeLeft) return undefined
+    context.sizeLeft -= size
+    return value
+}
+
+// Its closing bracket takes a line of its own
+function nested<T> (context: Context, fill: () => T): T {
+    context.sizeLeft -= 2 + 2 * context.nesting
+    context.nesting++
+    try {
+        return fill()
+    } finally {
+        context.nesting--
+    }
+}
+
+function sampleReference (schema: Schema, target: Schema, context: Context): unknown {
+    const own = { ...schema }
+    delete own.$ref
+    // Keyed by the `$ref`, not its target, as the keywords next to it are filled with the target and may reuse it
+    if (context.following.has(schema)) return sample(own, context)
+    context.following.add(schema)
+    const value = sample(mergeOver(target, own), context)
+    context.following.delete(schema)
+    return value
+}
+
+function sampleOwnType (schema: Schema, context: Context): unknown {
     const types = typesOf(schema)
     const type = types.find(candidate => candidate !== 'null') ?? types[0] ?? (isObject(schema.properties) ? 'object' : undefined)
     switch (type) {
     case 'object':
-        return Object.fromEntries(Object.entries(schema.properties ?? {}).map(([name, child]) => [name, exampleFromSchema(child)]))
+        return nested(context, () => Object.fromEntries(Object.entries(schema.properties ?? {}).map(([name, child]) => [name, sample(child, context) ?? null])))
     case 'array': {
         const count = Math.max(1, typeof schema.minItems === 'number' ? schema.minItems : 1)
         const items = schema.items
         if (!isObject(items)) return []
         // with unique items, a fixed value per item would repeat, so one item is all that is given
-        return Array.from({ length: schema.uniqueItems ? 1 : count }, () => exampleFromSchema(items))
+        const before = context.sizeLeft
+        const item = nested(context, () => sample(items, context) ?? null)
+        const perItem = Math.max(1, before - context.sizeLeft)
+        const copies = schema.uniqueItems ? 0 : Math.max(0, Math.min(count - 1, Math.floor(context.sizeLeft / perItem)))
+        context.sizeLeft -= copies * perItem
+        return Array(1 + copies).fill(item)
     }
     case 'string': {
         if (typeof schema.format === 'string' && SAMPLE_FORMATS[schema.format]) return SAMPLE_FORMATS[schema.format]
         const matching = typeof schema.pattern === 'string' ? sampleForPattern(schema.pattern) : undefined
-        if (matching !== undefined) return matching
+        if (matching !== undefined) return given(matching, context)
         const text = 'text'
-        const minLength = typeof schema.minLength === 'number' ? schema.minLength : 0
+        const minLength = typeof schema.minLength === 'number' ? Math.max(0, schema.minLength) : 0
+        if (minLength > context.sizeLeft) return undefined
+        context.sizeLeft -= minLength
         return text.padEnd(minLength, 'x').slice(0, typeof schema.maxLength === 'number' ? Math.max(schema.maxLength, minLength) : undefined)
     }
     case 'number':

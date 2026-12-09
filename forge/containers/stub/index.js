@@ -22,7 +22,7 @@ const files = {}
 
 /**
  * In-memory time-series servers. `options` holds failure switches for tests: `fail` makes
- * create fail, and `failUpgrade` does the same for upgrade.
+ * create fail.
  */
 const timeseriesState = {
     servers: {},
@@ -499,13 +499,13 @@ module.exports = {
     sendBrokerAgentCommand: async (broker, command) => {},
 
     // Time-series databases
-    createTimeseriesDatabase: async (database, { credentials, size, image }) => {
+    createTimeseriesDatabase: async (database, { credentials }) => {
         const slug = database.Team.hashid.toLowerCase()
         timeseriesState.calls.push(['create', slug])
         if (timeseriesState.options.fail) {
             throw new Error('stub create failure')
         }
-        timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials, size, image, running: true }
+        timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials, running: true }
         return {
             endpoints: {
                 external: { protocol: 'wss', host: `${slug}.ts.example.com`, port: 443 }
@@ -528,13 +528,6 @@ module.exports = {
     rotateTimeseriesCredentials: async (database, credentials) => {
         timeseriesState.calls.push(['rotateCredentials', database.Team.hashid.toLowerCase()])
         timeseriesState.servers[database.Team.hashid.toLowerCase()].credentials = credentials
-    },
-    upgradeTimeseriesDatabase: async (database, image) => {
-        timeseriesState.calls.push(['upgrade', database.Team.hashid.toLowerCase(), image])
-        if (timeseriesState.options.failUpgrade) {
-            throw new Error('stub upgrade failure')
-        }
-        timeseriesState.servers[database.Team.hashid.toLowerCase()].image = image
     },
     listTimeseriesDatabases: async () => Object.keys(timeseriesState.servers),
     getTimeseriesDatabaseState: async (database) => {

@@ -16,8 +16,6 @@ This page is for people changing the time-series code in the platform. For what 
 
 Each team has at most one time-series database, stored in the `TimeseriesDatabase` table. The container driver creates a QuestDB server for the team and the platform looks after it.
 
-A second mode has no row: `timeseries.shared` is one server that every team without a database uses.
-
 Every server is QuestDB 10.0 or later with its HTTP port reachable behind basic or bearer auth: REST `/exec`, ILP over HTTP `/write`, and the QuestDB Wire Protocol (QWP) at `/write/v4` for ingest and `/read/v1` for queries. The Node-RED nodes use QWP. PGWire and TCP ILP are disabled on managed servers.
 
 Node-RED instances and devices read the details from `GET /api/v1/timeseries/config`. The Node-RED nodes are in a separate package, `@flowfuse/nr-questdb`, which is private while it is in development.
@@ -37,7 +35,7 @@ forge/ee/db/models/TimeseriesDatabase.js
 forge/ee/db/views/TimeseriesDatabase.js
 forge/ee/routes/timeseries/index.js      team routes
 forge/ee/routes/timeseries/config.js     /api/v1/timeseries/config
-forge/db/migrations/20261118-01-EE-add-timeseries-databases.js
+forge/db/migrations/20261209-01-EE-add-timeseries-databases.js
 ```
 
 The module is loaded when `timeseries.enabled` is set. `forge/ee/lib/index.js` decorates the app with `app.timeseries`, and `forge/ee/routes/index.js` registers the routes. It follows the same shape as `forge/ee/lib/tables`.
@@ -59,7 +57,6 @@ Related changes outside the module:
 | `name` | Display name |
 | `state` | See [States](#states) |
 | `stateDetail` | Progress message, error text, or the reason a server is suspended |
-| `image` | The image the server runs, so upgrades are tracked per team |
 | `endpoints` | JSON. `{ external: { protocol, host, port } }`, used by instances and devices alike |
 | `credentials` | The credentials object `{ username, password }` as one encrypted string, read and written only through `getCredentials()` and `setCredentials()` |
 | `meta` | JSON. Driver data such as the container id |
@@ -70,18 +67,17 @@ A managed server's identity is the team's hash id, lowercased because hashids ar
 
 ## Container driver API
 
-Time-series servers are created by the container driver, `app.containers`, the same one that runs hosted instances. `forge/containers/wrapper.js` forwards each method below to the driver and throws `Driver does not implement time-series API` when the driver lacks it, like the broker agent methods. `app.containers.supportsTimeseries()` is true when the driver has `createTimeseriesDatabase`, and that is what `canManage` reads. There is no separate time-series driver setting.
+Time-series servers are created by the container driver, `app.containers`, the same one that runs hosted instances. `forge/containers/wrapper.js` forwards each method below to the driver and throws `Driver does not implement time-series API` when the driver lacks it, like the broker agent methods. `app.containers.supportsTimeseries()` is true when the driver has `createTimeseriesDatabase`. When it is false, init logs a warning and the feature is not registered, so the routes return 404. There is no separate time-series driver setting.
 
-`database` is the `TimeseriesDatabase` row with `Team` loaded, `database.Team.hashid` gives the server id and `database.image` is the image to run. `size` is `{ cpu, memory, storage }` from `timeseries.size`, one size for every team. Drivers read their own settings from `app.config.driver.options.timeseries`.
+`database` is the `TimeseriesDatabase` row with `Team` loaded, and `database.Team.hashid` gives the server id. The forge passes only the credentials. The driver owns the image and the size, one for every team, and reads them with its other settings from `app.config.driver.options.timeseries` (`image` and `size`).
 
 | Method | Description |
 |--------|-------------|
-| `createTimeseriesDatabase(database, { credentials, size, image })` | Create the resources, wait until `/ping` answers, and return `{ endpoints, meta }`, where `endpoints` is `{ external: { protocol, host, port } }` only. Idempotent, and removes only what the call created on failure |
+| `createTimeseriesDatabase(database, { credentials })` | Create the resources, wait until `/ping` answers, and return `{ endpoints, meta }`, where `endpoints` is `{ external: { protocol, host, port } }` only. Idempotent, and removes only what the call created on failure |
 | `removeTimeseriesDatabase(database)` | Delete the resources, including the volume. Not found is fine |
 | `suspendTimeseriesDatabase(database)` | Stop the server and keep the volume |
 | `resumeTimeseriesDatabase(database)` | Start it again and wait until it is healthy |
 | `rotateTimeseriesCredentials(database, credentials)` | Apply new credentials and restart on the same data |
-| `upgradeTimeseriesDatabase(database, image)` | Recreate the server on the same volume with the new image |
 | `listTimeseriesDatabases()` | Ids of every server the driver can see, whether or not there is a row |
 | `getTimeseriesDatabaseState(database)` | `running`, `stopped`, `starting`, `error` or `unknown` |
 
@@ -108,7 +104,7 @@ stateDiagram-v2
 
 | State | `stateDetail` |
 |-------|---------------|
-| `provisioning` | `null` after create, `Rotating credentials`, `Upgrading to <image>`, `Resuming` (after a trial) or `Recreating after restart` (reconcile) |
+| `provisioning` | `null` after create, `Rotating credentials`, `Resuming` (after a trial) or `Recreating after restart` (reconcile) |
 | `ready` | `null` |
 | `error` | The error message of the operation that failed, or `Delete failed: <message>` |
 | `suspended` | The reason: `team_suspended`, `trial_ended` or `feature_disabled` |
@@ -116,11 +112,11 @@ stateDiagram-v2
 
 An operation that fails leaves the row in `error` and does not undo itself, apart from `create`, which rolls back what it made. There is no retry route. The owner deletes the database and creates it again.
 
-Only a `ready` managed server can be rotated or upgraded. Anything else raises `not_ready`.
+Only a `ready` managed server can be rotated. Anything else raises `not_ready`.
 
 ## Background tasks
 
-Routes return straight away. Every driver call for create, rotate, delete, resume and upgrade runs in the background, which the wrapper starts with `background(fn)`. It waits one tick first, so the response always describes the state before the operation. The UI or the caller polls `GET /`.
+Routes return straight away. Every driver call for create, rotate, delete and resume runs in the background, which the wrapper starts with `background(fn)`. It waits one tick first, so the response always describes the state before the operation. The UI or the caller polls `GET /`.
 
 Every background promise is added to a set by `track()`, which logs and swallows errors. `settle()` waits until the set is empty. `shutdown()` calls `settle()`, and tests call it to wait for an operation to finish.
 
@@ -160,9 +156,9 @@ npx mocha --exit test/unit/forge/ee/lib/timeseries/ test/unit/forge/ee/routes/ti
   --require test/lib/fast-bcrypt.js --require test/lib/fastify-schema-cache.js --timeout 10000
 ```
 
-The route tests use the `stub` container driver and call `app.timeseries.settle()` to wait for background work. Its failure switches (`fail`, `failUpgrade`) live in `timeseriesState.options`. The Docker and Kubernetes code is in the container driver repositories, with its own tests.
+The route tests use the `stub` container driver and call `app.timeseries.settle()` to wait for background work. Its failure switches (`fail`) live in `timeseriesState.options`. The Docker and Kubernetes code is in the container driver repositories, with its own tests.
 
 The following checks are not automated. Run them by hand when you change a driver, the Helm chart or the Compose file:
 
-1. **kind:** install the Helm chart with `forge.timeseries.enabled`, create a team server, and check write and query from an instance, then from a device through the Ingress. Check REST `/exec`, ILP over HTTP and QWP all answer behind basic auth and that PGWire and TCP ILP do not. Rotate, suspend, upgrade and delete.
+1. **kind:** install the Helm chart with `forge.timeseries.enabled`, create a team server, and check write and query from an instance, then from a device through the Ingress. Check REST `/exec`, ILP over HTTP and QWP all answer behind basic auth and that PGWire and TCP ILP do not. Rotate, suspend and delete.
 2. **Docker Compose:** start the stack with `--profile timeseries`, and make the same checks through nginx-proxy, including WebSocket upgrades for QWP.

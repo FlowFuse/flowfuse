@@ -133,6 +133,57 @@ function qualifiedTableName ({ schema, tableName }) {
 }
 
 /**
+ * The CREATE TABLE statement for a new table, built from the columns the API was given.
+ * Every Postgres driver creates its tables with this, so a column means the same whichever one is in use.
+ * @param {{ schema: string, tableName: string }} table - The plain, unescaped names of the table and its schema
+ * @param {Array<{ name: string, type: string, nullable?: boolean, default?: string }>} columns - The table's columns.
+ * One with no name or no type is left out
+ * @returns {string} the statement, with every name and default value escaped
+ * @throws when a column has a type that tables cannot be created with
+ */
+function createTableQuery (table, columns) {
+    let query = `CREATE TABLE IF NOT EXISTS ${qualifiedTableName(table)} (\n`
+    for (const [i, col] of columns.entries()) {
+        if (col.name.length === 0 || col.type.length === 0) {
+            continue
+        }
+        let column = `${pg.escapeIdentifier(col.name)} `
+        if (['bigint', 'bigserial', 'boolean', 'date', 'timestamptz', 'real', 'double precision', 'text'].includes(col.type)) {
+            column += `${col.type} `
+        } else {
+            throw new Error('Unsupported column type')
+        }
+        column += `${col.nullable ? '' : 'NOT NULL'} `
+        if (col.default) {
+            if (typeof col.default === 'string' && col.type === 'text') {
+                column += `DEFAULT ${pg.escapeLiteral(col.default)}`
+            } else if (col.type === 'bigint') {
+                column += `DEFAULT ${parseInt(col.default)}`
+            } else if (['real', 'double precision'].includes(col.type)) {
+                column += `DEFAULT ${parseFloat(col.default)}`
+            } else if (col.type === 'boolean') {
+                column += `DEFAULT ${col.default === 'true'}`
+            } else if (col.type === 'timestamptz') {
+                column += 'DEFAULT NOW()'
+            } else if (col.type === 'date') {
+                // CURRENT_DATE defaults to the day each row is inserted, anything else is a literal date
+                column += col.default === 'CURRENT_DATE' ? 'DEFAULT CURRENT_DATE' : `DEFAULT ${pg.escapeLiteral(col.default)}`
+            }
+        }
+        if (i + 1 !== columns.length) {
+            query += column + ',\n'
+        } else {
+            query += column + '\n'
+        }
+    }
+    if (query.endsWith(' ,\n')) {
+        query = query.replace(/ ,\n$/, '\n')
+    }
+    query += ')'
+    return query
+}
+
+/**
  * Reads rows of a table that has no primary key, in the order they are physically stored.
  *
  * `ORDER BY ctid` gives that order too, but Postgres has no index on ctid, so it reads and sorts the
@@ -270,6 +321,7 @@ module.exports = {
     newClient,
     dropTeamDatabase,
     cancelOnAbort,
+    createTableQuery,
     getTableDataPage,
     invalidSortError,
     tableDataTypes,
