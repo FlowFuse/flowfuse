@@ -34,6 +34,15 @@ describe('SSO login for providers the SAML flow cannot start', function () {
                 entryPoint: 'https://sso.saml.com/entry'
             }
         })
+        app.inactiveSamlProvider = await app.db.models.SAMLProvider.create({
+            name: 'inactive.com',
+            domainFilter: '@inactive.com',
+            active: false,
+            options: {
+                cert: '-----BEGIN CERTIFICATE-----abcde-----END CERTIFICATE-----',
+                entryPoint: 'https://sso.inactive.com/entry'
+            }
+        })
         await app.db.models.SAMLProvider.create({
             name: 'nocert.com',
             domainFilter: '@nocert.com',
@@ -100,6 +109,12 @@ describe('SSO login for providers the SAML flow cannot start', function () {
 
     it('redirects home for an unknown provider id', async function () {
         const response = await app.inject({ method: 'GET', url: '/ee/sso/login?p=unknown' })
+        response.statusCode.should.equal(302)
+        response.headers.should.have.property('location', '/')
+    })
+
+    it('redirects home for an inactive provider id', async function () {
+        const response = await app.inject({ method: 'GET', url: `/ee/sso/login?p=${app.inactiveSamlProvider.hashid}` })
         response.statusCode.should.equal(302)
         response.headers.should.have.property('location', '/')
     })
