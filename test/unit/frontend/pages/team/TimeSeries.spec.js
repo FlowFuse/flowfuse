@@ -30,8 +30,12 @@ describe('Team Time-Series page', () => {
         expect(wrapper.text()).not.toContain('Time-Series is not available!')
     })
 
-    test('shows nothing when the feature is off', () => {
-        expect(mountPage({ ...enabled, isTimeseriesFeatureEnabled: false }).find('[data-el="timeseries-page"]').exists()).toBe(false)
+    test('shows the not available state without a banner when the feature flag is off', () => {
+        const wrapper = mountPage({ ...enabled, isTimeseriesFeatureEnabled: false })
+        expect(wrapper.find('[data-el="timeseries-page"]').exists()).toBe(true)
+        expect(wrapper.text()).toContain('Time-Series is not available!')
+        expect(wrapper.find('[data-el="platform-unavailable"]').exists()).toBe(false)
+        expect(wrapper.find('[data-el="team-unavailable"]').exists()).toBe(false)
     })
 
     test('shows the platform banner when the platform does not have the feature', () => {

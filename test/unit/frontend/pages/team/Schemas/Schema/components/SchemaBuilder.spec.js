@@ -37,6 +37,13 @@ function mountBuilder (text = JSON.stringify(SCHEMA), readOnly = true, published
     return builder
 }
 
+// The dialog's body as its paragraphs and, marked with •, the items of its lists
+function dialogLines (call = 0) {
+    const { is } = Dialog.showAsync.mock.calls[call][0]
+    const body = mount(is.component, { props: is.payload })
+    return body.findAll('p, li').map(node => node.element.tagName === 'LI' ? `• ${node.text()}` : node.text())
+}
+
 const paths = (builder) => builder.findAll('[data-el^="builder-row-"]').map(row => row.attributes('data-el').replace('builder-row-', ''))
 
 describe('Schema builder', () => {
@@ -70,6 +77,13 @@ describe('Schema builder', () => {
         const builder = mountBuilder()
         await builder.find('[data-action="builder-edit-in-json"]').trigger('click')
         expect(builder.emitted('edit-json')).toHaveLength(1)
+    })
+
+    test('keeps the description of a field it cannot show next to the way to the JSON', () => {
+        const builder = mountBuilder('{"$defs": {"n": {"type": "number"}}, "type": "object", "properties": {"a": {"$ref": "#/$defs/n", "description": "Reading in Cel"}}}')
+        const row = builder.find('[data-el="builder-row-/a"]')
+        expect(row.text()).toContain('Reading in Cel')
+        expect(row.find('[data-action="builder-edit-in-json"]').exists()).toBe(true)
     })
 
     test('shows whether fields the schema does not list are allowed', () => {
@@ -233,12 +247,21 @@ describe('Schema builder', () => {
             expect(builder.emitted('update:schemaText')).toBeUndefined()
             const [options] = Dialog.showAsync.mock.calls[0]
             expect(options.header).toBe('Delete location?')
-            expect(options.text).toBe('This removes location and the 1 field inside it from the draft:\n\n/location/site\n\nlocation is also removed from the required list of the root object.')
+            expect(dialogLines()).toEqual(['This removes location and the 1 field inside it from the draft:', '• /location/site', 'location is also removed from the required list of the root object.'])
             Dialog.showAsync.mockResolvedValueOnce('confirm')
             await builder.find('[data-el="builder-row-/location"] [data-item="Delete field"]').trigger('click')
             await flushPromises()
             expect(text(builder)).toMatchObject({ properties: { calibration: {} } })
             expect(text(builder)).not.toHaveProperty('required')
+        })
+
+        test('says which $refs point to a field before deleting it', async () => {
+            const schema = { $defs: { copy: { $ref: '#/properties/a' } }, type: 'object', properties: { a: { type: 'string' }, b: { $ref: '#/properties/a' } } }
+            const builder = mountBuilder(JSON.stringify(schema), false)
+            Dialog.showAsync.mockResolvedValueOnce('cancel')
+            await builder.find('[data-el="builder-row-/a"] [data-item="Delete field"]').trigger('click')
+            await flushPromises()
+            expect(dialogLines()).toEqual(['This removes a from the draft.', '2 $refs point to it, and will point nowhere until they are changed in the JSON:', '• /$defs/copy', '• /properties/b'])
         })
 
         test('shows a field the draft deleted and puts it back', async () => {
@@ -260,9 +283,9 @@ describe('Schema builder', () => {
             Dialog.showAsync.mockResolvedValueOnce('cancel')
             await builder.find('[data-el="builder-row-/items/group"] [data-item="Delete field"]').trigger('click')
             await flushPromises()
-            const lines = Dialog.showAsync.mock.calls[0][0].text.split('\n')
-            expect(lines.filter(line => line.startsWith('/items/group/'))).toHaveLength(10)
-            expect(lines).toContain('and 2 more')
+            const lines = dialogLines()
+            expect(lines.filter(line => line.startsWith('• /items/group/'))).toHaveLength(10)
+            expect(lines).toContain('• and 2 more')
             expect(lines.at(-1)).toBe('group is also removed from the required list of items.')
         })
 
@@ -272,7 +295,7 @@ describe('Schema builder', () => {
             Dialog.showAsync.mockResolvedValueOnce('cancel')
             await builder.find('[data-el="builder-row-/box"] [data-item="Delete field"]').trigger('click')
             await flushPromises()
-            expect(Dialog.showAsync.mock.calls[0][0].text).toContain('/box/a~1b')
+            expect(dialogLines()).toContain('• /box/a~1b')
         })
 
         test('offers no editing when read-only', () => {
@@ -298,9 +321,9 @@ describe('Schema builder', () => {
         expect(builder.find('[data-el="builder-trail"]').exists()).toBe(false)
     })
 
-    test('shows the error of a field using a reference, with a way to the JSON', async () => {
-        const builder = mountBuilder('{"type": "object", "properties": {"a": {"$ref": "#/$defs/a"}}}')
-        expect(builder.find('[data-el="builder-row-problem"]').text()).toBe('$ref is not supported yet')
+    test('shows the error of a field using a reference outside the schema, with a way to the JSON', async () => {
+        const builder = mountBuilder('{"type": "object", "properties": {"a": {"$ref": "other.json"}}}')
+        expect(builder.find('[data-el="builder-row-problem"]').text()).toBe('$ref can only point inside this schema')
         await builder.find('[data-action="builder-edit-in-json"]').trigger('click')
         expect(builder.emitted('edit-json')).toHaveLength(1)
     })

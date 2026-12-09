@@ -2,8 +2,7 @@
  * Time-series configuration for Node-RED
  *
  * The QuestDB nodes call this with their instance or device token to auto-configure. It
- * returns the calling team's own server (internal endpoints for hosted instances, external
- * endpoints for devices), or the shared server of `timeseries.shared`.
+ * returns the calling team's own server.
  *
  * Only instance and device tokens get an answer, because the response holds credentials.
  *
@@ -38,14 +37,12 @@ module.exports = async function (app) {
                     return reply.status(404).send({ code: 'not_found', error: 'Not Found' })
                 }
                 request.timeseriesTeam = project.Team
-                request.timeseriesAudience = 'internal'
             } else if (request.session.ownerType === 'device') {
                 const device = await app.db.models.Device.byId(parseInt(request.session.ownerId))
                 if (!device) {
                     return reply.status(404).send({ code: 'not_found', error: 'Not Found' })
                 }
                 request.timeseriesTeam = device.Team
-                request.timeseriesAudience = 'external'
             } else {
                 return reply.status(403).send({ code: 'forbidden', error: 'Only instance and device tokens can read this' })
             }
@@ -56,6 +53,6 @@ module.exports = async function (app) {
             }
         }
     }, async (request, reply) => {
-        reply.send(await app.timeseries.connectionForTeam(request.timeseriesTeam, request.timeseriesAudience))
+        reply.send(await app.timeseries.connectionForTeam(request.timeseriesTeam))
     })
 }

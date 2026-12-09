@@ -15,7 +15,10 @@ async function commonFeatures (app, opts) {
         app.decorate('tables', await require('./tables').init(app))
     }
     if (app.config.timeseries?.enabled) {
-        app.decorate('timeseries', await require('./timeseries').init(app))
+        const timeseries = await require('./timeseries').init(app)
+        if (timeseries) {
+            app.decorate('timeseries', timeseries)
+        }
     }
     app.config.features.register('certifiedNodes', true, true)
     app.config.features.register('ffNodes', true, true)

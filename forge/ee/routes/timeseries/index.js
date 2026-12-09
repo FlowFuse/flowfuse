@@ -52,7 +52,7 @@ module.exports = async function (app) {
     }
 
     /**
-     * What the team can do on this platform, for the UI
+     * The team's database, as a list of at most one
      * @name /api/v1/teams/:teamId/timeseries
      */
     app.get('/', {
@@ -64,14 +64,7 @@ module.exports = async function (app) {
                 200: {
                     type: 'object',
                     properties: {
-                        databases: { type: 'array', items: { $ref: 'TimeseriesDatabaseSummary' } },
-                        platform: {
-                            type: 'object',
-                            properties: {
-                                managed: { type: 'boolean' },
-                                shared: { type: 'boolean' }
-                            }
-                        }
+                        databases: { type: 'array', items: { $ref: 'TimeseriesDatabaseSummary' } }
                     }
                 },
                 '4xx': { $ref: 'APIError' }
@@ -80,11 +73,7 @@ module.exports = async function (app) {
     }, async (request, reply) => {
         const database = await app.db.models.TimeseriesDatabase.byTeamId(request.team.id)
         reply.send({
-            databases: database ? [app.db.views.TimeseriesDatabase.summary(database)] : [],
-            platform: {
-                managed: app.timeseries.canManage,
-                shared: app.timeseries.shared
-            }
+            databases: database ? [app.db.views.TimeseriesDatabase.summary(database)] : []
         })
     })
 
@@ -233,49 +222,6 @@ module.exports = async function (app) {
         const database = await app.timeseries.resumeAfterTrial(request.timeseriesDatabase)
         const summary = app.db.views.TimeseriesDatabase.summary(database)
         await app.auditLog.Team.timeseries.database.resumed(request.session.User, null, request.team, database, 'trial_ended')
-        reply.status(202).send(summary)
-    })
-
-    /**
-     * Platform administrators move a managed server to another image
-     * @name /api/v1/teams/:teamId/timeseries/:databaseId/upgrade
-     */
-    app.post('/:databaseId/upgrade', {
-        preHandler: async (request, reply) => {
-            if (!request.session.User?.admin) {
-                return reply.status(403).send({ code: 'forbidden', error: 'Only administrators can upgrade a time-series database' })
-            }
-        },
-        schema: {
-            summary: 'Upgrade the managed time-series database image',
-            tags: ['Timeseries'],
-            body: {
-                type: 'object',
-                properties: {
-                    image: { type: 'string' },
-                    force: { type: 'boolean' }
-                },
-                additionalProperties: false
-            },
-            response: {
-                202: { $ref: 'TimeseriesDatabaseSummary' },
-                '4xx': { $ref: 'APIError' }
-            }
-        }
-    }, async (request, reply) => {
-        const database = request.timeseriesDatabase
-        const previous = database.image
-        const updates = new app.auditLog.formatters.UpdatesCollection()
-        try {
-            await app.timeseries.upgrade(database, request.body?.image, { force: request.body?.force })
-        } catch (err) {
-            await app.auditLog.Team.timeseries.database.upgraded(request.session.User, err, request.team, database)
-            throw err
-        }
-        const image = request.body?.image || app.timeseries.image
-        updates.push('image', previous, image)
-        const summary = app.db.views.TimeseriesDatabase.summary(database)
-        await app.auditLog.Team.timeseries.database.upgraded(request.session.User, null, request.team, database, updates)
         reply.status(202).send(summary)
     })
 

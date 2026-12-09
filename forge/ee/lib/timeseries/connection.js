@@ -38,29 +38,7 @@ function connectionFor (database) {
     }
 }
 
-/**
- * The one server of `timeseries.shared`, used by teams without a database of their own.
- * Devices get the `external` overrides, for example a public hostname with TLS.
- * @param {Object} shared the `timeseries.shared` config
- * @param {'internal'|'external'} audience
- * @returns {{qwp: Object}}
- */
-function sharedConnection (shared, audience) {
-    const { external, ...internal } = shared
-    const settings = audience === 'external' ? { ...internal, ...external } : internal
-    return {
-        qwp: qwpConnection({
-            ...settings,
-            protocol: settings.protocol || 'ws',
-            host: settings.host || 'localhost',
-            port: settings.port || 9000,
-            authType: settings.authType || 'none'
-        })
-    }
-}
-
 module.exports = {
     connectionFor,
-    sharedConnection,
     qwpConnection
 }
