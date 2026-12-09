@@ -368,7 +368,7 @@ describe('Tables: Postgres LocalFS Driver', function () {
             app.db.models.Table.byId.resolves({ TeamId: 1 })
             await driver.init(app, options)
             const query = sinon.stub().resolves({ rows: [] })
-            query.withArgs('SELECT to_regclass($1) IS NOT NULL AS found', ['"public"."empty"']).resolves({ rows: [{ found: true }] })
+            query.withArgs(sinon.match(/FROM pg_class WHERE oid = to_regclass\(\$1\) AND relkind IN/), ['"public"."empty"']).resolves({ rows: [{}] })
             pgClients[team.hashid] = {
                 connect: sinon.stub().resolves(),
                 query,
@@ -438,6 +438,13 @@ describe('Tables: Postgres LocalFS Driver', function () {
             await driver.init(app, options)
             await driver.getTableData(team, team.hashid, 'table1', { limit: 5 })
             query.calledWith('SELECT * FROM "public"."table1" ORDER BY "line", "machine" LIMIT $1 OFFSET $2', [5, 0]).should.be.true()
+        })
+        it('should pass on that the table does not exist, for the API to answer not found', async function () {
+            const query = setup()
+            query.withArgs(countQuery).rejects(Object.assign(new Error('relation "public.table1" does not exist'), { code: '42P01' }))
+            query.withArgs(sinon.match(/FROM pg_class/)).resolves({ rows: [] })
+            await driver.init(app, options)
+            await driver.getTableData(team, team.hashid, 'table1', {}).should.be.rejectedWith({ statusCode: 404, code: 'table_not_found' })
         })
         it('should cancel the query in the database when the request is given up on', async function () {
             const query = setup()

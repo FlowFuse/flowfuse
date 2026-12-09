@@ -358,6 +358,11 @@ describe('Tables API', function () {
         spy.called.should.be.false()
     })
 
+    it('Ignores a repeated name on a column that has no type, as that column is never created', async function () {
+        const response = await createTable({ name: 'nottwins', columns: [{ name: 'id', type: '' }, { name: 'id', type: 'bigint' }] })
+        response.statusCode.should.equal(201)
+    })
+
     it('Fail to create a table with more than one primary key column', async function () {
         const spy = sinon.spy(app.tables, 'createTable')
         const response = await createTable({ name: 'twokeys', columns: [{ name: 'a', type: 'bigint', primaryKey: true }, { name: 'b', type: 'bigint', primaryKey: true }] })

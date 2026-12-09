@@ -195,6 +195,18 @@ async function getPrimaryKey (client, table) {
 }
 
 /**
+ * Whether the name is that of a table, or of something that reads like one (a view, a foreign table).
+ * An index or a sequence has a name of its own too, and is neither.
+ * @param {pg.Client} client - Client connected to the team database
+ * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema
+ * @returns {Promise<boolean>}
+ */
+async function tableExists (client, table) {
+    const res = await client.query('SELECT 1 FROM pg_class WHERE oid = to_regclass($1) AND relkind IN (\'r\', \'p\', \'v\', \'m\', \'f\')', [qualifiedTableName(table)])
+    return res.rows.length > 0
+}
+
+/**
  * The columns of a table as the API describes them.
  * @param {pg.Client} client - Client connected to the team database
  * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema.
@@ -212,8 +224,7 @@ async function getTableColumns (client, table) {
     const res = await client.query(query, params)
     if (!res.rows || res.rows.length === 0) {
         // a table can have no columns at all, which is not the same as there being no table
-        const found = await client.query('SELECT to_regclass($1) IS NOT NULL AS found', [qualifiedTableName(table)])
-        return found.rows[0]?.found ? [] : null
+        return await tableExists(client, table) ? [] : null
     }
     const primaryKey = await getPrimaryKey(client, table)
     return res.rows.map(row => {
@@ -322,7 +333,8 @@ async function getTableDataPage (client, table, pagination = {}, signal) {
     try {
         return await readTableDataPage(client, table, pagination, signal)
     } catch (err) {
-        if (err.code === UNDEFINED_TABLE) {
+        // a table that is there can still fail this way, when something it reads from is gone
+        if (err.code === UNDEFINED_TABLE && !(await tableExists(client, table))) {
             throw tableNotFoundError()
         }
         throw err
