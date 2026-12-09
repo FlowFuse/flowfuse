@@ -44,6 +44,7 @@
             </template>
 
             <CreateDatabaseDialog v-if="canCreate" ref="createDialog" />
+            <DatabaseStatusPolling v-if="!live && database" />
         </div>
     </ff-page>
 </template>
@@ -52,6 +53,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
+import DatabaseStatusPolling from './components/DatabaseStatusPolling.vue'
 import CreateDatabaseDialog from './dialogs/CreateDatabaseDialog.vue'
 
 import EmptyState from '@/components/EmptyState.vue'
@@ -63,6 +65,7 @@ import emptyImage from '@/images/empty-states/team-tables.png'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
 import { useDataFarmTimeseriesStore } from '@/stores/data-farm-timeseries'
+import { useLiveStatusStore } from '@/stores/live-status'
 import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
 defineOptions({ name: 'TeamTimeSeries' })
@@ -71,6 +74,7 @@ const timeseriesStore = useDataFarmTimeseriesStore()
 const { featuresCheck } = storeToRefs(useAccountSettingsStore())
 const { team } = storeToRefs(useContextStore())
 const { database, hydrated } = storeToRefs(timeseriesStore)
+const { live } = storeToRefs(useLiveStatusStore())
 const { hasPermission } = usePermissions()
 const uxLoading = useUxLoadingStore()
 

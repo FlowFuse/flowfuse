@@ -8,18 +8,20 @@ import TeamTimeSeries from '../../../../../frontend/src/pages/team/TimeSeries/in
 import { useAccountSettingsStore } from '../../../../../frontend/src/stores/account-settings.js'
 import { useContextStore } from '../../../../../frontend/src/stores/context.js'
 import { useDataFarmTimeseriesStore } from '../../../../../frontend/src/stores/data-farm-timeseries.ts'
+import { useLiveStatusStore } from '../../../../../frontend/src/stores/live-status.ts'
 import { useUxLoadingStore } from '../../../../../frontend/src/stores/ux-loading.js'
 
 const showDialog = vi.fn()
 
 const enabled = { isTimeseriesFeatureEnabled: true, isTimeseriesFeatureEnabledForPlatform: true, isTimeseriesFeatureEnabledForTeam: true }
 
-async function mountPage ({ features = {}, role = Roles.Owner, database = null, loadError, pending = false, teamId = 'team-1', hydrated = false } = {}) {
+async function mountPage ({ features = {}, role = Roles.Owner, database = null, loadError, pending = false, teamId = 'team-1', hydrated = false, live = false } = {}) {
     const pinia = createTestingPinia({ createSpy: vi.fn })
     useAccountSettingsStore(pinia).featuresCheck = { ...enabled, ...features }
     const context = useContextStore(pinia)
     context.team = teamId ? { id: teamId, slug: 'team' } : null
     context.teamMembership = { role }
+    useLiveStatusStore(pinia).live = live
     const store = useDataFarmTimeseriesStore(pinia)
     store.hydrated = hydrated
     store.database = hydrated ? database : null
@@ -36,6 +38,7 @@ async function mountPage ({ features = {}, role = Roles.Owner, database = null, 
                 'ff-page': { template: '<div data-el="timeseries-page"><slot name="header" /><slot /></div>' },
                 'ff-page-header': { name: 'ff-page-header', props: ['tabs'], template: '<div data-el="page-header"><slot name="status" /></div>' },
                 'router-view': { template: '<div data-el="router-view" />' },
+                DatabaseStatusPolling: { template: '<div data-el="status-polling" />' },
                 StatusBadge: { props: ['status', 'text'], template: '<span data-el="timeseries-status" :data-status="status">{{ text }}</span>' },
                 'ff-loading': { props: ['message'], template: '<div data-el="loading">{{ message }}</div>' },
                 'ff-button': { emits: ['click'], template: '<button @click="$emit(\'click\')"><slot /></button>' },
@@ -198,5 +201,20 @@ describe('Team Time-Series page', () => {
         expect(page.findComponent({ name: 'ff-page-header' }).props('tabs')).toBeFalsy()
         expect(page.find('[data-el="timeseries-status"]').exists()).toBe(false)
         expect(page.find('[data-el="router-view"]').exists()).toBe(false)
+    })
+
+    test('adds status polling when live updates are off', async () => {
+        const { page } = await mountPage({ hydrated: true, database: { id: 'db-1', state: 'provisioning' } })
+        expect(page.find('[data-el="status-polling"]').exists()).toBe(true)
+    })
+
+    test('leaves status polling out when live updates are on', async () => {
+        const { page } = await mountPage({ hydrated: true, database: { id: 'db-1', state: 'provisioning' }, live: true })
+        expect(page.find('[data-el="status-polling"]').exists()).toBe(false)
+    })
+
+    test('leaves status polling out without a database', async () => {
+        const { page } = await mountPage()
+        expect(page.find('[data-el="status-polling"]').exists()).toBe(false)
     })
 })
