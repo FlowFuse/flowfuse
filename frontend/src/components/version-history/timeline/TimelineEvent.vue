@@ -10,12 +10,49 @@
         <template v-if="!isLoadMore">
             <div class="body flex flex-1 justify-between gap-2 items-center">
                 <div class="content flex flex-1 flex-col justify-start">
-                    <component
-                        :is="title"
-                        class="title"
-                        @preview-snapshot="$emit('preview-snapshot', event.data.snapshot)"
-                        @preview-instance="openInstance"
-                    />
+                    <span class="title" data-el="timeline-event-title">
+                        <template v-if="title.type === 'pipeline-stage-pushed'">
+                            <timeline-snapshot-link :name="title.snapshotName" @preview="previewSnapshot" />
+                            Snapshot deployed from
+                            <a href="#" @click.stop.prevent="openInstance">{{ title.sourceProjectName }}</a>
+                        </template>
+                        <template v-else-if="title.type === 'snapshot-imported'">
+                            Imported
+                            <timeline-snapshot-link :name="title.snapshotName" @preview="previewSnapshot" />
+                            snapshot
+                        </template>
+                        <template v-else-if="title.type === 'snapshot-restored'">
+                            Snapshot Restored:
+                            <timeline-snapshot-link :name="title.snapshotName" @preview="previewSnapshot" />
+                        </template>
+                        <template v-else-if="title.type === 'snapshot-captured'">
+                            Snapshot Captured:
+                            <timeline-snapshot-link :name="title.snapshotName" :exists="title.snapshotExists" @preview="previewSnapshot" />
+                        </template>
+                        <template v-else-if="title.type === 'pipeline-deployed'">
+                            Flows deployed through the <i>{{ title.pipelineName }}</i> pipeline, applying the
+                            <timeline-snapshot-link :name="title.snapshotName" :exists="title.snapshotExists" @preview="previewSnapshot" />
+                            snapshot
+                        </template>
+                        <template v-else-if="title.type === 'hosted-instance-deployed'">
+                            Flows deployed through the
+                            <router-link :to="{name: 'instance-devices', params: {id: title.project.id}}">{{ title.project.name }}</router-link>
+                            hosted instance, applying the
+                            <timeline-snapshot-link :name="title.snapshotName" :exists="title.snapshotExists" @preview="previewSnapshot" />
+                            snapshot
+                        </template>
+                        <template v-else-if="title.type === 'device-snapshot-restored'">
+                            <timeline-snapshot-link :name="title.snapshotName" :exists="title.snapshotExists" @preview="previewSnapshot" />
+                            restored
+                        </template>
+                        <template v-else-if="title.type === 'snapshot-target-set'">
+                            Snapshot Target Set:
+                            <timeline-snapshot-link :name="title.snapshotName" :exists="title.snapshotExists" @preview="previewSnapshot" />
+                        </template>
+                        <template v-else>
+                            {{ title.text }}
+                        </template>
+                    </span>
                     <div class="details">
                         <span>{{ shortTitle }}</span> | <span>{{ createdAt }}</span>
                     </div>
@@ -77,18 +114,16 @@
 </template>
 
 <script>
-import { defineComponent } from 'vue'
-
 import usePermissions from '../../../composables/Permissions.js'
 import { slugify } from '../../../composables/strings/String.js'
 import daysSince from '../../../utils/daysSince.js'
 
 import TimelineGraph from './TimelineGraph.vue'
+import TimelineSnapshotLink from './TimelineSnapshotLink.vue'
 
-// eslint-disable-next-line vue/one-component-per-file
 export default {
     name: 'TimelineEvent',
-    components: { TimelineGraph },
+    components: { TimelineGraph, TimelineSnapshotLink },
     props: {
         event: {
             type: Object,
@@ -133,167 +168,47 @@ export default {
             return daysSince(this.event.createdAt, true)
         },
         title () {
-            let name
+            // Describes the title as plain data. Names are rendered through template bindings in the
+            // template above, so they are always shown as text.
             const data = this.event.data
+            const snapshotName = data.snapshot?.name
+            const snapshotExists = !!data.info?.snapshotExists
 
             switch (this.event.event) {
             case 'project.snapshot.imported':
-                name = data.snapshot.name.split(' - Deploy')[0] ?? ''
-
-                if (Object.prototype.hasOwnProperty.call(data ?? {}, 'sourceProject')) {
-                    // we can only differentiate between a plain snapshot import and a devops deployment history event
-                    // by its data payload (i.e. if the event has a data.sourceProject attr, we know it's from a devops pipeline)
-
-                    // eslint-disable-next-line vue/one-component-per-file
-                    return defineComponent({
-                        emits: ['preview-snapshot', 'preview-instance'],
-                        methods: {
-                            previewSnapshot () { this.$emit('preview-snapshot') },
-                            previewInstance () { this.$emit('preview-instance') }
-                        },
-                        template: `
-                        <span>
-                            <a href="#" @click.prevent.stop="previewSnapshot">
-                                ${name}
-                            </a>
-                            Snapshot deployed from
-                            <a href="#" @click.stop.prevent="previewInstance">${this.event.data.sourceProject.name}</a>
-                        </span>`
-                    })
+                // a data.sourceProject attr is the only way to tell a devops pipeline deployment from a plain import
+                if (Object.prototype.hasOwnProperty.call(data, 'sourceProject')) {
+                    return {
+                        type: 'pipeline-stage-pushed',
+                        snapshotName: snapshotName?.split(' - Deploy')[0],
+                        sourceProjectName: data.sourceProject.name
+                    }
                 }
-
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    emits: ['preview-snapshot', 'preview-instance'],
-                    methods: {
-                        previewSnapshot () { this.$emit('preview-snapshot') },
-                        previewInstance () { this.$emit('preview-instance') }
-                    },
-                    template: `
-                        <span>
-                            Imported
-                            <a href="#" @click.prevent.stop="previewSnapshot">
-                                ${name}
-                            </a>
-                            snapshot
-                        </span>`
-                })
+                return { type: 'snapshot-imported', snapshotName: snapshotName?.split(' - Deploy')[0] }
             case 'project.snapshot.rolled-back':
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    emits: ['preview-snapshot'],
-                    methods: {
-                        previewSnapshot () { this.$emit('preview-snapshot') }
-                    },
-                    template: `
-                        <span>
-                            Snapshot Restored:
-                            <a href="#" @click.stop.prevent="previewSnapshot">${data.snapshot.name}</a>
-                        </span>`
-                })
+                return { type: 'snapshot-restored', snapshotName }
             case 'project.snapshot.created':
             case 'device.snapshot.created':
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    emits: ['preview-snapshot'],
-                    methods: {
-                        previewSnapshot () { this.$emit('preview-snapshot') }
-                    },
-                    template: `
-                        <span>
-                            Snapshot Captured:
-                            <i v-if="${!data.info?.snapshotExists}">${data.snapshot.name}</i>
-                            <a href="#" v-else @click.stop.prevent="previewSnapshot">${data.snapshot.name}</a>
-                        </span>`
-                })
+                return { type: 'snapshot-captured', snapshotName, snapshotExists }
             case 'flows.set':
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    template: '<span>Flows Deployed From Editor</span>'
-                })
+                return { type: 'text', text: 'Flows Deployed From Editor' }
             case 'project.created':
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    template: '<span>Instance Created</span>'
-                })
+                return { type: 'text', text: 'Instance Created' }
             case 'project.settings.updated':
             case 'device.settings.updated':
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    template: '<span>Settings Updated</span>'
-                })
+                return { type: 'text', text: 'Settings Updated' }
             case 'device.restarted':
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    template: '<span>Remote Instance restarted</span>'
-                })
+                return { type: 'text', text: 'Remote Instance restarted' }
             case 'device.pipeline.deployed':
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    emits: ['preview-snapshot'],
-                    methods: {
-                        previewSnapshot () { this.$emit('preview-snapshot') }
-                    },
-                    template: `<span>
-                                    Flows deployed through the
-                                    <i>${data.pipeline.name}</i>
-                                    pipeline, applying the
-                                    <i v-if="${!data.info?.snapshotExists}">${data.snapshot.name}</i>
-                                    <a href="#" v-else @click.stop.prevent="previewSnapshot">${data.snapshot.name}</a>
-                                    snapshot
-                                </span>`
-                })
+                return { type: 'pipeline-deployed', snapshotName, snapshotExists, pipelineName: data.pipeline.name }
             case 'device.project.deployed':
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    emits: ['preview-snapshot'],
-                    data () { return { data } },
-                    methods: {
-                        previewSnapshot () { this.$emit('preview-snapshot') }
-                    },
-                    template: `<span>
-                                    Flows deployed through the
-                                    <router-link :to="{name: 'instance-devices', params: {id: this.data.project.id}}">${data.project.name}</router-link>
-                                    hosted instance, applying the
-                                    <i v-if="${!data.info?.snapshotExists}">${data.snapshot.name}</i>
-                                    <a href="#" v-else @click.stop.prevent="previewSnapshot">${data.snapshot.name}</a>
-                                    snapshot
-                                </span>`
-                })
+                return { type: 'hosted-instance-deployed', snapshotName, snapshotExists, project: data.project }
             case 'device.snapshot.deployed':
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    emits: ['preview-snapshot'],
-                    data () { return { data } },
-                    methods: {
-                        previewSnapshot () { this.$emit('preview-snapshot') }
-                    },
-                    template: `<span>
-                                    <span v-if="${!data.info?.snapshotExists}"> <i>${data.snapshot.name}</i> restored</span>
-                                    <span v-else>
-                                        <a href="#" @click.stop.prevent="previewSnapshot">${data.snapshot.name}</a> restored
-                                    </span>
-                                </span>`
-                })
+                return { type: 'device-snapshot-restored', snapshotName, snapshotExists }
             case 'device.snapshot.target-set':
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    emits: ['preview-snapshot'],
-                    methods: {
-                        previewSnapshot () { this.$emit('preview-snapshot') }
-                    },
-                    template: `
-                        <span>
-                            Snapshot Target Set:
-                            <i v-if="${!data.info?.snapshotExists}">${data.snapshot.name}</i>
-                            <a href="#" v-else @click.stop.prevent="previewSnapshot">${data.snapshot.name}</a>
-                        </span>`
-                })
+                return { type: 'snapshot-target-set', snapshotName, snapshotExists }
             default:
-                // eslint-disable-next-line vue/one-component-per-file
-                return defineComponent({
-                    template: `<span>${this.event.event}</span>`
-                })
+                return { type: 'text', text: this.event.event }
             }
         },
         shortTitle () {
@@ -350,6 +265,9 @@ export default {
     },
     methods: {
         slugify,
+        previewSnapshot () {
+            this.$emit('preview-snapshot', this.event.data.snapshot)
+        },
         openInstance () {
             this.$router.push({ name: 'instance-overview', params: { id: this.event.data.sourceProject.id } })
         },
