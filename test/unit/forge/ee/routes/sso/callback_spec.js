@@ -161,7 +161,7 @@ describe('SSO login callback', function () {
         await app.settings.set('platform:sso:only:provider', null)
         await updateProvider(providerA, {
             active: true,
-            options: { groupMapping: false, provisionNewUsers: false, allowAnyDomain: false }
+            options: { groupMapping: false, provisionNewUsers: false }
         })
         await updateProvider(providerB, { active: true })
     })
@@ -236,9 +236,8 @@ describe('SSO login callback', function () {
         should.not.exist(response.sid)
     })
 
-    describe('allowAnyDomain', function () {
+    describe('Automatic SSO Redirect', function () {
         it('allows the Automatic SSO Redirect provider to log in a user from any domain', async function () {
-            await updateProvider(providerA, { options: { allowAnyDomain: true } })
             await app.settings.set('platform:sso:only', true)
             await app.settings.set('platform:sso:only:provider', providerA.hashid)
             const response = await postResponse({ signWith: 'a', relayProvider: providerA, nameID: 'bob@b.com' })
@@ -248,14 +247,7 @@ describe('SSO login callback', function () {
             shouldExpireIn(session, 2)
         })
 
-        it('has no effect when Automatic SSO Redirect is disabled', async function () {
-            await updateProvider(providerA, { options: { allowAnyDomain: true } })
-            const response = await postResponse({ signWith: 'a', relayProvider: providerA, nameID: 'bob@b.com' })
-            should.not.exist(response.sid)
-        })
-
-        it('has no effect when the provider is not the Automatic SSO Redirect provider', async function () {
-            await updateProvider(providerA, { options: { allowAnyDomain: true } })
+        it('still restricts other providers to their own domain', async function () {
             await app.settings.set('platform:sso:only', true)
             await app.settings.set('platform:sso:only:provider', providerB.hashid)
             const response = await postResponse({ signWith: 'a', relayProvider: providerA, nameID: 'bob@b.com' })

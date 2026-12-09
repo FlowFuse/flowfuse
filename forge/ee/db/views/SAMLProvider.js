@@ -26,8 +26,7 @@ module.exports = {
             name: result.name,
             type: result.type,
             active: result.active,
-            domainFilter: result.domainFilter,
-            allowAnyDomain: !!result.options?.allowAnyDomain
+            domainFilter: result.domainFilter
         }
         return filtered
     }

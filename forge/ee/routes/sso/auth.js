@@ -46,13 +46,13 @@ module.exports = fp(async function (app, opts) {
     /**
      * Check whether a SAML provider is allowed to assert the given nameID.
      * A provider can only authenticate users whose email domain matches its
-     * domainFilter - unless it is the Automatic SSO Redirect provider and has
-     * been configured to allow any domain.
+     * domainFilter - unless it is the Automatic SSO Redirect provider, which
+     * handles logins for all users of the platform.
      * @param {string} nameID the nameID returned in the SAML response
      * @param {object} provider the SAMLProvider that verified the response
      */
     function isNameIDAllowedForProvider (nameID, provider) {
-        if (provider.options?.allowAnyDomain && app.settings.get('platform:sso:only')) {
+        if (app.settings.get('platform:sso:only')) {
             const onlyProvider = app.settings.get('platform:sso:only:provider')
             if (onlyProvider === provider.hashid || onlyProvider === provider.id) {
                 return true
