@@ -248,7 +248,9 @@ Once you have finished setting up the admin user there are some Docker specific 
 
 **Note: If you are upgrading from version `2.10.0` or lower, please follow [this guide](https://github.com/FlowFuse/docker-compose/blob/main/UPGRADE.md)**
 
-**Note: If you are upgrading from `3.33.x` or lower, please follow [this guide]((https://github.com/FlowFuse/docker-compose/blob/main/POSTGERS-UPGRADE.md) for details about how to upgrade PostgreSQL**
+**Upgrading from 3.33.x or earlier? Upgrade PostgreSQL first.
+
+ Version 3.34.0 moves to PostgreSQL 16. Starting the stack against an older data directory will fail, and FlowFuse will not come up until the database is migrated. [The PostgreSQL upgrade guide](https://github.com/FlowFuse/docker-compose/blob/main/POSTGRES-UPGRADE.md) walks through it.**
 
 1. Find the Docker Compose project name:
     ```bash
