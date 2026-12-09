@@ -72,6 +72,8 @@ function normaliseSchemaNames (spec) {
                     driver: { type: 'stub' },
                     broker: { url: ':test:' },
                     tables: { enabled: true, driver: { type: 'stub' } },
+                    npmRegistry: { enabled: true },
+                    blueprintImport: { export: true },
                     telemetry: { enabled: false },
                     logging: { level: 'warn' }
                 }

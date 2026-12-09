@@ -993,7 +993,7 @@ module.exports = async function (app) {
             }
             // Only log if something changes
             if (updates.length > 0) {
-                auditLogFunc(request.session.User, null, request.team, updates)
+                await auditLogFunc(request.session.User, null, request.team, updates)
                 app.comms?.team?.notify(request.team.hashid, 'updated')
             }
             reply.send(app.db.views.Team.team(request.team))

@@ -166,7 +166,7 @@ describe('Team Schema page', () => {
 
     test('says why Save and Publish are disabled while the schema has problems', async () => {
         const { page } = mountPage(Roles.Member, { draft: DRAFT })
-        await setText(page, JSON.stringify({ properties: { a: { $ref: '#' } } }))
+        await setText(page, JSON.stringify({ properties: { a: { $ref: 'other.json' } } }))
         expect(page.find('[data-action="save-draft"]').attributes('title')).toBe('Fix the problems in the schema first')
         expect(page.find('[data-action="publish"]').attributes('title')).toBe('Fix the problems in the schema first')
     })
@@ -185,12 +185,13 @@ describe('Team Schema page', () => {
         expect(Dialog.showAsync).toHaveBeenCalledWith(expect.objectContaining({ text: 'Delete this draft? All its changes are lost, saved or not. The schema stays at version 1.2.0.' }))
     })
 
-    test('disables Save and Publish when the draft uses a reference', async () => {
+    test('disables Save and Publish when the draft uses a reference outside it, but not one inside it', async () => {
         const { page } = mountPage(Roles.Member, { draft: DRAFT })
-        edit.text = JSON.stringify({ properties: { a: { $ref: '#' } } })
-        await page.find('[data-test="set-text"]').trigger('click')
+        await setText(page, JSON.stringify({ properties: { a: { $ref: 'other.json' } } }))
         expect(page.find('[data-action="save-draft"]').attributes('disabled')).toBeDefined()
         expect(page.find('[data-action="publish"]').attributes('disabled')).toBeDefined()
+        await setText(page, JSON.stringify({ $defs: { a: { type: 'string' } }, properties: { a: { $ref: '#/$defs/a' } } }))
+        expect(page.find('[data-action="save-draft"]').attributes('disabled')).toBeUndefined()
     })
 
     test('ignores a root $id the backend strips when deciding whether to save before publishing', async () => {
