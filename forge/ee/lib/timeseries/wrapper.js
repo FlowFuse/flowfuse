@@ -4,15 +4,9 @@
  * Managed servers are created by the container driver (`app.containers`) and move through
  * provisioning → ready (or error), and can be suspended or deleted. Container driver calls
  * run in the background so routes return straight away.
- *
- * The shared server of `timeseries.shared` is configuration only and has no row.
  */
-const { connectionFor, sharedConnection } = require('./connection')
+const { connectionFor } = require('./connection')
 const { serverId, generateManagedCredentials } = require('./credentials')
-
-const DEFAULT_IMAGE = 'questdb/questdb:10.2.0'
-// One size for every team. Storage is the volume size on Kubernetes and is not enforced by the Docker driver.
-const DEFAULT_SIZE = { cpu: 1, memory: '2Gi', storage: '20Gi' }
 
 class TimeseriesError extends Error {
     constructor (code, message, statusCode = 400) {
@@ -20,16 +14,6 @@ class TimeseriesError extends Error {
         this.code = code
         this.statusCode = statusCode
     }
-}
-
-/**
- * The major version in an image tag, or null when the tag is not a version
- * (`questdb/questdb:9.0.1` gives 9, `questdb/questdb:latest` gives null)
- */
-function imageMajor (image) {
-    const tag = String(image || '').split('/').pop().split('@')[0].split(':')[1]
-    const match = tag?.match(/^v?(\d+)(?:\.|$)/)
-    return match ? Number(match[1]) : null
 }
 
 class Timeseries {
@@ -57,24 +41,6 @@ class Timeseries {
 
     get M () {
         return this.app.db.models
-    }
-
-    /** Whether one shared server, set in `timeseries.shared`, serves every team */
-    get shared () {
-        return !!this.config.shared
-    }
-
-    /** Whether the container driver can create servers */
-    get canManage () {
-        return this.containers.supportsTimeseries()
-    }
-
-    get image () {
-        return this.config.image || DEFAULT_IMAGE
-    }
-
-    get size () {
-        return { ...DEFAULT_SIZE, ...this.config.size }
     }
 
     /**
@@ -120,14 +86,10 @@ class Timeseries {
     }
 
     async createManaged (team, { name } = {}) {
-        if (!this.canManage) {
-            throw new TimeseriesError('not_supported', 'This platform does not create time-series databases')
-        }
         await this.ensureNoDatabase(team)
         const database = this.M.TimeseriesDatabase.build({
             name: name || 'Time-series',
             state: 'provisioning',
-            image: this.image,
             TeamId: team.id
         })
         database.setCredentials(generateManagedCredentials(serverId(team)))
@@ -141,9 +103,7 @@ class Timeseries {
     async provision (team, database) {
         try {
             const result = await this.containers.createTimeseriesDatabase(database, {
-                credentials: database.getCredentials(),
-                size: this.size,
-                image: database.image
+                credentials: database.getCredentials()
             })
             await this.setState(database, 'ready', null, {
                 endpoints: result.endpoints,
@@ -200,7 +160,7 @@ class Timeseries {
      */
     async suspendTeam (team, reason = 'team_suspended') {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
-        if (!database || database.state !== 'ready' || !this.canManage) {
+        if (!database || database.state !== 'ready') {
             return
         }
         await this.containers.suspendTimeseriesDatabase(database)
@@ -214,7 +174,7 @@ class Timeseries {
      */
     async resumeTeam (team, reason) {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
-        if (!database || database.state !== 'suspended' || !this.canManage) {
+        if (!database || database.state !== 'suspended') {
             return
         }
         if (reason && database.stateDetail !== reason) {
@@ -252,9 +212,6 @@ class Timeseries {
         if (database.state !== 'suspended' || database.stateDetail !== 'trial_ended') {
             throw new TimeseriesError('not_resumable', 'The database was not suspended by the end of a trial', 409)
         }
-        if (!this.canManage) {
-            throw new TimeseriesError('not_supported', 'This platform does not resume time-series databases')
-        }
         await this.setState(database, 'provisioning', 'Resuming')
         this.background(async () => {
             try {
@@ -268,48 +225,16 @@ class Timeseries {
     }
 
     /**
-     * Moves a managed server to another image on the same data. Other major versions need
-     * `force`, since the data on disk can't be read back by an older major version.
-     */
-    async upgrade (database, image, { force } = {}) {
-        this.ensureReady(database)
-        image = image || this.image
-        if (!image) {
-            throw new TimeseriesError('invalid_request', 'No image given and no default image configured')
-        }
-        const previous = database.image || this.image
-        const from = imageMajor(previous)
-        const to = imageMajor(image)
-        if (force !== true && (from === null || to === null || from !== to)) {
-            throw new TimeseriesError('major_upgrade', `Upgrading from ${previous} to ${image} may change the major version, which needs a backup first. Repeat with force to continue`, 409)
-        }
-        await this.setState(database, 'provisioning', `Upgrading to ${image}`)
-        this.background(async () => {
-            try {
-                await this.containers.upgradeTimeseriesDatabase(database, image)
-                await this.setState(database, 'ready', null, { image })
-            } catch (err) {
-                await this.setState(database, 'error', err.message)
-            }
-        })
-        return database
-    }
-
-    /**
      * What the config endpoint returns to a team's instances and devices
      * @param {Object} team
-     * @param {'internal'|'external'} audience only matters for the shared server
      */
-    async connectionForTeam (team, audience) {
+    async connectionForTeam (team) {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
         if (database) {
             if (database.state !== 'ready') {
                 return { available: false, state: database.state }
             }
             return { available: true, state: database.state, ...connectionFor(database) }
-        }
-        if (this.shared) {
-            return { available: true, ...sharedConnection(this.config.shared, audience) }
         }
         return { available: false }
     }
@@ -324,9 +249,6 @@ class Timeseries {
      * servers whose container or pod has gone.
      */
     async reconcile () {
-        if (!this.canManage) {
-            return
-        }
         const databases = await this.M.TimeseriesDatabase.findAll({ include: [{ model: this.M.Team }] })
         let ids = null
         try {
@@ -371,6 +293,5 @@ class Timeseries {
 
 module.exports = {
     Timeseries,
-    imageMajor,
     TimeseriesError
 }

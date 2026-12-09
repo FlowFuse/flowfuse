@@ -23,7 +23,7 @@ Many thanks for your continued service.
 Your friendly FlowFuse Team
 `,
     html:
-`<p>Hello {{{user.name}}},</p>
+`<p>Hello {{{safeName.html}}},</p>
 
 <p>Your FlowFuse License has now expired.</p>
 

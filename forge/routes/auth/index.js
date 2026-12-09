@@ -289,7 +289,7 @@ async function init (app, opts) {
      * @memberof forge
      */
     app.decorate('blockPAT', async (request, reply) => {
-        if (request.session?.isPAT) {
+        if (!request.sid) {
             reply.code(403).send({ code: 'pat_cannot_create_pat', error: 'PATs cannot create/edit/delete other PATs' })
         }
     })

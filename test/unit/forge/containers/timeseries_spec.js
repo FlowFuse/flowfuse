@@ -5,12 +5,11 @@ const stubDriver = require('../../../../forge/containers/stub/index.js')
 const setup = require('./setup')
 
 const methods = {
-    createTimeseriesDatabase: [{ id: 1 }, { credentials: { username: 'u', password: 'p' }, size: {}, image: 'img' }],
+    createTimeseriesDatabase: [{ id: 1 }, { credentials: { username: 'u', password: 'p' } }],
     removeTimeseriesDatabase: [{ id: 1 }],
     suspendTimeseriesDatabase: [{ id: 1 }],
     resumeTimeseriesDatabase: [{ id: 1 }],
     rotateTimeseriesCredentials: [{ id: 1 }, { username: 'u', password: 'p' }],
-    upgradeTimeseriesDatabase: [{ id: 1 }, 'questdb/questdb:10.2.0'],
     listTimeseriesDatabases: [],
     getTimeseriesDatabaseState: [{ id: 1 }]
 }

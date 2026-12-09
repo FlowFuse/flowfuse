@@ -1,6 +1,6 @@
 const should = require('should') // eslint-disable-line
 
-const { connectionFor, sharedConnection } = require('../../../../../../forge/ee/lib/timeseries/connection.js')
+const { connectionFor } = require('../../../../../../forge/ee/lib/timeseries/connection.js')
 const { generateManagedCredentials } = require('../../../../../../forge/ee/lib/timeseries/credentials.js')
 
 function database (properties) {
@@ -20,34 +20,6 @@ describe('Timeseries: connection details', function () {
             connectionFor(managed).should.eql({
                 qwp: { protocol: 'wss', host: 'abc.ts.example.com', port: 443, authType: 'basic', username: 't_abc', password: 'pw', tlsVerify: true }
             })
-        })
-    })
-
-    describe('sharedConnection', function () {
-        const shared = {
-            protocol: 'ws',
-            host: 'questdb',
-            port: 9000,
-            authType: 'basic',
-            username: 'admin',
-            password: 'quest',
-            external: { protocol: 'wss', host: 'questdb.example.com', port: 443 }
-        }
-
-        it('gives instances the shared server', function () {
-            sharedConnection(shared, 'internal').should.eql({
-                qwp: { protocol: 'ws', host: 'questdb', port: 9000, authType: 'basic', username: 'admin', password: 'quest' }
-            })
-        })
-
-        it('gives devices the external overrides on top of it', function () {
-            sharedConnection(shared, 'external').should.eql({
-                qwp: { protocol: 'wss', host: 'questdb.example.com', port: 443, authType: 'basic', username: 'admin', password: 'quest', tlsVerify: true }
-            })
-        })
-
-        it('defaults to an open server on localhost', function () {
-            sharedConnection({}, 'internal').should.eql({ qwp: { protocol: 'ws', host: 'localhost', port: 9000, authType: 'none' } })
         })
     })
 

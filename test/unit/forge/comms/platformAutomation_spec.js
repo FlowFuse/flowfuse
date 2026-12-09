@@ -5,6 +5,7 @@ const setup = require('../routes/setup')
 
 const FF_UTIL = require('flowforge-test-utils')
 const { PlatformAutomationHandler } = FF_UTIL.require('forge/comms/platformAutomation')
+const { setMcpSessionToken } = FF_UTIL.require('forge/comms/utils/mcpSessionToken')
 
 describe('PlatformAutomationHandler', function () {
     const license = 'eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ImZkNDFmNmRjLTBmM2QtNGFmNy1hNzk0LWIyNWFhNGJmYTliZCIsInZlciI6IjIwMjQtMDMtMDQiLCJpc3MiOiJGbG93Rm9yZ2UgSW5jLiIsInN1YiI6IkZsb3dGdXNlIERldmVsb3BtZW50IiwibmJmIjoxNzMwNjc4NDAwLCJleHAiOjIwNzc3NDcyMDAsIm5vdGUiOiJEZXZlbG9wbWVudC1tb2RlIE9ubHkuIE5vdCBmb3IgcHJvZHVjdGlvbiIsInVzZXJzIjoxMCwidGVhbXMiOjEwLCJpbnN0YW5jZXMiOjEwLCJtcXR0Q2xpZW50cyI6NiwidGllciI6ImVudGVycHJpc2UiLCJkZXYiOnRydWUsImlhdCI6MTczMDcyMTEyNH0.02KMRf5kogkpH3HXHVSGprUm0QQFLn21-3QIORhxFgRE9N5DIE8YnTH_f8W_21T6TlYbDUmf4PtWyj120HTM2w'
@@ -173,13 +174,13 @@ describe('PlatformAutomationHandler', function () {
 
         afterEach(async function () {
             const cache = app.caches.getCache(MCP_SESSION_TOKEN_CACHE)
-            await cache.del('session-with-token')
+            await cache.del(`${app.adminUser.hashid}:session-with-token`)
+            await cache.del('another-user:session-with-token')
         })
 
         it('injects the caller PAT and marks source mcp when the door recorded a token', async function () {
             const { token: callerToken } = await app.expert.mcp.getOrCreatePlatformToken(app.adminUser)
-            const cache = app.caches.getCache(MCP_SESSION_TOKEN_CACHE)
-            await cache.set('session-with-token', callerToken)
+            await setMcpSessionToken(app, app.adminUser.hashid, 'session-with-token', callerToken)
 
             const platformTokenSpy = sinon.spy(app.expert.mcp, 'getOrCreatePlatformToken')
             const injectSpy = sinon.spy(app, 'inject')
@@ -214,6 +215,42 @@ describe('PlatformAutomationHandler', function () {
             res.ok.should.be.true()
             platformTokenSpy.calledOnce.should.be.true()
             nonceSpy.firstCall.args[0].should.have.property('source', 'mcp:expert')
+        })
+
+        it('rejects a third-party call whose token was not recorded instead of minting a platform token', async function () {
+            const platformTokenSpy = sinon.spy(app.expert.mcp, 'getOrCreatePlatformToken')
+            const injectSpy = sinon.spy(app, 'inject')
+            const tool = handler.findTool('platform_list_teams')
+
+            const res = await invokeToolCall({
+                userId: app.adminUser.hashid,
+                toolName: 'platform_list_teams',
+                mcpSessionId: 'session-without-token',
+                meta: { toolDefinition: { annotations: tool.annotations }, scope: { readOnly: true, teams: [] } }
+            })
+
+            res.ok.should.be.false()
+            res.code.should.equal('MCP_PLATFORM_SESSION_TOKEN_MISSING')
+            platformTokenSpy.called.should.be.false()
+            injectSpy.called.should.be.false()
+        })
+
+        it("does not use a token recorded under another user's session", async function () {
+            await setMcpSessionToken(app, 'another-user', 'session-with-token', 'another-users-token')
+
+            const injectSpy = sinon.spy(app, 'inject')
+            const tool = handler.findTool('platform_list_teams')
+
+            const res = await invokeToolCall({
+                userId: app.adminUser.hashid,
+                toolName: 'platform_list_teams',
+                mcpSessionId: 'session-with-token',
+                meta: { toolDefinition: { annotations: tool.annotations }, scope: { readOnly: false, teams: [] } }
+            })
+
+            res.ok.should.be.false()
+            res.code.should.equal('MCP_PLATFORM_SESSION_TOKEN_MISSING')
+            injectSpy.called.should.be.false()
         })
     })
 
@@ -311,6 +348,18 @@ describe('PlatformAutomationHandler', function () {
     })
 
     describe('caller scope', function () {
+        const mcpSessionId = 'caller-scope-session'
+
+        // A scope only comes with a third-party call, which runs under the PAT the door recorded
+        beforeEach(async function () {
+            const { token } = await app.expert.mcp.getOrCreatePlatformToken(app.adminUser)
+            await setMcpSessionToken(app, app.adminUser.hashid, mcpSessionId, token)
+        })
+
+        afterEach(async function () {
+            await app.caches.getCache('mcp-session-token').del(`${app.adminUser.hashid}:${mcpSessionId}`)
+        })
+
         function callActiveUser (message) {
             const tool = handler.findTool('platform_get_active_user')
             return invokeToolCall({
@@ -322,7 +371,7 @@ describe('PlatformAutomationHandler', function () {
         }
 
         it('passes the caller scope through to the tool handler', async function () {
-            const res = await callActiveUser({ scope: { readOnly: true, teams: [app.team.hashid] } })
+            const res = await callActiveUser({ mcpSessionId, scope: { readOnly: true, teams: [app.team.hashid] } })
 
             res.ok.should.be.true()
             res.result.should.have.property('username', app.adminUser.username)
@@ -330,7 +379,7 @@ describe('PlatformAutomationHandler', function () {
         })
 
         it('accepts the caller scope on meta', async function () {
-            const res = await callActiveUser({ meta: { scope: { readOnly: true, teams: [] } } })
+            const res = await callActiveUser({ mcpSessionId, meta: { scope: { readOnly: true, teams: [] } } })
 
             res.ok.should.be.true()
             res.result.token.should.eql({ readOnly: true, allTeams: true, teams: [] })
@@ -435,7 +484,7 @@ describe('PlatformAutomationHandler', function () {
         it('stores source mcp when the session has a recorded third-party token', async function () {
             const { token: callerToken } = await app.expert.mcp.getOrCreatePlatformToken(app.adminUser)
             const sessionCache = app.caches.getCache('mcp-session-token')
-            await sessionCache.set('agent-action-pending-session', callerToken)
+            await setMcpSessionToken(app, app.adminUser.hashid, 'agent-action-pending-session', callerToken)
 
             const key = keyFor({ action: 'install', module: '@flowfuse/newmodule' })
             usedKeys.push(key)
@@ -460,7 +509,7 @@ describe('PlatformAutomationHandler', function () {
                 const otherKey = keyFor({ action: 'install', module: '@flowfuse/othermodule' })
                 should.not.exist(await cache().get(otherKey))
             } finally {
-                await sessionCache.del('agent-action-pending-session')
+                await sessionCache.del(`${app.adminUser.hashid}:agent-action-pending-session`)
             }
         })
 
@@ -566,7 +615,7 @@ describe('PlatformAutomationHandler', function () {
         it('tool call from a session with a recorded token produces an audit entry with source mcp', async function () {
             const { token: callerToken } = await app.expert.mcp.getOrCreatePlatformToken(app.adminUser)
             const cache = app.caches.getCache('mcp-session-token')
-            await cache.set('audit-trail-third-party-session', callerToken)
+            await setMcpSessionToken(app, app.adminUser.hashid, 'audit-trail-third-party-session', callerToken)
 
             try {
                 const tool = handler.findTool('platform_create_application')
@@ -590,7 +639,7 @@ describe('PlatformAutomationHandler', function () {
                 const body = JSON.parse(entry.body)
                 body.sourceContext.should.have.property('toolName', 'platform_create_application')
             } finally {
-                await cache.del('audit-trail-third-party-session')
+                await cache.del(`${app.adminUser.hashid}:audit-trail-third-party-session`)
             }
         })
     })

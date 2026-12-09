@@ -25,7 +25,6 @@ module.exports = {
         name: { type: DataTypes.STRING, allowNull: false },
         state: { type: DataTypes.STRING, allowNull: false, validate: { isIn: [STATES] } },
         stateDetail: { type: DataTypes.TEXT },
-        image: { type: DataTypes.STRING },
         endpoints: jsonColumn('endpoints'),
         // Encrypted JSON, read and written through getCredentials/setCredentials only
         credentials: { type: DataTypes.TEXT },

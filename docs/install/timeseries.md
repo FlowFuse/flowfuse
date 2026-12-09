@@ -1,7 +1,7 @@
 ---
 navTitle: Time-series databases
 meta:
-   description: Enable per-team QuestDB time-series databases on a self-hosted FlowFuse platform with Docker or Kubernetes. Configure the container driver, the shared server and disk-full recovery.
+   description: Enable per-team QuestDB time-series databases on a self-hosted FlowFuse platform with Docker or Kubernetes. Configure the container driver and disk-full recovery.
    tags:
       - timeseries
       - questdb
@@ -17,7 +17,7 @@ This feature is in development and requires an Enterprise licence.
 
 FlowFuse can give each team its own [QuestDB](https://questdb.io/) server for time-series data. Node-RED instances and devices in the team find it automatically. See [Time-Series Database](../user/timeseries.md) for what team members see.
 
-This page is for the platform administrator. It covers enabling the feature, every setting, the prerequisites for Docker and Kubernetes, upgrades and what to do when a disk fills up.
+This page is for the platform administrator. It covers enabling the feature, every setting, the prerequisites for Docker and Kubernetes and what to do when a disk fills up.
 
 ## How it works
 
@@ -48,11 +48,6 @@ Without step 3 the feature stays off for every team.
 ```yaml
 timeseries:
   enabled: true
-  image: questdb/questdb:10.2.0
-  size:
-    cpu: 1
-    memory: 2Gi
-    storage: 20Gi
 driver:
   type: kubernetes
   options:
@@ -67,11 +62,8 @@ On Docker Compose and Helm, the platform's own configuration file is generated f
 | Key | Default | Description |
 |-----|---------|-------------|
 | `timeseries.enabled` | `false` | Turns the feature on |
-| `timeseries.image` | `questdb/questdb:10.2.0` | QuestDB image for new servers. It must be QuestDB 10.0 or later |
-| `timeseries.size` | `{ cpu: 1, memory: 2Gi, storage: 20Gi }` | The size of every managed server. `cpu` is in cores, and `memory` and `storage` are Kubernetes quantities. Teams cannot choose a size or resize. Small, medium and large sizes may come later |
-| `timeseries.shared` | not set | One server shared by every team, below |
 
-Docker accepts memory as `2Gi` and converts it. A Docker server's disk is the host's disk, so `storage` is ignored there.
+The container driver must be `docker` or `kubernetes`. With another driver the feature stays off and the platform logs a warning at start.
 
 ### Driver settings
 
@@ -79,6 +71,8 @@ The driver reads its own settings from `driver.options.timeseries`.
 
 | Key | Docker | Kubernetes | Description |
 |-----|--------|------------|-------------|
+| `image` | Yes | Yes | QuestDB image for new servers. Defaults to `questdb/questdb:10.2.0`. It must be QuestDB 10.0 or later |
+| `size` | Yes | Yes | Size of every managed server, `{ cpu, memory, storage }`. Defaults to `{ cpu: 1, memory: 2Gi, storage: 20Gi }`. `cpu` is in cores, and `memory` and `storage` are Kubernetes quantities. Docker converts memory and ignores `storage`, because the disk is the host's. Teams cannot choose a size or resize |
 | `domain` | Yes | Yes | Optional. Parent domain for the public host names. A team's server is `<team hash id, lowercase>.<domain>`. It defaults to `ts.<instance base domain>`, and a value replaces it completely. FlowFuse Cloud uses `ts.flowfuse.com` while instances use `flowfuse.cloud` |
 | `network` | Yes | | Compose network the servers join. By default the network labelled `com.docker.compose.network=flowforge` is used |
 | `tls` | Yes | | Whether team host names are served over HTTPS, which decides between `wss` and `ws`. Defaults to `true`. Turn it off only for local development |
@@ -93,38 +87,6 @@ The driver reads its own settings from `driver.options.timeseries`.
 A server's host name and port are recorded when it is created, so changing `domain`, `tls` or `externalPort` only affects servers created afterwards. Existing servers keep their address, the same way hosted instances keep the URL they were created with.
 
 Clients are always given `wss` on port 443 on Kubernetes, so the Ingress must terminate TLS.
-
-### Shared server
-
-`timeseries.shared` holds one server that every team without a database of their own uses. It is for self-hosted installs that run a QuestDB server already. There is no isolation between teams, because every team receives the same credentials.
-
-```yaml
-timeseries:
-  enabled: true
-  shared:
-    protocol: ws
-    host: questdb
-    port: 9000
-    authType: basic
-    username: admin
-    password: quest
-    external:
-      protocol: wss
-      host: questdb.example.com
-      port: 443
-```
-
-| Key | Default |
-|-----|---------|
-| `protocol` | `ws` |
-| `host` | `localhost` |
-| `port` | `9000` |
-| `authType` | `none` (`basic` and `bearer` also work, with `username` and `password`, or `token`) |
-| `tlsVerify` | `true` |
-| `tlsCa` | not set |
-| `external.protocol`, `external.host`, `external.port` | not set. Override the settings above for devices outside your network, for example a public host name with TLS |
-
-Change the default `admin` password of the shared server before you use it.
 
 ## Docker
 
@@ -162,7 +124,7 @@ QuestDB servers run in their own namespace, `flowfuse-timeseries` by default, ne
 
 Prerequisites:
 
-1. A StorageClass backed by block storage, such as EBS. QuestDB does not support NFS or EFS. Use `forge.timeseries.storageClass`, .
+1. A StorageClass backed by block storage, such as EBS. QuestDB does not support NFS or EFS. Set it in `forge.timeseries.storageClass`.
 2. `vm.max_map_count=1048576` on every node that runs QuestDB. It is a node setting and cannot be set from a pod. Set it in the node image or launch template, or with a privileged DaemonSet. Use `forge.timeseries.nodeSelector` and `tolerations` to keep QuestDB on nodes that have it.
 3. Wildcard DNS for `*.<domain>` pointing at your ingress controller, where `<domain>` is `forge.timeseries.domain` (by default `ts.<forge.domain>`), and a wildcard certificate for it. Put the certificate in a Secret in the time-series namespace and name it in `forge.timeseries.tlsSecretName`. Traefik passes WebSocket upgrades without extra settings.
 
@@ -176,26 +138,11 @@ forge:
     tlsSecretName: ts-wildcard-tls
 ```
 
-The chart creates the namespace (when `forge.timeseries.createNamespace` is true), a Role and RoleBinding that let the platform manage the servers in it, and renders the platform settings into the top-level `timeseries` block and the Kubernetes settings into `driver.options.timeseries`. With `forge.timeseries.shared` set, it renders neither the namespace nor the Role. Every value is listed in the [Helm chart README](https://github.com/FlowFuse/helm/blob/main/helm/flowfuse/README.md).
+The chart creates the namespace (when `forge.timeseries.createNamespace` is true), a Role and RoleBinding that let the platform manage the servers in it, and renders the settings into `driver.options.timeseries`. Every value is listed in the [Helm chart README](https://github.com/FlowFuse/helm/blob/main/helm/flowfuse/README.md).
 
 Each server has an Ingress that routes every path of its host to the Service. Instances and devices both connect through the public host name, so there is no NetworkPolicy and no namespace setting for the platform, the instances or the ingress controller. The per-team credentials are the boundary. The platform itself uses the in-cluster Service address, `http://ts-<team hash id>.<namespace>.svc:9000`, to wait for readiness.
 
 If you run the platform on Kubernetes without the Helm chart, the platform's service account needs create, get, list, update and delete on Deployments, Services, Secrets, PersistentVolumeClaims and Ingresses in the time-series namespace, read access to Pods.
-
-## Upgrading the QuestDB image
-
-Changing `timeseries.image` only affects servers created afterwards. Existing servers stay on the image they have, so one platform release never restarts every team's server. Platform administrators move a server with the upgrade endpoint:
-
-```bash
-curl -X POST https://forge.example.com/api/v1/teams/<team id>/timeseries/<id>/upgrade \
-     -H "Authorization: Bearer <token>" \
-     -H "Content-Type: application/json" \
-     -d '{ "image": "questdb/questdb:10.2.1" }'
-```
-
-If `image` is left out, the configured image is used. The response is `202`. The server restarts on the same data, so it is offline for a short time.
-
-QuestDB data written by one major version cannot always be read by an older one. FlowFuse compares the major version in the image tags, for example `10` in `questdb/questdb:10.2.0`. If the major version differs, or either tag has no version in it, such as `latest`, the request is refused with `409 major_upgrade`. Take a [backup](#backups) first, then repeat the request with `"force": true`.
 
 ## Backups
 
@@ -329,8 +276,7 @@ At startup the platform also finishes work a previous run left half done. A serv
 
 | Symptom | Check |
 |---------|-------|
-| Requests to `/api/v1/teams/<team id>/timeseries` return `404` | The feature is off in `flowforge.yml`, or the team's type does not include the Time-Series Database feature |
-| `not_supported` when creating a managed server | The container driver does not support managed servers. Use a driver version with the time-series API |
+| Requests to `/api/v1/teams/<team id>/timeseries` return `404` | The feature is off in `flowforge.yml`, the container driver does not support time-series databases (the platform log says so at startup), or the team's type does not include the Time-Series Database feature |
 | A database is `error` | `stateDetail` has the reason. Common ones: the image cannot be pulled, the volume did not bind (wrong or missing StorageClass), the server did not become ready in time, or the server did not become ready. The platform log has the details. Delete the database and create it again |
 | Docker driver fails with `Unable to find the flowforge Docker network` | Set `driver.options.timeseries.network` |
 | QuestDB fails to start or keeps crashing | `vm.max_map_count` is too low on the node or host |

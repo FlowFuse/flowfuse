@@ -137,37 +137,24 @@ rate_limits:
 # One QuestDB server per team (Enterprise), reached over the QuestDB Wire
 # Protocol (QuestDB 10.0 or later). The container driver (driver.type docker or
 # kubernetes) creates the servers when it supports them, and its settings live in
-# driver.options.timeseries. `shared` serves one server you run to every team (no
-# isolation between teams).
+# driver.options.timeseries.
 #
 # timeseries:
 #   enabled: false
-#   image: questdb/questdb:10.2.0
-#   size: { cpu: 1, memory: 2Gi, storage: 20Gi }  # one size for every team
-#   shared:                          # optional, one server for every team
-#     protocol: ws                   # ws or wss
-#     host: localhost
-#     port: 9000
-#     authType: none                 # none, basic, bearer
-#     username:                      # basic auth
-#     password:                      # basic auth
-#     token:                         # bearer auth
-#     tlsVerify: true
-#     tlsCa:                         # PEM, for a private CA
-#     external:                      # optional overrides for devices outside your network
-#       protocol: wss
-#       host: questdb.example.com
-#       port: 443
 #
 # driver:
 #   type: kubernetes
 #   options:
 #     timeseries:
+#       # image and size apply to every team's server, the values below are the defaults.
+#       # size.storage is ignored by docker.
 #       # Servers are reached at <team hash id>.<domain> by instances and devices alike.
 #       # domain defaults to ts.<base domain of this platform> and replaces it when set.
 #       # kubernetes: namespace (default flowfuse-timeseries), domain, storageClass,
 #       #   ingressClass (Traefik), ingressAnnotations, tlsSecretName, nodeSelector, tolerations
 #       # docker: domain, network, tls, externalPort (tls and externalPort are for local development)
+#       image: questdb/questdb:10.2.0
+#       size: { cpu: 1, memory: 2Gi, storage: 20Gi }
 #       namespace: flowfuse-timeseries
 #       domain: ts.example.com
 
