@@ -213,7 +213,7 @@ module.exports = [
                 type: z.enum(['bigint', 'bigserial', 'boolean', 'date', 'timestamptz', 'real', 'double precision', 'text']).describe('Column data type'),
                 nullable: z.boolean().optional().describe('Whether the column allows NULL. Defaults to NOT NULL when omitted'),
                 default: z.string().nullable().optional().describe('Default value, or null for none. For a date column, a date such as 2026-01-01, or CURRENT_DATE to default to the day each row is inserted'),
-                primaryKey: z.boolean().optional().describe('Makes this column the primary key of the table. Only one column can be, and it cannot be nullable')
+                primaryKey: z.boolean().optional().describe('Makes this column the primary key of the table. Only one column can be, and it cannot allow null')
             })).min(1).describe('Column definitions for the new table')
         },
         outputSchema: {
