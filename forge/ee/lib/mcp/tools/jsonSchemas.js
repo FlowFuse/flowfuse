@@ -284,12 +284,12 @@ module.exports = [
         name: 'platform_save_json_schema_group',
         title: 'Save JSON Schema Group',
         description: `FlowFuse platform automation tool:
-            Creates or renames a group of the ${REGISTRY}. Group names are unique in the team.`,
+            Creates or renames a group of the ${REGISTRY}.`,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         inputSchema: {
             teamId: teamIdSchema,
             groupId: groupIdSchema.optional().describe('The group to rename. Leave out to create a group'),
-            name: z.string().min(1).describe('The group name')
+            name: z.string().min(1).describe('The group name, unique in the team')
         },
         outputSchema: {
             group: groupSchema
@@ -336,16 +336,14 @@ module.exports = [
         name: 'platform_delete_json_schema',
         title: 'Delete JSON Schema',
         description: `FlowFuse platform automation tool:
-            Removes part of the ${REGISTRY}, depending on the target:
-            draft discards the draft of a schema and its changes;
-            version deprecates a published version, which hides it from pickers while flows that use it keep working;
-            schema deletes a schema and every one of its versions;
-            group deletes a group and leaves its schemas with no group.
-            None of these can be undone.`,
+            Discards the draft of one of the ${REGISTRY}, deprecates one of its published versions, or deletes a schema or a schema group.
+            A deprecated version is hidden from pickers while flows that use it keep working, and can be restored from the schema's version list in FlowFuse.
+            Deleting a schema deletes every one of its versions; deleting a group leaves its schemas with no group.
+            A discarded draft and a deleted schema or group cannot be restored.`,
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         inputSchema: {
             teamId: teamIdSchema,
-            target: z.enum(['draft', 'version', 'schema', 'group']).describe('What to remove'),
+            target: z.enum(['draft', 'version', 'schema', 'group']).describe('What to remove: `draft` discards the schema\'s draft and its changes, `version` deprecates a published version, `schema` deletes the schema with all its versions, `group` deletes the group'),
             schemaId: schemaIdSchema.optional().describe('The schema. Required when target is draft, version or schema'),
             version: z.string().min(1).optional().describe('The exact published version to deprecate, such as 1.2.0. Required when target is version'),
             groupId: groupIdSchema.optional().describe('The group. Required when target is group')

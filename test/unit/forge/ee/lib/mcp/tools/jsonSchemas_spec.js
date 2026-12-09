@@ -487,8 +487,9 @@ describe('MCP JSON Schema Tools', function () {
             })
         }
 
-        it('says none of the targets can be undone', function () {
-            tool.description.should.match(/None of these can be undone/)
+        it('says which targets cannot be restored', function () {
+            tool.description.should.match(/can be restored/)
+            tool.description.should.match(/A discarded draft and a deleted schema or group cannot be restored/)
         })
     })
 })
