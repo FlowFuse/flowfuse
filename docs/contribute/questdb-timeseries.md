@@ -16,8 +16,6 @@ This page is for people changing the time-series code in the platform. For what 
 
 Each team has at most one time-series database, stored in the `TimeseriesDatabase` table. The container driver creates a QuestDB server for the team and the platform looks after it.
 
-A second mode has no row: `timeseries.shared` is one server that every team without a database uses.
-
 Every server is QuestDB 10.0 or later with its HTTP port reachable behind basic or bearer auth: REST `/exec`, ILP over HTTP `/write`, and the QuestDB Wire Protocol (QWP) at `/write/v4` for ingest and `/read/v1` for queries. The Node-RED nodes use QWP. PGWire and TCP ILP are disabled on managed servers.
 
 Node-RED instances and devices read the details from `GET /api/v1/timeseries/config`. The Node-RED nodes are in a separate package, `@flowfuse/nr-questdb`, which is private while it is in development.
@@ -59,7 +57,6 @@ Related changes outside the module:
 | `name` | Display name |
 | `state` | See [States](#states) |
 | `stateDetail` | Progress message, error text, or the reason a server is suspended |
-| `image` | The image the server runs, so each team keeps the image it was created with |
 | `endpoints` | JSON. `{ external: { protocol, host, port } }`, used by instances and devices alike |
 | `credentials` | The credentials object `{ username, password }` as one encrypted string, read and written only through `getCredentials()` and `setCredentials()` |
 | `meta` | JSON. Driver data such as the container id |
@@ -72,11 +69,11 @@ A managed server's identity is the team's hash id, lowercased because hashids ar
 
 Time-series servers are created by the container driver, `app.containers`, the same one that runs hosted instances. `forge/containers/wrapper.js` forwards each method below to the driver and throws `Driver does not implement time-series API` when the driver lacks it, like the broker agent methods. `app.containers.supportsTimeseries()` is true when the driver has `createTimeseriesDatabase`, and that is what `canManage` reads. There is no separate time-series driver setting.
 
-`database` is the `TimeseriesDatabase` row with `Team` loaded, `database.Team.hashid` gives the server id and `database.image` is the image to run. `size` is `{ cpu, memory, storage }` from `timeseries.size`, one size for every team. Drivers read their own settings from `app.config.driver.options.timeseries`.
+`database` is the `TimeseriesDatabase` row with `Team` loaded, and `database.Team.hashid` gives the server id. The forge passes only the credentials. The driver owns the image and the size, one for every team, and reads them with its other settings from `app.config.driver.options.timeseries` (`image` and `size`).
 
 | Method | Description |
 |--------|-------------|
-| `createTimeseriesDatabase(database, { credentials, size, image })` | Create the resources, wait until `/ping` answers, and return `{ endpoints, meta }`, where `endpoints` is `{ external: { protocol, host, port } }` only. Idempotent, and removes only what the call created on failure |
+| `createTimeseriesDatabase(database, { credentials })` | Create the resources, wait until `/ping` answers, and return `{ endpoints, meta }`, where `endpoints` is `{ external: { protocol, host, port } }` only. Idempotent, and removes only what the call created on failure |
 | `removeTimeseriesDatabase(database)` | Delete the resources, including the volume. Not found is fine |
 | `suspendTimeseriesDatabase(database)` | Stop the server and keep the volume |
 | `resumeTimeseriesDatabase(database)` | Start it again and wait until it is healthy |

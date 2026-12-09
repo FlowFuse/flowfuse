@@ -40,22 +40,20 @@ function wrapTeamHooks (app, timeseries) {
 
 module.exports.init = async function (app) {
     const config = app.config.timeseries || {}
-    app.config.features.register('timeseries', true, true)
-
-    if (!app.containers.supportsTimeseries() && !config.shared) {
-        app.log.warn('Timeseries is enabled but the container driver cannot create servers and no shared server is configured')
+    if (!app.containers.supportsTimeseries()) {
+        app.log.warn('Timeseries is enabled but the container driver does not support it, so the feature is not available')
+        return null
     }
+    app.config.features.register('timeseries', true, true)
 
     await ensureSecret(app)
 
     const timeseries = new Timeseries(app, config)
     await timeseries.init()
-    if (timeseries.canManage) {
-        wrapTeamHooks(app, timeseries)
-    }
+    wrapTeamHooks(app, timeseries)
     app.addHook('onClose', async () => {
         await timeseries.shutdown()
     })
-    app.log.info(`Timeseries initialized: ${timeseries.canManage ? 'managed servers' : 'no managed servers'}${timeseries.shared ? ', shared server' : ''}`)
+    app.log.info('Timeseries initialized')
     return timeseries
 }

@@ -68,8 +68,7 @@ module.exports = async function (app) {
                         platform: {
                             type: 'object',
                             properties: {
-                                managed: { type: 'boolean' },
-                                shared: { type: 'boolean' }
+                                managed: { type: 'boolean' }
                             }
                         }
                     }
@@ -82,8 +81,7 @@ module.exports = async function (app) {
         reply.send({
             databases: database ? [app.db.views.TimeseriesDatabase.summary(database)] : [],
             platform: {
-                managed: app.timeseries.canManage,
-                shared: app.timeseries.shared
+                managed: app.timeseries.canManage
             }
         })
     })

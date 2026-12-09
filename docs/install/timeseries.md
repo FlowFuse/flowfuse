@@ -1,7 +1,7 @@
 ---
 navTitle: Time-series databases
 meta:
-   description: Enable per-team QuestDB time-series databases on a self-hosted FlowFuse platform with Docker or Kubernetes. Configure the container driver, the shared server and disk-full recovery.
+   description: Enable per-team QuestDB time-series databases on a self-hosted FlowFuse platform with Docker or Kubernetes. Configure the container driver and disk-full recovery.
    tags:
       - timeseries
       - questdb
@@ -48,11 +48,6 @@ Without step 3 the feature stays off for every team.
 ```yaml
 timeseries:
   enabled: true
-  image: questdb/questdb:10.2.0
-  size:
-    cpu: 1
-    memory: 2Gi
-    storage: 20Gi
 driver:
   type: kubernetes
   options:
@@ -67,11 +62,8 @@ On Docker Compose and Helm, the platform's own configuration file is generated f
 | Key | Default | Description |
 |-----|---------|-------------|
 | `timeseries.enabled` | `false` | Turns the feature on |
-| `timeseries.image` | `questdb/questdb:10.2.0` | QuestDB image for new servers. It must be QuestDB 10.0 or later |
-| `timeseries.size` | `{ cpu: 1, memory: 2Gi, storage: 20Gi }` | The size of every managed server. `cpu` is in cores, and `memory` and `storage` are Kubernetes quantities. Teams cannot choose a size or resize. Small, medium and large sizes may come later |
-| `timeseries.shared` | not set | One server shared by every team, below |
 
-Docker accepts memory as `2Gi` and converts it. A Docker server's disk is the host's disk, so `storage` is ignored there.
+The container driver must be `docker` or `kubernetes`. With another driver the feature stays off and the platform logs a warning at start.
 
 ### Driver settings
 
@@ -79,6 +71,8 @@ The driver reads its own settings from `driver.options.timeseries`.
 
 | Key | Docker | Kubernetes | Description |
 |-----|--------|------------|-------------|
+| `image` | Yes | Yes | QuestDB image for new servers. Defaults to `questdb/questdb:10.2.0`. It must be QuestDB 10.0 or later |
+| `size` | Yes | Yes | Size of every managed server, `{ cpu, memory, storage }`. Defaults to `{ cpu: 1, memory: 2Gi, storage: 20Gi }`. `cpu` is in cores, and `memory` and `storage` are Kubernetes quantities. Docker converts memory and ignores `storage`, because the disk is the host's. Teams cannot choose a size or resize |
 | `domain` | Yes | Yes | Optional. Parent domain for the public host names. A team's server is `<team hash id, lowercase>.<domain>`. It defaults to `ts.<instance base domain>`, and a value replaces it completely. FlowFuse Cloud uses `ts.flowfuse.com` while instances use `flowfuse.cloud` |
 | `network` | Yes | | Compose network the servers join. By default the network labelled `com.docker.compose.network=flowforge` is used |
 | `tls` | Yes | | Whether team host names are served over HTTPS, which decides between `wss` and `ws`. Defaults to `true`. Turn it off only for local development |
@@ -93,38 +87,6 @@ The driver reads its own settings from `driver.options.timeseries`.
 A server's host name and port are recorded when it is created, so changing `domain`, `tls` or `externalPort` only affects servers created afterwards. Existing servers keep their address, the same way hosted instances keep the URL they were created with.
 
 Clients are always given `wss` on port 443 on Kubernetes, so the Ingress must terminate TLS.
-
-### Shared server
-
-`timeseries.shared` holds one server that every team without a database of their own uses. It is for self-hosted installs that run a QuestDB server already. There is no isolation between teams, because every team receives the same credentials.
-
-```yaml
-timeseries:
-  enabled: true
-  shared:
-    protocol: ws
-    host: questdb
-    port: 9000
-    authType: basic
-    username: admin
-    password: quest
-    external:
-      protocol: wss
-      host: questdb.example.com
-      port: 443
-```
-
-| Key | Default |
-|-----|---------|
-| `protocol` | `ws` |
-| `host` | `localhost` |
-| `port` | `9000` |
-| `authType` | `none` (`basic` and `bearer` also work, with `username` and `password`, or `token`) |
-| `tlsVerify` | `true` |
-| `tlsCa` | not set |
-| `external.protocol`, `external.host`, `external.port` | not set. Override the settings above for devices outside your network, for example a public host name with TLS |
-
-Change the default `admin` password of the shared server before you use it.
 
 ## Docker
 
@@ -176,7 +138,7 @@ forge:
     tlsSecretName: ts-wildcard-tls
 ```
 
-The chart creates the namespace (when `forge.timeseries.createNamespace` is true), a Role and RoleBinding that let the platform manage the servers in it, and renders the platform settings into the top-level `timeseries` block and the Kubernetes settings into `driver.options.timeseries`. With `forge.timeseries.shared` set, it renders neither the namespace nor the Role. Every value is listed in the [Helm chart README](https://github.com/FlowFuse/helm/blob/main/helm/flowfuse/README.md).
+The chart creates the namespace (when `forge.timeseries.createNamespace` is true), a Role and RoleBinding that let the platform manage the servers in it, and renders the settings into `driver.options.timeseries`. Every value is listed in the [Helm chart README](https://github.com/FlowFuse/helm/blob/main/helm/flowfuse/README.md).
 
 Each server has an Ingress that routes every path of its host to the Service. Instances and devices both connect through the public host name, so there is no NetworkPolicy and no namespace setting for the platform, the instances or the ingress controller. The per-team credentials are the boundary. The platform itself uses the in-cluster Service address, `http://ts-<team hash id>.<namespace>.svc:9000`, to wait for readiness.
 

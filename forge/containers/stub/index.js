@@ -499,13 +499,13 @@ module.exports = {
     sendBrokerAgentCommand: async (broker, command) => {},
 
     // Time-series databases
-    createTimeseriesDatabase: async (database, { credentials, size, image }) => {
+    createTimeseriesDatabase: async (database, { credentials }) => {
         const slug = database.Team.hashid.toLowerCase()
         timeseriesState.calls.push(['create', slug])
         if (timeseriesState.options.fail) {
             throw new Error('stub create failure')
         }
-        timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials, size, image, running: true }
+        timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials, running: true }
         return {
             endpoints: {
                 external: { protocol: 'wss', host: `${slug}.ts.example.com`, port: 443 }

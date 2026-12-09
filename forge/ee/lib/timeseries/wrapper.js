@@ -4,15 +4,9 @@
  * Managed servers are created by the container driver (`app.containers`) and move through
  * provisioning → ready (or error), and can be suspended or deleted. Container driver calls
  * run in the background so routes return straight away.
- *
- * The shared server of `timeseries.shared` is configuration only and has no row.
  */
-const { connectionFor, sharedConnection } = require('./connection')
+const { connectionFor } = require('./connection')
 const { serverId, generateManagedCredentials } = require('./credentials')
-
-const DEFAULT_IMAGE = 'questdb/questdb:10.2.0'
-// One size for every team. Storage is the volume size on Kubernetes and is not enforced by the Docker driver.
-const DEFAULT_SIZE = { cpu: 1, memory: '2Gi', storage: '20Gi' }
 
 class TimeseriesError extends Error {
     constructor (code, message, statusCode = 400) {
@@ -49,22 +43,9 @@ class Timeseries {
         return this.app.db.models
     }
 
-    /** Whether one shared server, set in `timeseries.shared`, serves every team */
-    get shared () {
-        return !!this.config.shared
-    }
-
     /** Whether the container driver can create servers */
     get canManage () {
         return this.containers.supportsTimeseries()
-    }
-
-    get image () {
-        return this.config.image || DEFAULT_IMAGE
-    }
-
-    get size () {
-        return { ...DEFAULT_SIZE, ...this.config.size }
     }
 
     /**
@@ -111,7 +92,6 @@ class Timeseries {
         const database = this.M.TimeseriesDatabase.build({
             name: name || 'Time-series',
             state: 'provisioning',
-            image: this.image,
             TeamId: team.id
         })
         database.setCredentials(generateManagedCredentials(serverId(team)))
@@ -124,9 +104,7 @@ class Timeseries {
     async provision (team, database) {
         try {
             const result = await this.containers.createTimeseriesDatabase(database, {
-                credentials: database.getCredentials(),
-                size: this.size,
-                image: database.image
+                credentials: database.getCredentials()
             })
             await this.setState(database, 'ready', null, {
                 endpoints: result.endpoints,
@@ -252,18 +230,14 @@ class Timeseries {
     /**
      * What the config endpoint returns to a team's instances and devices
      * @param {Object} team
-     * @param {'internal'|'external'} audience only matters for the shared server
      */
-    async connectionForTeam (team, audience) {
+    async connectionForTeam (team) {
         const database = await this.M.TimeseriesDatabase.byTeamId(team.id)
         if (database) {
             if (database.state !== 'ready') {
                 return { available: false, state: database.state }
             }
             return { available: true, state: database.state, ...connectionFor(database) }
-        }
-        if (this.shared) {
-            return { available: true, ...sharedConnection(this.config.shared, audience) }
         }
         return { available: false }
     }

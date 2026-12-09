@@ -62,9 +62,7 @@ describe('Timeseries API', function () {
         app = await setup({
             driver: { type: 'stub' },
             timeseries: {
-                enabled: true,
-                image: 'questdb/questdb:9.0.1',
-                size: { cpu: '1', memory: '2Gi', storage: '20Gi' }
+                enabled: true
             }
         })
         TestObjects.team = app.team
@@ -119,7 +117,7 @@ describe('Timeseries API', function () {
             response.statusCode.should.equal(200)
             const body = response.json()
             body.databases.should.have.length(0)
-            body.platform.should.match({ managed: true, shared: false })
+            body.platform.should.match({ managed: true })
         })
 
         it('returns 404 when the team type does not include the feature', async function () {
@@ -450,54 +448,22 @@ describe('Timeseries API', function () {
     })
 })
 
-describe('Timeseries API with a shared server', function () {
+describe('Timeseries API with a driver that cannot create servers', function () {
     let app
 
     before(async function () {
         app = await setup({
             driver: { type: 'localfs' },
-            timeseries: {
-                enabled: true,
-                shared: {
-                    protocol: 'ws',
-                    host: 'questdb',
-                    port: 9000,
-                    authType: 'basic',
-                    username: 'admin',
-                    password: 'quest',
-                    external: { protocol: 'wss', host: 'questdb.example.com', port: 443 }
-                }
-            }
+            timeseries: { enabled: true }
         })
-        const properties = app.defaultTeamType.properties
-        properties.features = { ...(properties.features || {}), timeseries: true }
-        app.defaultTeamType.properties = properties
-        await app.defaultTeamType.save()
     })
 
     after(async function () {
         await app.close()
     })
 
-    it('is shared and cannot create managed servers with a driver without the time-series API', async function () {
-        app.timeseries.shared.should.be.true()
-        app.timeseries.canManage.should.be.false()
-    })
-
-    it('gives every team the shared server, with external overrides for devices', async function () {
-        const instanceToken = (await app.instance.refreshAuthTokens()).token
-        const device = await app.factory.createDevice({ name: 'd' }, app.team)
-        const deviceToken = (await app.db.controllers.AccessToken.createTokenForDevice(device)).token
-
-        const internal = (await app.inject({ method: 'GET', url: '/api/v1/timeseries/config', headers: { Authorization: `Bearer ${instanceToken}` } })).json()
-        internal.should.match({ available: true, qwp: { protocol: 'ws', host: 'questdb', port: 9000, username: 'admin', password: 'quest' } })
-        internal.qwp.should.not.have.property('tlsVerify')
-
-        const external = (await app.inject({ method: 'GET', url: '/api/v1/timeseries/config', headers: { Authorization: `Bearer ${deviceToken}` } })).json()
-        external.should.match({ available: true, qwp: { protocol: 'wss', host: 'questdb.example.com', port: 443, username: 'admin', tlsVerify: true } })
-    })
-
-    it('refuses to create a managed server', async function () {
-        await app.timeseries.createManaged(app.team, {}).should.be.rejectedWith({ code: 'not_supported' })
+    it('does not enable the feature', async function () {
+        should.not.exist(app.timeseries)
+        should(app.config.features.enabled('timeseries')).not.be.ok()
     })
 })
