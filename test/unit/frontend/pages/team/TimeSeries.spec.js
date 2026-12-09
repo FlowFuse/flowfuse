@@ -128,10 +128,20 @@ describe('Team Time-Series page', () => {
         expect(uxLoading.setPageLoader).toHaveBeenLastCalledWith(false, 'Loading Time-Series...')
     })
 
-    test('hides the page loader and shows no empty state when the load fails', async () => {
-        const { page, uxLoading } = await mountPage({ loadError: new Error('forbidden') })
+    test('shows an error with a way to try again when the load fails', async () => {
+        const { page, store, uxLoading } = await mountPage({ loadError: new Error('forbidden') })
         expect(uxLoading.setPageLoader).toHaveBeenLastCalledWith(false, 'Loading Time-Series...')
+        expect(page.find('[data-el="timeseries-load-failed"]').text()).toContain('The time-series database could not be loaded.')
         expect(page.find('[data-el="no-database"]').exists()).toBe(false)
+        store.loadDatabase.mockImplementation(async () => {
+            store.database = null
+            store.hydrated = true
+        })
+        await page.find('[data-action="retry-load-timeseries"]').trigger('click')
+        await flushPromises()
+        expect(store.loadDatabase).toHaveBeenCalledTimes(2)
+        expect(page.find('[data-el="timeseries-load-failed"]').exists()).toBe(false)
+        expect(page.find('[data-el="no-database"]').exists()).toBe(true)
     })
 
     test('hides the page loader when leaving the page', async () => {

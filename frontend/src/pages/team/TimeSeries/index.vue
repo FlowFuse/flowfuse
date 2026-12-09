@@ -16,6 +16,10 @@
                 title="Time-Series is not available!"
                 :image="unavailableImage"
             />
+            <div v-else-if="loadFailed" class="ff-page-banner justify-between! gap-4" data-el="timeseries-load-failed">
+                <p>The time-series database could not be loaded.</p>
+                <ff-button kind="secondary" size="small" data-action="retry-load-timeseries" @click="load">Try again</ff-button>
+            </div>
             <template v-else-if="hydrated">
                 <EmptyState v-if="!database" data-el="no-database">
                     <template #img>
