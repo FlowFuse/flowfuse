@@ -194,7 +194,11 @@ const banner = computed(() => {
 })
 
 function fillExample () {
-    payloadText.value = JSON.stringify(exampleFromSchema(document.value!), null, 2)
+    try {
+        payloadText.value = JSON.stringify(exampleFromSchema(document.value!), null, 2)
+    } catch {
+        Alerts.emit('Couldn\'t build an example from this schema.', 'warning')
+    }
 }
 </script>
 

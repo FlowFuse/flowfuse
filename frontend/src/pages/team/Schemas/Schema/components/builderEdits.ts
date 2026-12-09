@@ -1,7 +1,8 @@
 import { RE2JS } from 're2js'
 
 import { fieldsHolder, insertAfterPublished, otherFields, propertiesOf, schemaAt } from './builder'
-import { escapePointer, pointerFor, unescapePointer } from './pointer'
+import { escapePointer, isObject, pointerFor, unescapePointer } from './pointer'
+import { SUBSCHEMA_KEYWORDS, SUBSCHEMA_LIST_KEYWORDS, SUBSCHEMA_MAP_KEYWORDS } from './referenceProblems'
 import { type Schema, typesOf } from './schemaTypes'
 
 export const FIELD_TYPES = ['string', 'number', 'integer', 'boolean', 'object', 'array', 'null'] as const
@@ -339,6 +340,7 @@ export function applyForm (root: Schema, pointer: string, form: FieldForm): { ro
 
     if (name !== current) {
         holder.properties = Object.fromEntries(Object.entries(holder.properties!).map(([key, value]) => [key === current ? name : key, value]))
+        renameReferences(next, pointer, pointerFor(holderPointer, name))
     }
     if (name !== current || form.required !== before.required) {
         const currentRequired = Array.isArray(holder.required) ? holder.required : []
@@ -354,6 +356,64 @@ export function applyForm (root: Schema, pointer: string, form: FieldForm): { ro
         }
     }
     return { root: next, pointer: pointerFor(holderPointer, name) }
+}
+
+// Refs can percent-encode a name, so they are compared as field pointers
+function canonicalPointer (pointer: string): string | undefined {
+    try {
+        return pointer.split('/').map(segment => escapePointer(unescapePointer(decodeURIComponent(segment)))).join('/')
+    } catch {
+        return undefined
+    }
+}
+
+const within = (pointer: string, field: string) => pointer === field || pointer.startsWith(`${field}/`)
+
+function eachSubschema (schema: unknown, location: string, visit: (subschema: Schema, location: string) => void) {
+    if (!isObject(schema)) {
+        return
+    }
+    visit(schema as Schema, location)
+    for (const [keyword, value] of Object.entries(schema)) {
+        if (SUBSCHEMA_KEYWORDS.includes(keyword)) {
+            eachSubschema(value, `${location}/${keyword}`, visit)
+        } else if (SUBSCHEMA_LIST_KEYWORDS.includes(keyword) && Array.isArray(value)) {
+            value.forEach((subschema, index) => eachSubschema(subschema, `${location}/${keyword}/${index}`, visit))
+        } else if ((SUBSCHEMA_MAP_KEYWORDS.includes(keyword) || (location === '' && keyword === '$defs')) && isObject(value)) {
+            Object.entries(value).forEach(([name, subschema]) => eachSubschema(subschema, `${location}/${keyword}/${escapePointer(name)}`, visit))
+        }
+    }
+}
+
+const pointerTarget = (ref: unknown) => typeof ref === 'string' && ref.startsWith('#/') ? canonicalPointer(ref.slice(1)) : undefined
+
+// A `$ref` to a renamed field, or to anything below it, would otherwise point nowhere
+function renameReferences (root: Schema, from: string, to: string) {
+    eachSubschema(root, '', subschema => {
+        const target = pointerTarget(subschema.$ref)
+        if (target !== undefined && within(target, from)) {
+            // percent-encodes what a URI fragment can't hold as is
+            subschema.$ref = '#' + `${to}${target.slice(from.length)}`.replace(/[^\w\-.~!$&'()*+,;=:@/?]/gu, encodeURIComponent)
+        }
+    })
+}
+
+export function referencesTo (root: Schema, pointer: string): string[] {
+    const anchors = new Map<string, string>()
+    eachSubschema(root, '', (subschema, location) => {
+        if (typeof subschema.$anchor === 'string' && !anchors.has(subschema.$anchor)) {
+            anchors.set(subschema.$anchor, location)
+        }
+    })
+    const locations: string[] = []
+    eachSubschema(root, '', (subschema, location) => {
+        const ref = subschema.$ref
+        const target = typeof ref === 'string' && /^#[^/]/.test(ref) ? anchors.get(ref.slice(1)) : pointerTarget(ref)
+        if (target !== undefined && within(target, pointer) && !within(location, pointer)) {
+            locations.push(location)
+        }
+    })
+    return locations
 }
 
 // The root with a new string field added to an object, named so it is unique there
