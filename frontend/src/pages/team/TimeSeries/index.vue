@@ -3,7 +3,7 @@
         <template #header>
             <ff-page-header title="Time-Series">
                 <template #context>
-                    Store and query timestamped data, like sensor readings and metrics, from your instances and devices.
+                    Manage your team's time-series database for sensor readings, metrics and other timestamped data.
                 </template>
             </ff-page-header>
         </template>
