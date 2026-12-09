@@ -437,6 +437,37 @@ describe('MCP JSON Schema Tools', function () {
         })
     })
 
+    describe('platform_restore_json_schema_version', function () {
+        const tool = getTool('platform_restore_json_schema_version')
+
+        it('restores a deprecated version', async function () {
+            const version = { ...deprecatedSummary, status: 'published', schema: { type: 'object' } }
+            inject.resolves(reply(200, version))
+            const response = await tool.handler({ teamId: 'team1', schemaId: 's1', version: '0.9.0' }, { inject })
+            inject.firstCall.args[0].should.eql({ method: 'POST', url: '/api/v1/teams/team1/schemas/s1/versions/0.9.0/undeprecate' })
+            response.json().should.eql({ version })
+            z.object(tool.outputSchema).safeParse(response.json()).success.should.be.true()
+        })
+
+        it('refuses to restore latest', async function () {
+            const response = formatResponse(await tool.handler({ teamId: 'team1', schemaId: 's1', version: 'latest' }, { inject }))
+            inject.called.should.be.false()
+            response.code.should.equal(400)
+        })
+
+        for (const [code, statusCode, error] of [
+            ['not_deprecated', 409, 'Version 1.0.0 is not deprecated'],
+            ['not_found', 404, 'Version 1.0.0 not found']
+        ]) {
+            it(`returns the ${code} error with the API message`, async function () {
+                inject.resolves(reply(statusCode, { code, error }))
+                const response = formatResponse(await tool.handler({ teamId: 'team1', schemaId: 's1', version: '1.0.0' }, { inject }))
+                response.code.should.equal(statusCode)
+                response.content.should.eql({ code, error })
+            })
+        }
+    })
+
     describe('platform_delete_json_schema', function () {
         const tool = getTool('platform_delete_json_schema')
         const okay = reply(200, { status: 'okay' })

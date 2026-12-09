@@ -333,11 +333,37 @@ module.exports = [
         }
     },
     {
+        name: 'platform_restore_json_schema_version',
+        title: 'Restore JSON Schema Version',
+        description: `FlowFuse platform automation tool:
+            Restores a deprecated version of one of the ${REGISTRY}, so it is published again and shown in pickers.
+            Returns the restored version.`,
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        inputSchema: {
+            teamId: teamIdSchema,
+            schemaId: schemaIdSchema,
+            version: z.string().min(1).describe('The exact deprecated version to restore, such as 1.2.0')
+        },
+        outputSchema: {
+            version: versionSchema
+        },
+        handler: async (args, { inject }) => {
+            if (args.version === 'latest') {
+                return toolError(400, 'invalid_request', 'version must be an exact version to restore, not latest')
+            }
+            const response = await inject({ method: 'POST', url: schemasUrl(args.teamId, `/${args.schemaId}/versions/${encodeURIComponent(args.version)}/undeprecate`) })
+            if (response.statusCode >= 400) {
+                return response
+            }
+            return result(response.statusCode, { version: response.json() })
+        }
+    },
+    {
         name: 'platform_delete_json_schema',
         title: 'Delete JSON Schema',
         description: `FlowFuse platform automation tool:
             Discards the draft of one of the ${REGISTRY}, deprecates one of its published versions, or deletes a schema or a schema group.
-            A deprecated version is hidden from pickers while flows that use it keep working, and can be restored from the schema's version list in FlowFuse.
+            A deprecated version is hidden from pickers while flows that use it keep working, and can be restored with platform_restore_json_schema_version.
             Deleting a schema deletes every one of its versions; deleting a group leaves its schemas with no group.
             A discarded draft and a deleted schema or group cannot be restored.`,
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
