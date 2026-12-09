@@ -20,14 +20,13 @@ vi.mock('@/stores/context.js', () => ({
     useContextStore: () => ({ team: { id: 'team-1' } })
 }))
 
-const PLATFORM = { managed: true, shared: false }
 const summary = (state, extra = {}) => ({ id: 'db-1', name: 'Factory data', state, stateDetail: null, ...extra })
 const CONNECTION = { qwp: { protocol: 'wss', host: 'abc.ts.example.com', port: 443, username: 't_abc', password: 'secret' } }
 const NEW_CONNECTION = { qwp: { ...CONNECTION.qwp, password: 'rotated' } }
 
 function serve (state) {
     const databases = state ? [summary(state)] : []
-    timeseriesApi.listDatabases.mockResolvedValueOnce({ databases, platform: PLATFORM })
+    timeseriesApi.listDatabases.mockResolvedValueOnce({ databases })
     if (state) timeseriesApi.getDatabase.mockResolvedValueOnce(summary(state, state === 'ready' ? { connection: CONNECTION } : {}))
 }
 
@@ -51,16 +50,14 @@ describe('data-farm-timeseries store', () => {
     it('starts empty', () => {
         const store = useDataFarmTimeseriesStore()
         expect(store.database).toBeNull()
-        expect(store.platform).toBeNull()
         expect(store.hydrated).toBe(false)
     })
 
-    it('loads the team database with its connection details and what the platform supports', async () => {
+    it('loads the team database with its connection details', async () => {
         const store = await loaded('ready')
         expect(timeseriesApi.listDatabases).toHaveBeenCalledWith('team-1')
         expect(timeseriesApi.getDatabase).toHaveBeenCalledWith('team-1', 'db-1')
         expect(store.database.connection).toEqual(CONNECTION)
-        expect(store.platform).toEqual(PLATFORM)
         expect(store.hydrated).toBe(true)
     })
 

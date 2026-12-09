@@ -1,13 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-import timeseriesApi, { type TimeseriesDatabase, type TimeseriesPlatform } from '@/api/timeseries'
+import timeseriesApi, { type TimeseriesDatabase } from '@/api/timeseries'
 import { useContextStore } from '@/stores/context.js'
 import type { TimeseriesDatabaseSummary } from '@/types'
 
 export const useDataFarmTimeseriesStore = defineStore('data-farm-timeseries', () => {
     const database = ref<TimeseriesDatabase | null>(null)
-    const platform = ref<TimeseriesPlatform | null>(null)
     const hydrated = ref(false)
 
     const teamId = () => useContextStore().team?.id as string
@@ -27,9 +26,8 @@ export const useDataFarmTimeseriesStore = defineStore('data-farm-timeseries', ()
     }
 
     async function loadDatabase (): Promise<void> {
-        const { databases, platform: loadedPlatform } = await timeseriesApi.listDatabases(teamId())
+        const { databases } = await timeseriesApi.listDatabases(teamId())
         const found = databases[0] ? await timeseriesApi.getDatabase(teamId(), databases[0].id) : null
-        platform.value = loadedPlatform
         database.value = found
         hydrated.value = true
     }
@@ -55,13 +53,11 @@ export const useDataFarmTimeseriesStore = defineStore('data-farm-timeseries', ()
 
     function reset () {
         database.value = null
-        platform.value = null
         hydrated.value = false
     }
 
     return {
         database,
-        platform,
         hydrated,
         loadDatabase,
         createDatabase,
