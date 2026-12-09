@@ -22,16 +22,6 @@ class TimeseriesError extends Error {
     }
 }
 
-/**
- * The major version in an image tag, or null when the tag is not a version
- * (`questdb/questdb:9.0.1` gives 9, `questdb/questdb:latest` gives null)
- */
-function imageMajor (image) {
-    const tag = String(image || '').split('/').pop().split('@')[0].split(':')[1]
-    const match = tag?.match(/^v?(\d+)(?:\.|$)/)
-    return match ? Number(match[1]) : null
-}
-
 class Timeseries {
     /**
      * @param {import('../../../forge').ForgeApplication} app
@@ -260,34 +250,6 @@ class Timeseries {
     }
 
     /**
-     * Moves a managed server to another image on the same data. Other major versions need
-     * `force`, since the data on disk can't be read back by an older major version.
-     */
-    async upgrade (database, image, { force } = {}) {
-        this.ensureReady(database)
-        image = image || this.image
-        if (!image) {
-            throw new TimeseriesError('invalid_request', 'No image given and no default image configured')
-        }
-        const previous = database.image || this.image
-        const from = imageMajor(previous)
-        const to = imageMajor(image)
-        if (force !== true && (from === null || to === null || from !== to)) {
-            throw new TimeseriesError('major_upgrade', `Upgrading from ${previous} to ${image} may change the major version, which needs a backup first. Repeat with force to continue`, 409)
-        }
-        await this.setState(database, 'provisioning', `Upgrading to ${image}`)
-        this.background(async () => {
-            try {
-                await this.containers.upgradeTimeseriesDatabase(database, image)
-                await this.setState(database, 'ready', null, { image })
-            } catch (err) {
-                await this.setState(database, 'error', err.message)
-            }
-        })
-        return database
-    }
-
-    /**
      * What the config endpoint returns to a team's instances and devices
      * @param {Object} team
      * @param {'internal'|'external'} audience only matters for the shared server
@@ -363,6 +325,5 @@ class Timeseries {
 
 module.exports = {
     Timeseries,
-    imageMajor,
     TimeseriesError
 }

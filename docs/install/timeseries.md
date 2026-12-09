@@ -17,7 +17,7 @@ This feature is in development and requires an Enterprise licence.
 
 FlowFuse can give each team its own [QuestDB](https://questdb.io/) server for time-series data. Node-RED instances and devices in the team find it automatically. See [Time-Series Database](../user/timeseries.md) for what team members see.
 
-This page is for the platform administrator. It covers enabling the feature, every setting, the prerequisites for Docker and Kubernetes, upgrades and what to do when a disk fills up.
+This page is for the platform administrator. It covers enabling the feature, every setting, the prerequisites for Docker and Kubernetes and what to do when a disk fills up.
 
 ## How it works
 
@@ -181,21 +181,6 @@ The chart creates the namespace (when `forge.timeseries.createNamespace` is true
 Each server has an Ingress that routes every path of its host to the Service. Instances and devices both connect through the public host name, so there is no NetworkPolicy and no namespace setting for the platform, the instances or the ingress controller. The per-team credentials are the boundary. The platform itself uses the in-cluster Service address, `http://ts-<team hash id>.<namespace>.svc:9000`, to wait for readiness.
 
 If you run the platform on Kubernetes without the Helm chart, the platform's service account needs create, get, list, update and delete on Deployments, Services, Secrets, PersistentVolumeClaims and Ingresses in the time-series namespace, read access to Pods.
-
-## Upgrading the QuestDB image
-
-Changing `timeseries.image` only affects servers created afterwards. Existing servers stay on the image they have, so one platform release never restarts every team's server. Platform administrators move a server with the upgrade endpoint:
-
-```bash
-curl -X POST https://forge.example.com/api/v1/teams/<team id>/timeseries/<id>/upgrade \
-     -H "Authorization: Bearer <token>" \
-     -H "Content-Type: application/json" \
-     -d '{ "image": "questdb/questdb:10.2.1" }'
-```
-
-If `image` is left out, the configured image is used. The response is `202`. The server restarts on the same data, so it is offline for a short time.
-
-QuestDB data written by one major version cannot always be read by an older one. FlowFuse compares the major version in the image tags, for example `10` in `questdb/questdb:10.2.0`. If the major version differs, or either tag has no version in it, such as `latest`, the request is refused with `409 major_upgrade`. Take a [backup](#backups) first, then repeat the request with `"force": true`.
 
 ## Backups
 

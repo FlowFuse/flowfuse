@@ -22,7 +22,7 @@ const files = {}
 
 /**
  * In-memory time-series servers. `options` holds failure switches for tests: `fail` makes
- * create fail, and `failUpgrade` does the same for upgrade.
+ * create fail.
  */
 const timeseriesState = {
     servers: {},
@@ -528,13 +528,6 @@ module.exports = {
     rotateTimeseriesCredentials: async (database, credentials) => {
         timeseriesState.calls.push(['rotateCredentials', database.Team.hashid.toLowerCase()])
         timeseriesState.servers[database.Team.hashid.toLowerCase()].credentials = credentials
-    },
-    upgradeTimeseriesDatabase: async (database, image) => {
-        timeseriesState.calls.push(['upgrade', database.Team.hashid.toLowerCase(), image])
-        if (timeseriesState.options.failUpgrade) {
-            throw new Error('stub upgrade failure')
-        }
-        timeseriesState.servers[database.Team.hashid.toLowerCase()].image = image
     },
     listTimeseriesDatabases: async () => Object.keys(timeseriesState.servers),
     getTimeseriesDatabaseState: async (database) => {

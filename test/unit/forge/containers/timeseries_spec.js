@@ -10,7 +10,6 @@ const methods = {
     suspendTimeseriesDatabase: [{ id: 1 }],
     resumeTimeseriesDatabase: [{ id: 1 }],
     rotateTimeseriesCredentials: [{ id: 1 }, { username: 'u', password: 'p' }],
-    upgradeTimeseriesDatabase: [{ id: 1 }, 'questdb/questdb:10.2.0'],
     listTimeseriesDatabases: [],
     getTimeseriesDatabaseState: [{ id: 1 }]
 }

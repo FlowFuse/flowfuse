@@ -6,7 +6,6 @@ const setup = require('../../setup')
 const FF_UTIL = require('flowforge-test-utils')
 const { Roles } = FF_UTIL.require('forge/lib/roles')
 const stubContainers = FF_UTIL.require('forge/containers/stub/index.js')
-const { imageMajor } = FF_UTIL.require('forge/ee/lib/timeseries/wrapper.js')
 
 const stubDriver = { state: stubContainers.timeseriesState }
 
@@ -91,7 +90,6 @@ describe('Timeseries API', function () {
     afterEach(async function () {
         await removeAll()
         stubDriver.state.options.fail = false
-        stubDriver.state.options.failUpgrade = false
         stubDriver.state.servers = {}
         await app.team.reload()
         if (app.team.suspended) {
@@ -373,86 +371,6 @@ describe('Timeseries API', function () {
             const response = await inject('POST', `/${row.hashid}/resume`, 'bob')
             response.statusCode.should.equal(409)
             response.json().code.should.equal('team_suspended')
-        })
-    })
-
-    describe('image upgrade', function () {
-        it('reads the major version from the tag', function () {
-            imageMajor('questdb/questdb:9.0.1').should.equal(9)
-            imageMajor('registry.example.com:5000/questdb/questdb:10.1').should.equal(10)
-            imageMajor('questdb/questdb:v8').should.equal(8)
-            should(imageMajor('questdb/questdb:latest')).be.null()
-            should(imageMajor('questdb/questdb')).be.null()
-            should(imageMajor(undefined)).be.null()
-        })
-
-        it('is for administrators only', async function () {
-            const row = await createReady()
-            ;(await inject('POST', `/${row.hashid}/upgrade`, 'bob', {})).statusCode.should.equal(403)
-        })
-
-        it('moves a ready server to a newer image of the same major version', async function () {
-            const row = await createReady()
-            const response = await inject('POST', `/${row.hashid}/upgrade`, 'alice', { image: 'questdb/questdb:9.0.2' })
-            response.statusCode.should.equal(202)
-            response.json().state.should.equal('provisioning')
-            await app.timeseries.settle()
-            await row.reload()
-            row.state.should.equal('ready')
-            row.image.should.equal('questdb/questdb:9.0.2')
-            stubDriver.state.calls.should.containEql(['upgrade', serverId(), 'questdb/questdb:9.0.2'])
-            ;(await auditEvents()).should.containEql('team.timeseries.upgraded')
-        })
-
-        it('defaults to the configured image', async function () {
-            const row = await createReady()
-            row.image = 'questdb/questdb:9.0.0'
-            await row.save()
-            ;(await inject('POST', `/${row.hashid}/upgrade`, 'alice', {})).statusCode.should.equal(202)
-            await app.timeseries.settle()
-            await row.reload()
-            row.image.should.equal('questdb/questdb:9.0.1')
-        })
-
-        it('refuses another major version unless forced', async function () {
-            const row = await createReady()
-            const refused = await inject('POST', `/${row.hashid}/upgrade`, 'alice', { image: 'questdb/questdb:10.0.0' })
-            refused.statusCode.should.equal(409)
-            refused.json().code.should.equal('major_upgrade')
-            await row.reload()
-            row.state.should.equal('ready')
-            row.image.should.equal('questdb/questdb:9.0.1')
-
-            const forced = await inject('POST', `/${row.hashid}/upgrade`, 'alice', { image: 'questdb/questdb:10.0.0', force: true })
-            forced.statusCode.should.equal(202)
-            await app.timeseries.settle()
-            await row.reload()
-            row.image.should.equal('questdb/questdb:10.0.0')
-        })
-
-        it('needs force for a tag it cannot read', async function () {
-            const row = await createReady()
-            const refused = await inject('POST', `/${row.hashid}/upgrade`, 'alice', { image: 'questdb/questdb:latest' })
-            refused.statusCode.should.equal(409)
-            refused.json().code.should.equal('major_upgrade')
-        })
-
-        it('marks the server as errored and keeps the recorded image when the driver fails', async function () {
-            const row = await createReady()
-            stubDriver.state.options.failUpgrade = true
-            ;(await inject('POST', `/${row.hashid}/upgrade`, 'alice', { image: 'questdb/questdb:9.0.2' })).statusCode.should.equal(202)
-            await app.timeseries.settle()
-            await row.reload()
-            row.state.should.equal('error')
-            row.stateDetail.should.match(/stub upgrade failure/)
-            row.image.should.equal('questdb/questdb:9.0.1')
-        })
-
-        it('only upgrades ready managed servers', async function () {
-            const row = await createReady()
-            await app.timeseries.suspendTeam(TestObjects.team, 'trial_ended')
-            ;(await inject('POST', `/${row.hashid}/upgrade`, 'alice', {})).statusCode.should.equal(409)
-            await app.timeseries.settle()
         })
     })
 
