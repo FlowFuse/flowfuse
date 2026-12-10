@@ -297,9 +297,9 @@ describe('buildFeatureChecks', () => {
     })
 
     describe('posthogKey', () => {
-        // isMcpThirdPartyFeatureEnabled -> platform+team+ai deps, posthogKey 'MCP_THIRD_PARTY'
-        const fullyEnabledState = platformState({ features: { mcpThirdParty: true, ai: true } })
-        const fullyEnabledTeam = team({ features: { mcpThirdParty: true, ai: true } })
+        // isJsonSchemasFeatureEnabled -> platformKey/teamKey 'schemas', posthogKey 'JSON_SCHEMAS'
+        const fullyEnabledState = platformState({ features: { schemas: true } })
+        const fullyEnabledTeam = team({ features: { schemas: true } })
 
         afterEach(() => {
             delete window.posthog
@@ -312,42 +312,64 @@ describe('buildFeatureChecks', () => {
 
             test('the flag value overrides a false platform/team result', () => {
                 const checks = buildFeatureChecks(
-                    platformState({ posthogFlags: { MCP_THIRD_PARTY: true } }),
+                    platformState({ posthogFlags: { JSON_SCHEMAS: true } }),
                     team()
                 )
-                expect(checks.isMcpThirdPartyFeatureEnabled).toBe(true)
+                expect(checks.isJsonSchemasFeatureEnabled).toBe(true)
             })
 
             test('a false flag overrides an otherwise-enabled platform/team result', () => {
                 const checks = buildFeatureChecks(
-                    platformState({ features: { mcpThirdParty: true, ai: true }, posthogFlags: { MCP_THIRD_PARTY: false } }),
+                    platformState({ features: { schemas: true }, posthogFlags: { JSON_SCHEMAS: false } }),
                     fullyEnabledTeam
                 )
-                expect(checks.isMcpThirdPartyFeatureEnabled).toBe(false)
+                expect(checks.isJsonSchemasFeatureEnabled).toBe(false)
             })
 
             test('a missing flag resolves to false', () => {
                 const checks = buildFeatureChecks(fullyEnabledState, fullyEnabledTeam)
-                expect(checks.isMcpThirdPartyFeatureEnabled).toBe(false)
+                expect(checks.isJsonSchemasFeatureEnabled).toBe(false)
             })
         })
 
         describe('when PostHog is unavailable', () => {
             test('falls back to the enabled platform/team result, ignoring the flag', () => {
                 const checks = buildFeatureChecks(
-                    platformState({ features: { mcpThirdParty: true, ai: true }, posthogFlags: { MCP_THIRD_PARTY: false } }),
+                    platformState({ features: { schemas: true }, posthogFlags: { JSON_SCHEMAS: false } }),
                     fullyEnabledTeam
                 )
-                expect(checks.isMcpThirdPartyFeatureEnabled).toBe(true)
+                expect(checks.isJsonSchemasFeatureEnabled).toBe(true)
             })
 
             test('falls back to the disabled platform/team result', () => {
                 const checks = buildFeatureChecks(
-                    platformState({ features: { mcpThirdParty: true }, posthogFlags: { MCP_THIRD_PARTY: true } }),
+                    platformState({ posthogFlags: { JSON_SCHEMAS: true } }),
                     fullyEnabledTeam
                 )
-                expect(checks.isMcpThirdPartyFeatureEnabled).toBe(false)
+                expect(checks.isJsonSchemasFeatureEnabled).toBe(false)
             })
+        })
+    })
+
+    describe('isMcpThirdPartyFeatureEnabled', () => {
+        const enabledState = platformState({ features: { mcpThirdParty: true, ai: true } })
+
+        afterEach(() => {
+            delete window.posthog
+        })
+
+        test('ignores PostHog and follows the platform/team result', () => {
+            window.posthog = {}
+            expect(buildFeatureChecks(enabledState, team()).isMcpThirdPartyFeatureEnabled).toBe(true)
+        })
+
+        test('stays off when the team opts out, even with PostHog available', () => {
+            window.posthog = {}
+            const checks = buildFeatureChecks(
+                platformState({ features: { mcpThirdParty: true, ai: true }, posthogFlags: { MCP_THIRD_PARTY: true } }),
+                team({ teamFeatures: { mcpThirdParty: false } })
+            )
+            expect(checks.isMcpThirdPartyFeatureEnabled).toBe(false)
         })
     })
 
