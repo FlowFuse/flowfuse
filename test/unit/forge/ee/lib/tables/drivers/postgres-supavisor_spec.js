@@ -373,7 +373,7 @@ describe('Tables: Postgres Supavisor Driver', function () {
     })
 
     describe('getTable', function () {
-        it('should return mapped columns if found', async function () {
+        it('should return mapped columns, with the primary key marked, if found', async function () {
             const team = { id: 1, hashid: 't1hash' }
             const dbObj = { TeamId: 1 }
             app.db.models.Table.byId.resolves(dbObj)
@@ -381,29 +381,32 @@ describe('Tables: Postgres Supavisor Driver', function () {
             const query = sinon.stub()
             query.onFirstCall().resolves({ rows: [{ schemaname: 'public' }] })
             query.onSecondCall().resolves({ rows: [{ column_name: 'id', udt_name: 'int4', is_nullable: 'NO', column_default: null, is_generated: 'NEVER' }] })
+            query.onThirdCall().resolves({ rows: [{ attname: 'id' }] })
             pgClients[team.hashid] = {
                 connect: sinon.stub().resolves(),
                 query,
                 end: sinon.stub().resolves()
             }
             const result = await driver.getTable(team, team.hashid, 'table1')
-            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false }])
+            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false, primaryKey: true }])
             query.secondCall.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1 AND table_schema = $2', ['table1', 'public']).should.be.true()
+            query.thirdCall.args[1].should.eql(['"public"."table1"'])
         })
         it('should use the given schemaName without looking it up', async function () {
             const team = { id: 1, hashid: 't1hash' }
             const dbObj = { TeamId: 1 }
             app.db.models.Table.byId.resolves(dbObj)
             await driver.init(app, options)
-            const query = sinon.stub().resolves({ rows: [{ column_name: 'id', udt_name: 'int4', is_nullable: 'NO', column_default: null, is_generated: 'NEVER' }] })
+            const query = sinon.stub().resolves({ rows: [] })
+            query.onFirstCall().resolves({ rows: [{ column_name: 'id', udt_name: 'int4', is_nullable: 'NO', column_default: null, is_generated: 'NEVER' }] })
             pgClients[team.hashid] = {
                 connect: sinon.stub().resolves(),
                 query,
                 end: sinon.stub().resolves()
             }
             const result = await driver.getTable(team, team.hashid, 'table1', 'reports')
-            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false }])
-            query.calledOnce.should.be.true()
+            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false, primaryKey: false }])
+            query.calledTwice.should.be.true()
             query.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1 AND table_schema = $2', ['table1', 'reports']).should.be.true()
         })
         it('should query without a schema qualifier when the table\'s schema cannot be resolved', async function () {
@@ -414,13 +417,14 @@ describe('Tables: Postgres Supavisor Driver', function () {
             const query = sinon.stub()
             query.onFirstCall().resolves({ rows: [] })
             query.onSecondCall().resolves({ rows: [{ column_name: 'id', udt_name: 'int4', is_nullable: 'NO', column_default: null, is_generated: 'NEVER' }] })
+            query.onThirdCall().resolves({ rows: [] })
             pgClients[team.hashid] = {
                 connect: sinon.stub().resolves(),
                 query,
                 end: sinon.stub().resolves()
             }
             const result = await driver.getTable(team, team.hashid, 'table1')
-            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false }])
+            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false, primaryKey: false }])
             query.secondCall.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1', ['table1']).should.be.true()
         })
         it('should throw if table is not found', async function () {
@@ -497,6 +501,61 @@ describe('Tables: Postgres Supavisor Driver', function () {
             await driver.init(app, options)
             await driver.getTableData(team, team.hashid, 'table1', { limit: 5 })
             query.calledWith('SELECT * FROM "public"."table1" ORDER BY "line", "machine" LIMIT $1 OFFSET $2', [5, 0]).should.be.true()
+        })
+        it('should cancel the query in the database when the request is given up on', async function () {
+            const query = setup()
+            pgClients[team.hashid].processID = 4242
+            const controller = new AbortController()
+            // the rows are still being read when the request is given up on, and the read fails once it is cancelled
+            query.withArgs(rowsQuery).callsFake(async () => {
+                controller.abort()
+                await new Promise(resolve => setImmediate(resolve))
+                throw new Error('canceling statement due to user request')
+            })
+            await driver.init(app, options)
+            await driver.getTableData(team, team.hashid, 'table1', {}, undefined, controller.signal).should.be.rejectedWith(/canceling statement/)
+            query.calledWith('SELECT pg_cancel_backend($1)', [4242]).should.be.true()
+        })
+        it('should not read a table for a request given up on before the database was reached', async function () {
+            const query = setup()
+            const controller = new AbortController()
+            pgClients[team.hashid].connect.callsFake(async () => controller.abort())
+            await driver.init(app, options)
+            await driver.getTableData(team, team.hashid, 'table1', {}, undefined, controller.signal).should.be.rejected()
+            query.calledWith(countQuery).should.be.false()
+            query.calledWith(rowsQuery).should.be.false()
+        })
+        it('should not read the rows for a request given up on while they were being counted', async function () {
+            const query = setup({ total: 42 })
+            const controller = new AbortController()
+            // the count ends before the cancel reaches it, so it is not the count that fails
+            query.withArgs(countQuery).callsFake(async () => {
+                controller.abort()
+                return { rows: [{ total: 42 }] }
+            })
+            await driver.init(app, options)
+            await driver.getTableData(team, team.hashid, 'table1', {}, undefined, controller.signal).should.be.rejected()
+            query.calledWith(rowsQuery).should.be.false()
+        })
+        it('should not count the rows for a request given up on while the table was being looked up', async function () {
+            const query = setup()
+            const controller = new AbortController()
+            query.withArgs(pkQuery).callsFake(async () => {
+                controller.abort()
+                return { rows: [{ attname: 'id' }] }
+            })
+            await driver.init(app, options)
+            await driver.getTableData(team, team.hashid, 'table1', {}, undefined, controller.signal).should.be.rejected()
+            query.calledWith(countQuery).should.be.false()
+        })
+        it('should cancel nothing once the rows have been read', async function () {
+            const query = setup()
+            const controller = new AbortController()
+            await driver.init(app, options)
+            await driver.getTableData(team, team.hashid, 'table1', {}, undefined, controller.signal)
+            controller.abort()
+            await new Promise(resolve => setImmediate(resolve))
+            query.calledWith('SELECT pg_cancel_backend($1)').should.be.false()
         })
         it('should read the rows as they are stored, without sorting them, when the table has no primary key', async function () {
             const query = setup({ primaryKey: [], total: 42 })

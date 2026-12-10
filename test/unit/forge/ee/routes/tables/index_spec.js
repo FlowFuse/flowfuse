@@ -340,6 +340,45 @@ describe('Tables API', function () {
         }
     })
 
+    it('Create a table with a primary key', async function () {
+        const keyed = [{ name: 'id', type: 'bigserial', primaryKey: true }, { name: 'label', type: 'text', nullable: true }]
+        const spy = sinon.spy(app.tables, 'createTable')
+        const response = await createTable({ name: 'keyed', columns: keyed })
+        spy.restore()
+        response.statusCode.should.equal(201)
+        spy.firstCall.args[3].should.eql(keyed)
+    })
+
+    it('Fail to create a table with more than one primary key column', async function () {
+        const spy = sinon.spy(app.tables, 'createTable')
+        const response = await createTable({ name: 'twokeys', columns: [{ name: 'a', type: 'bigint', primaryKey: true }, { name: 'b', type: 'bigint', primaryKey: true }] })
+        spy.restore()
+        response.statusCode.should.equal(400)
+        response.json().should.eql({ code: 'invalid_primary_key', error: 'Only one primary key column is supported when creating a table for now' })
+        spy.called.should.be.false()
+    })
+
+    it('Fail to create a table whose primary key column allows null', async function () {
+        const spy = sinon.spy(app.tables, 'createTable')
+        const response = await createTable({ name: 'nullkey', columns: [{ name: 'id', type: 'bigint', primaryKey: true, nullable: true }] })
+        spy.restore()
+        response.statusCode.should.equal(400)
+        response.json().should.eql({ code: 'invalid_primary_key', error: 'Primary key column "id" cannot allow null' })
+        spy.called.should.be.false()
+    })
+
+    it('Ignores the primary key of a column that has no type, as that column is never created', async function () {
+        const columns = [
+            { name: 'dropped', type: '', primaryKey: true, nullable: true },
+            { name: 'id', type: 'bigint', primaryKey: true }
+        ]
+        const spy = sinon.spy(app.tables, 'createTable')
+        const response = await createTable({ name: 'typelesskey', columns })
+        spy.restore()
+        response.statusCode.should.equal(201)
+        spy.firstCall.args[3].should.eql(columns)
+    })
+
     it('Create a table with numeric defaults the driver can already use', async function () {
         // parseInt/parseFloat accept a leading number, so these work today and must keep working
         const spy = sinon.spy(app.tables, 'createTable')
@@ -414,7 +453,7 @@ describe('Tables API', function () {
         }
         const body = resolve(spec.paths['/api/v1/teams/{teamId}/databases/{databaseId}/tables'].post.requestBody.content['application/json'].schema)
         const column = resolve(resolve(body.properties.columns).items)
-        Object.keys(column.properties).should.eql(['name', 'type', 'nullable', 'default'])
+        Object.keys(column.properties).should.eql(['name', 'type', 'nullable', 'default', 'primaryKey'])
     })
 
     it('Still accepts columns that carry generated and maxLength, such as a copied table schema', async function () {

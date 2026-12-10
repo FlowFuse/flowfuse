@@ -691,7 +691,7 @@ module.exports = async function (app) {
         if (!Array.isArray(body)) {
             body = [body]
         }
-        body.forEach(async topicInfo => {
+        for (const topicInfo of body) {
             if (topicInfo.topic) {
                 const topicObj = {
                     topic: topicInfo.topic,
@@ -718,7 +718,7 @@ module.exports = async function (app) {
                     // return
                 }
             }
-        })
+        }
         reply.status(201).send({})
     })
 

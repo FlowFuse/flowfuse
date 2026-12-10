@@ -173,30 +173,7 @@ module.exports = {
                     const schemaRes = await teamClient.query('SELECT "schemaname" FROM "pg_catalog"."pg_tables" WHERE "tablename" = $1 AND "schemaname" != \'pg_catalog\' AND "schemaname" != \'information_schema\' LIMIT 1', [table])
                     resolvedSchema = schemaRes.rows[0]?.schemaname
                 }
-                let query = 'SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1'
-                const params = [table]
-                if (resolvedSchema) {
-                    query += ' AND table_schema = $2'
-                    params.push(resolvedSchema)
-                }
-                const res = await teamClient.query(query, params)
-                if (res.rows && res.rows.length > 0) {
-                    return res.rows.map(row => {
-                        const col = {
-                            name: row.column_name,
-                            type: row.udt_name,
-                            nullable: row.is_nullable === 'YES',
-                            default: row.column_default,
-                            generated: row.is_generated === 'ALWAYS'
-                        }
-                        if (row.character_maximum_length) {
-                            col.maxLength = row.character_maximum_length
-                        }
-                        return col
-                    })
-                } else {
-                    return null
-                }
+                return await libPg.getTableColumns(teamClient, { schema: resolvedSchema, tableName: table })
             } finally {
                 teamClient.end()
             }
@@ -205,27 +182,32 @@ module.exports = {
             throw new Error(`Failed to retrieve table ${table} for team ${team.hashid}: ${err.message}`)
         }
     },
-    getTableData: async function (team, database, table, pagination, schemaName) {
+    getTableData: async function (team, database, table, pagination, schemaName, signal) {
         const databaseExists = await this._app.db.models.Table.byId(team.id, database)
         if (!databaseExists || databaseExists.TeamId !== team.id) {
             throw new Error(`Database ${database} for team ${team.hashid} does not exist`)
         }
         try {
-            const teamClient = libPg.newClient({ ...this._options.database, database: team.hashid, types: libPg.tableDataTypes })
+            const databaseOptions = { ...this._options.database, database: team.hashid }
+            const teamClient = libPg.newClient({ ...databaseOptions, types: libPg.tableDataTypes })
+            const stopCancelling = libPg.cancelOnAbort(teamClient, signal, databaseOptions)
             try {
                 await teamClient.connect()
+                signal?.throwIfAborted()
                 let resolvedSchema = schemaName
                 if (!resolvedSchema) {
                     const schemaRes = await teamClient.query('SELECT "schemaname" FROM "pg_catalog"."pg_tables" WHERE "tablename" = $1 AND "schemaname" != \'pg_catalog\' AND "schemaname" != \'information_schema\' LIMIT 1', [table])
                     resolvedSchema = schemaRes.rows[0]?.schemaname
                 }
-                const escapedTable = libPg.pg.escapeIdentifier(table)
-                const qualifiedTable = resolvedSchema ? `${libPg.pg.escapeIdentifier(resolvedSchema)}.${escapedTable}` : escapedTable
-                return await libPg.getTableDataPage(teamClient, qualifiedTable, pagination)
+                return await libPg.getTableDataPage(teamClient, { schema: resolvedSchema, tableName: table }, pagination, signal)
             } finally {
+                stopCancelling()
                 teamClient.end()
             }
         } catch (err) {
+            if (signal?.aborted) {
+                throw err
+            }
             // a mistake in the request, which the route reports as it is
             if (err.statusCode === 400) {
                 throw err
@@ -272,44 +254,7 @@ module.exports = {
             try {
                 await teamClient.connect()
                 const escapedSchema = libPg.pg.escapeIdentifier(schemaName)
-                let query = `CREATE TABLE IF NOT EXISTS ${escapedSchema}.${libPg.pg.escapeIdentifier(tableName)} (\n`
-                for (const [i, col] of columns.entries()) {
-                    if (col.name.length === 0 || col.type.length === 0) {
-                        continue
-                    }
-                    let column = `${libPg.pg.escapeIdentifier(col.name)} `
-                    if (['bigint', 'bigserial', 'boolean', 'date', 'timestamptz', 'real', 'double precision', 'text'].includes(col.type)) {
-                        column += `${col.type} `
-                    } else {
-                        throw new Error('Unsupported column type')
-                    }
-                    column += `${col.nullable ? '' : 'NOT NULL'} `
-                    if (col.default) {
-                        if (typeof col.default === 'string' && col.type === 'text') {
-                            column += `DEFAULT ${libPg.pg.escapeLiteral(col.default)}`
-                        } else if (col.type === 'bigint') {
-                            column += `DEFAULT ${parseInt(col.default)}`
-                        } else if (['real', 'double precision'].includes(col.type)) {
-                            column += `DEFAULT ${parseFloat(col.default)}`
-                        } else if (col.type === 'boolean') {
-                            column += `DEFAULT ${col.default === 'true'}`
-                        } else if (col.type === 'timestamptz') {
-                            column += 'DEFAULT NOW()'
-                        } else if (col.type === 'date') {
-                            // CURRENT_DATE defaults to the day each row is inserted, anything else is a literal date
-                            column += col.default === 'CURRENT_DATE' ? 'DEFAULT CURRENT_DATE' : `DEFAULT ${libPg.pg.escapeLiteral(col.default)}`
-                        }
-                    }
-                    if (i + 1 !== columns.length) {
-                        query += column + ',\n'
-                    } else {
-                        query += column + '\n'
-                    }
-                }
-                if (query.endsWith(' ,\n')) {
-                    query = query.replace(/ ,\n$/, '\n')
-                }
-                query += ')'
+                const query = libPg.createTableQuery({ schema: schemaName, tableName }, columns)
                 await teamClient.query('BEGIN')
                 try {
                     if (schemaName !== 'public') {

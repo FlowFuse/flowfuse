@@ -116,7 +116,7 @@ module.exports = [
         name: 'platform_get_database_table',
         title: 'Get Database Table',
         description: `FlowFuse platform automation tool:
-            Gets the schema definition of a single table in a FlowFuse Tables database (column names, types, and constraints).
+            Gets the schema definition of a single table in a FlowFuse Tables database (column names, types, and constraints). primaryKey is true on each column that is part of the table's primary key.
             schemaName is required, since the same table name can exist in more than one schema; get it from platform_list_database_tables.
             Use platform_query_database_table_data to read row data instead.`,
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -159,7 +159,8 @@ module.exports = [
         description: `FlowFuse platform automation tool:
             Reads the row data of a table in a FlowFuse Tables database. There are no column-filter parameters; this returns rows as stored.
             Rows come back one page at a time, ordered by the primary key (or by physical row order when the table has none). Use page and limit to move through the table. Without a primary key, rows updated while you page can show up twice or be missed.
-            count and meta.total are the total number of rows in the table, not the number returned; meta.pageCount is the number of pages at the current limit.
+            count and meta.total are the number of rows in the table, not the number returned; meta.pageCount is the number of pages at the current limit.
+            Rows are only counted up to 10000. For a bigger table capped is true, count and meta.total are 10000 rather than the real total, and only those first 10000 rows can be paged through: a page past them comes back empty.
             Values are as stored: a date is YYYY-MM-DD, a timestamp without a time zone is Postgres text starting 'YYYY-MM-DD HH:MM:SS' with no zone applied (it can carry fractional seconds or a BC suffix), a timestamp with a time zone is an ISO 8601 UTC string, and intervals and geometric types are Postgres text.
             Large integers and numeric values are strings so no precision is lost, NaN and Infinity are the strings 'NaN', 'Infinity' and '-Infinity', a date or timestamp of infinity is the string 'infinity' or '-infinity', and a bytea value is { bytes, hex } with its size and the hex of its first 32 bytes, not its full content.
             schemaName is required, since the same table name can exist in more than one schema; get it from platform_list_database_tables.
@@ -175,6 +176,7 @@ module.exports = [
         },
         outputSchema: {
             count: countSchema,
+            capped: z.boolean().optional().describe('True when the table has more rows than were counted'),
             rows: z.array(recordSchema),
             meta: recordSchema
         },
@@ -198,6 +200,7 @@ module.exports = [
         title: 'Create Database Table',
         description: `FlowFuse platform automation tool:
             Creates a new table in a FlowFuse Tables database.
+            Set primaryKey on one column to make it the table's primary key. A table has no primary key otherwise, not even with a bigserial column.
             Fails with 409 if a table of that name already exists in the same schema.`,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         inputSchema: {
@@ -209,7 +212,8 @@ module.exports = [
                 name: z.string().min(1).describe('Column name'),
                 type: z.enum(['bigint', 'bigserial', 'boolean', 'date', 'timestamptz', 'real', 'double precision', 'text']).describe('Column data type'),
                 nullable: z.boolean().optional().describe('Whether the column allows NULL. Defaults to NOT NULL when omitted'),
-                default: z.string().nullable().optional().describe('Default value, or null for none. For a date column, a date such as 2026-01-01, or CURRENT_DATE to default to the day each row is inserted')
+                default: z.string().nullable().optional().describe('Default value, or null for none. For a date column, a date such as 2026-01-01, or CURRENT_DATE to default to the day each row is inserted'),
+                primaryKey: z.boolean().optional().describe('Makes this column the primary key of the table. Only one column can be, and it cannot allow null')
             })).min(1).describe('Column definitions for the new table')
         },
         outputSchema: {

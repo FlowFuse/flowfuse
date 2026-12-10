@@ -31,6 +31,38 @@ async function dropTeamDatabase (adminClient, hashid) {
     await adminClient.query(`DROP USER IF EXISTS ${pg.escapeIdentifier(hashid)}`)
     await adminClient.query(`DROP ROLE IF EXISTS ${pg.escapeIdentifier(hashid + '-role')}`)
 }
+
+/**
+ * Cancels whatever query a client is running once the signal aborts, so that a read nobody is
+ * waiting for any more stops using the database rather than running to its end.
+ *
+ * Closing the client's connection is not enough: Postgres only notices that when it comes to send
+ * the result. So a second, short lived connection asks Postgres to cancel the first one's query,
+ * which then fails with "canceling statement due to user request".
+ * @param {pg.Client} client - The client whose query is to be cancelled
+ * @param {AbortSignal} [signal] - Aborts when the work is no longer wanted. Nothing is done without one
+ * @param {pg.ClientConfig} databaseOptions - Options to connect to the same database as the client
+ * @returns {Function} to be called once the client is finished with, so nothing is cancelled after that
+ */
+function cancelOnAbort (client, signal, databaseOptions) {
+    if (!signal) {
+        return () => {}
+    }
+    const cancel = async () => {
+        const canceller = newClient(databaseOptions)
+        try {
+            await canceller.connect()
+            await canceller.query('SELECT pg_cancel_backend($1)', [client.processID])
+        } catch (err) {
+            // the query carries on until it ends or times out, as it did before it could be cancelled
+        } finally {
+            canceller.end().catch(() => {})
+        }
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    return () => signal.removeEventListener('abort', cancel)
+}
+
 // How many bytes of a binary value are sent as its preview
 const BINARY_PREVIEW_BYTES = 32
 
@@ -91,6 +123,113 @@ const tableDataTypes = {
 }
 
 /**
+ * The name of a table as it goes into a query: escaped, with its schema in front when it has one.
+ * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema
+ * @returns {string} the escaped, schema qualified table name
+ */
+function qualifiedTableName ({ schema, tableName }) {
+    const escapedName = pg.escapeIdentifier(tableName)
+    return schema ? `${pg.escapeIdentifier(schema)}.${escapedName}` : escapedName
+}
+
+/**
+ * The CREATE TABLE statement for a new table, built from the columns the API was given.
+ * Every Postgres driver creates its tables with this, so a column means the same whichever one is in use.
+ * @param {{ schema: string, tableName: string }} table - The plain, unescaped names of the table and its schema
+ * @param {Array<{ name: string, type: string, nullable?: boolean, default?: string, primaryKey?: boolean }>} columns - The
+ * table's columns. One with no name or no type is left out. Those marked primaryKey make up the table's primary key
+ * @returns {string} the statement, with every name and default value escaped
+ * @throws when a column has a type that tables cannot be created with
+ */
+function createTableQuery (table, columns) {
+    const definitions = []
+    const primaryKey = []
+    for (const col of columns) {
+        if (col.name.length === 0 || col.type.length === 0) {
+            continue
+        }
+        let column = `${pg.escapeIdentifier(col.name)} `
+        if (['bigint', 'bigserial', 'boolean', 'date', 'timestamptz', 'real', 'double precision', 'text'].includes(col.type)) {
+            column += `${col.type} `
+        } else {
+            throw new Error('Unsupported column type')
+        }
+        column += `${col.nullable ? '' : 'NOT NULL'} `
+        if (col.default) {
+            if (typeof col.default === 'string' && col.type === 'text') {
+                column += `DEFAULT ${pg.escapeLiteral(col.default)}`
+            } else if (col.type === 'bigint') {
+                column += `DEFAULT ${parseInt(col.default)}`
+            } else if (['real', 'double precision'].includes(col.type)) {
+                column += `DEFAULT ${parseFloat(col.default)}`
+            } else if (col.type === 'boolean') {
+                column += `DEFAULT ${col.default === 'true'}`
+            } else if (col.type === 'timestamptz') {
+                column += 'DEFAULT NOW()'
+            } else if (col.type === 'date') {
+                // CURRENT_DATE defaults to the day each row is inserted, anything else is a literal date
+                column += col.default === 'CURRENT_DATE' ? 'DEFAULT CURRENT_DATE' : `DEFAULT ${pg.escapeLiteral(col.default)}`
+            }
+        }
+        definitions.push(column)
+        if (col.primaryKey) {
+            primaryKey.push(pg.escapeIdentifier(col.name))
+        }
+    }
+    // The key is its own line rather than part of a column, so that it can span more than one column
+    if (primaryKey.length > 0) {
+        definitions.push(`PRIMARY KEY (${primaryKey.join(', ')})`)
+    }
+    return `CREATE TABLE IF NOT EXISTS ${qualifiedTableName(table)} (\n${definitions.join(',\n')}${definitions.length > 0 ? '\n' : ''})`
+}
+
+/**
+ * The columns of a table's primary key, in the order the key has them.
+ * @param {pg.Client} client - Client connected to the team database
+ * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema
+ * @returns {Promise<string[]>} the column names, none when the table has no primary key or cannot be found
+ */
+async function getPrimaryKey (client, table) {
+    const res = await client.query('SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indrelid = to_regclass($1) AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum)', [qualifiedTableName(table)])
+    return res.rows.map(row => row.attname)
+}
+
+/**
+ * The columns of a table as the API describes them.
+ * @param {pg.Client} client - Client connected to the team database
+ * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema.
+ * With no schema, the columns of every table of that name are returned
+ * @returns {Promise<Array|null>} the columns, or null when there is no such table
+ */
+async function getTableColumns (client, table) {
+    let query = 'SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1'
+    const params = [table.tableName]
+    if (table.schema) {
+        query += ' AND table_schema = $2'
+        params.push(table.schema)
+    }
+    const res = await client.query(query, params)
+    if (!res.rows || res.rows.length === 0) {
+        return null
+    }
+    const primaryKey = await getPrimaryKey(client, table)
+    return res.rows.map(row => {
+        const col = {
+            name: row.column_name,
+            type: row.udt_name,
+            nullable: row.is_nullable === 'YES',
+            default: row.column_default,
+            generated: row.is_generated === 'ALWAYS',
+            primaryKey: primaryKey.includes(row.column_name)
+        }
+        if (row.character_maximum_length) {
+            col.maxLength = row.character_maximum_length
+        }
+        return col
+    })
+}
+
+/**
  * Reads rows of a table that has no primary key, in the order they are physically stored.
  *
  * `ORDER BY ctid` gives that order too, but Postgres has no index on ctid, so it reads and sorts the
@@ -100,16 +239,16 @@ const tableDataTypes = {
  * the only things that would change it: starting part way through the table to join a scan already
  * in progress, and splitting the read across parallel workers. Both are set for this transaction only.
  * @param {pg.Client} client - Client connected to the team database
- * @param {string} qualifiedTable - The escaped, schema qualified table name
+ * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema
  * @param {number} limit - How many rows to read
  * @param {number} offset - How many rows to skip first
  */
-async function getRowsInPhysicalOrder (client, qualifiedTable, limit, offset) {
+async function getRowsInPhysicalOrder (client, table, limit, offset) {
     await client.query('BEGIN')
     try {
         await client.query('SET LOCAL synchronize_seqscans = off')
         await client.query('SET LOCAL max_parallel_workers_per_gather = 0')
-        return (await client.query(`SELECT * FROM ${qualifiedTable} LIMIT $1 OFFSET $2`, [limit, offset])).rows
+        return (await client.query(`SELECT * FROM ${qualifiedTableName(table)} LIMIT $1 OFFSET $2`, [limit, offset])).rows
     } finally {
         // nothing was written, so there is nothing to commit
         await client.query('ROLLBACK')
@@ -158,18 +297,20 @@ function invalidSortError (message) {
  * capped table can only be sorted by the first column of its primary key, whose index already
  * holds the rows in that order.
  * @param {pg.Client} client - Client connected to the team database
- * @param {string} qualifiedTable - The escaped, schema qualified table name
+ * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema
  * @param {{ page?: number, limit?: number, sort?: string, dir?: 'asc'|'desc' }} pagination - 1 based
  * page number and page size, and the column to sort by with its direction (ascending by default)
+ * @param {AbortSignal} [signal] - Aborts when the rows are no longer wanted. A query that is running is cancelled
+ * by cancelOnAbort, and the checks here stop the next one from starting when the cancel came between two of them
  * @throws an invalid sort error (see invalidSortError) when the column does not exist, cannot be put in order,
  * or the table is too big to be sorted by it
  */
-async function getTableDataPage (client, qualifiedTable, pagination = {}) {
+async function getTableDataPage (client, table, pagination = {}, signal) {
+    const qualifiedTable = qualifiedTableName(table)
     const pageSize = Math.min(Math.max(parseInt(pagination.limit) || DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE)
     const page = Math.max(parseInt(pagination.page) || 1, 1)
 
-    const pkRes = await client.query('SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indrelid = $1::regclass AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum)', [qualifiedTable])
-    const primaryKey = pkRes.rows.map(row => row.attname)
+    const primaryKey = await getPrimaryKey(client, table)
     let orderBy = primaryKey.length > 0 ? primaryKey.map(column => pg.escapeIdentifier(column)).join(', ') : 'ctid'
 
     const { sort } = pagination
@@ -181,6 +322,7 @@ async function getTableDataPage (client, qualifiedTable, pagination = {}) {
         orderBy = `${pg.escapeIdentifier(sort)} ${pagination.dir === 'desc' ? 'DESC' : 'ASC'}, ${orderBy}`
     }
 
+    signal?.throwIfAborted()
     // one row more than the most that are counted, to tell a table of exactly that many rows from a bigger one
     const countRes = await client.query(`SELECT count(*) AS total FROM (SELECT 1 FROM ${qualifiedTable} LIMIT $1) AS counted`, [MAX_COUNTED_ROWS + 1])
     const capped = Number(countRes.rows[0].total) > MAX_COUNTED_ROWS
@@ -189,11 +331,12 @@ async function getTableDataPage (client, qualifiedTable, pagination = {}) {
         throw invalidSortError(`The table has too many rows to be sorted by "${sort}"`)
     }
 
+    signal?.throwIfAborted()
     // a page past the rows that were counted is empty, and reading that deep into a table is slow
     const offset = (page - 1) * pageSize
     let rows = []
     if (offset < total && !sort && primaryKey.length === 0) {
-        rows = await getRowsInPhysicalOrder(client, qualifiedTable, pageSize, offset)
+        rows = await getRowsInPhysicalOrder(client, table, pageSize, offset)
     } else if (offset < total) {
         try {
             rows = (await client.query(`SELECT * FROM ${qualifiedTable} ORDER BY ${orderBy} LIMIT $1 OFFSET $2`, [pageSize, offset])).rows
@@ -222,6 +365,9 @@ async function getTableDataPage (client, qualifiedTable, pagination = {}) {
 module.exports = {
     newClient,
     dropTeamDatabase,
+    cancelOnAbort,
+    createTableQuery,
+    getTableColumns,
     getTableDataPage,
     invalidSortError,
     tableDataTypes,

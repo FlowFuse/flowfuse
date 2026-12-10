@@ -74,6 +74,7 @@ module.exports = async function (app) {
         if (!customCatalogsEnabledForTeam) {
             delete project.settings?.palette?.npmrc
             delete project.settings?.palette?.catalogue
+            delete project.template?.settings?.palette?.npmrc
         } else {
             if ((!request.teamMembership && request.session.User.admin) || request.teamMembership.role < Roles.Owner || request.project.ProjectTemplate.policy?.palette?.npmrc === false) {
                 if (project.settings?.palette?.npmrc !== undefined) {
@@ -193,6 +194,9 @@ module.exports = async function (app) {
             if (!sourceProject) {
                 reply.code(400).send({ code: 'invalid_source_project', error: 'Source Project Not Found' })
                 return
+            }
+            if (!request.session.User.admin && !app.hasPermission(request.teamMembership, 'project:create', { application: sourceProject.Application })) {
+                return reply.code(403).send({ code: 'unauthorized', error: 'unauthorized' })
             }
         }
         let flows
@@ -336,7 +340,6 @@ module.exports = async function (app) {
             body: {
                 type: 'object',
                 properties: {
-                    name: { type: 'string' },
                     hostname: { type: 'string' },
                     settings: { type: 'object' },
                     launcherSettings: { type: 'object' },
@@ -380,6 +383,9 @@ module.exports = async function (app) {
                 reply.code(403).send('Source Project and Target not in same team')
                 return
             }
+            if (!request.session.User?.admin && !app.hasPermission(request.teamMembership, 'project:edit', { application: sourceProject.Application })) {
+                return reply.code(403).send({ code: 'unauthorized', error: 'unauthorized' })
+            }
 
             await app.db.controllers.Project.setInflightState(request.project, 'importing')
             await app.db.controllers.Project.setInDeploy(request.project)
@@ -400,23 +406,10 @@ module.exports = async function (app) {
 
         // Name
         const reqName = request.body.name?.trim()
-        const reqSafeName = reqName?.toLowerCase()
         const projectName = request.project.name?.trim()
         if (reqName && projectName !== reqName) {
-            if (app.db.models.Project.BANNED_NAME_LIST.includes(reqSafeName)) {
-                reply.status(409).type('application/json').send({ code: 'invalid_project_name', error: 'name not allowed' })
-                return
-            }
-            if (app.db.models.Project.NAME_PATTERN.test(reqSafeName) === false) {
-                reply.status(409).type('application/json').send({ code: 'invalid_project_name', error: 'name not allowed' })
-                return
-            }
-            if (await app.db.models.Project.isNameUsed(reqSafeName)) {
-                reply.status(409).type('application/json').send({ code: 'invalid_project_name', error: 'name in use' })
-                return
-            }
-
-            changesToPersist.name = { from: projectName, to: reqName }
+            reply.status(409).type('application/json').send({ code: 'invalid_project_name', error: 'changing name not allowed' })
+            return
         }
 
         // Settings
@@ -541,7 +534,7 @@ module.exports = async function (app) {
         /// Persist the changes
         const updates = new app.auditLog.formatters.UpdatesCollection()
         const transaction = await app.db.sequelize.transaction() // start a transaction
-        const changesToProjectDefinition = (changesToPersist.stack || changesToPersist.projectType || changesToPersist.name) && !changesToPersist.projectType?.firstUpdate
+        const changesToProjectDefinition = (changesToPersist.stack || changesToPersist.projectType) && !changesToPersist.projectType?.firstUpdate
         let repliedEarly = false
         try {
             let resumeProject, targetState
@@ -560,20 +553,17 @@ module.exports = async function (app) {
                 targetState = result.targetState
             }
 
-            if (changesToPersist.name) {
-                request.project.name = changesToPersist.name.to
-                await request.project.save({ transaction })
-
-                updates.push('name', changesToPersist.name.from, changesToPersist.name.to)
-            }
-
             if (changesToPersist.settings) {
                 await request.project.updateSetting(KEY_SETTINGS, changesToPersist.settings.to, { transaction })
 
+                const { oldEnvArray, newEnvArray } = app.auditLog.formatters.maskHiddenEnvs(changesToPersist.settings.from.env || [], changesToPersist.settings.to.env || [])
+                const from = { ...changesToPersist.settings.from, env: oldEnvArray }
+                const to = { ...changesToPersist.settings.to, env: newEnvArray }
+
                 if (request.allSettingsEdit) {
-                    updates.pushDifferences(changesToPersist.settings.from, changesToPersist.settings.to)
+                    updates.pushDifferences(from, to)
                 } else {
-                    updates.pushDifferences({ env: changesToPersist.settings.from.env }, { env: changesToPersist.settings.to.env })
+                    updates.pushDifferences({ env: from.env }, { env: to.env })
                 }
             }
 
@@ -1004,6 +994,22 @@ module.exports = async function (app) {
                         updateSettingsForCatalogue('@flowfuse-certified-nodes', cat)
                     }
                 }
+                if (team.getProperty('extraCatalogues', null)) {
+                    const extraCatalogues = team.getProperty('extraCatalogues', null)
+                    if (Array.isArray(extraCatalogues)) {
+                        for (const cat of extraCatalogues) {
+                            let catURL
+                            try {
+                                catURL = new URL(cat)
+                            } catch (_err) {
+                                continue // skip invalid URL
+                            }
+                            if (catURL.protocol === 'https:' && settings.settings.palette.catalogue.indexOf(catURL.toString()) === -1) {
+                                settings.settings.palette.catalogue.push(catURL.toString())
+                            }
+                        }
+                    }
+                }
             } catch (err) {
                 app.log.error('Failed to configure platform npm registry for project', err)
             }
@@ -1383,7 +1389,7 @@ module.exports = async function (app) {
             return
         }
         const safeName = name.trim().toLowerCase()
-        if (app.db.models.Project.BANNED_NAME_LIST.includes(safeName)) {
+        if (!app.db.controllers.Project.validateProjectName(safeName)) {
             reply.code(409).send({ code: 'invalid_project_name', error: 'name not allowed' })
             return
         }

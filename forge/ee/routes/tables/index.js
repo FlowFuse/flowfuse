@@ -28,6 +28,20 @@ function findInvalidDateDefault (columns, err) {
     return columns.find(col => col.type === 'date' && col.default === match[1])
 }
 
+// A table has one primary key. It can be made of several columns, but for now only one can be picked,
+// and a key column always holds a value, so one that allows null is turned down rather than quietly changed.
+// A column with no name or no type is never created, so it does not count.
+function findInvalidPrimaryKey (columns) {
+    const keyColumns = columns.filter(col => col.name && col.type && col.primaryKey)
+    if (keyColumns.length > 1) {
+        return 'Only one primary key column is supported when creating a table for now'
+    }
+    if (keyColumns[0]?.nullable) {
+        return `Primary key column "${keyColumns[0].name}" cannot allow null`
+    }
+    return null
+}
+
 function invalidDefaultError (col) {
     return { code: 'invalid_column_default', error: `Invalid default value "${col.default}" for ${col.type} column "${col.name}"` }
 }
@@ -323,7 +337,8 @@ module.exports = async function (app) {
                                 name: { type: 'string' },
                                 type: { type: 'string' },
                                 nullable: { type: 'boolean' },
-                                default: { type: 'string', nullable: true }
+                                default: { type: 'string', nullable: true },
+                                primaryKey: { type: 'boolean', description: 'Makes the column the primary key of the table. Only one column can be, and it cannot allow null' }
                             },
                             required: ['name', 'type'],
                             additionalProperties: false
@@ -364,6 +379,10 @@ module.exports = async function (app) {
         const invalidNumericDefault = findInvalidNumericDefault(request.body.columns)
         if (invalidNumericDefault) {
             return reply.status(400).send(invalidDefaultError(invalidNumericDefault))
+        }
+        const invalidPrimaryKey = findInvalidPrimaryKey(request.body.columns)
+        if (invalidPrimaryKey) {
+            return reply.status(400).send({ code: 'invalid_primary_key', error: invalidPrimaryKey })
         }
         try {
             await app.tables.createTable(request.team, request.params.databaseId, request.body.name, request.body.columns, request.body.schema)
@@ -528,9 +547,14 @@ module.exports = async function (app) {
     }, async (request, reply) => {
         const paginationOptions = app.getPaginationOptions(request)
         try {
-            const data = await app.tables.getTableData(request.team, request.params.databaseId, request.params.tableName, paginationOptions, request.params.schemaName)
+            // the signal aborts when the browser gives up on the request, which stops the read in the database
+            const data = await app.tables.getTableData(request.team, request.params.databaseId, request.params.tableName, paginationOptions, request.params.schemaName, request.signal)
             reply.send(data)
         } catch (err) {
+            // the read was stopped because nobody is waiting for it, so there is nothing to report
+            if (request.signal.aborted) {
+                return reply.code(499).send()
+            }
             // a column that does not exist or cannot be put in order is a mistake in the request
             if (err.code === 'invalid_sort') {
                 return reply.status(400).send({ code: err.code, error: err.message })
