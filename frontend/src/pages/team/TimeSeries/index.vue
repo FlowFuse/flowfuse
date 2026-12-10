@@ -24,7 +24,7 @@
 import { storeToRefs } from 'pinia'
 
 import FeatureUnavailableState from '@/components/FeatureUnavailableState.vue'
-import unavailableImage from '@/images/empty-states/team-tables-unavailable.png'
+import unavailableImage from '@/images/empty-states/team-timeseries-unavailable.png'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 
 defineOptions({ name: 'TeamTimeSeries' })
