@@ -23,18 +23,29 @@
                 </template>
                 <template #content>
                     <ul>
-                        <li
-                            v-for="item in group.items" :key="item.key"
-                            :title="item.name"
-                            class="item relative"
-                            :class="{ active: item.active }"
-                            @click="$emit('select', item)"
-                        >
-                            <span class="icon-toggle" :class="{ 'icon-toggle--action': !!$slots['item-action'] }">
-                                <component :is="group.icon || TableCellsIcon" class="ff-icon ff-icon-sm" />
-                                <slot name="item-action" :item="item" />
-                            </span>
-                            <span class="truncate">{{ item.name }}</span>
+                        <li v-for="item in group.items" :key="item.key">
+                            <FfAccordion class="tree-item" variant="bare" @state-changed="open => open && $emit('open', item)">
+                                <template #label>
+                                    <div
+                                        :title="item.name"
+                                        class="item relative"
+                                        :class="{ active: item.active }"
+                                        @click="$emit('select', item)"
+                                    >
+                                        <span class="icon-toggle" :class="{ 'icon-toggle--action': !!$slots['item-action'] }">
+                                            <component :is="group.icon || TableCellsIcon" class="ff-icon ff-icon-sm" />
+                                            <slot name="item-action" :item="item" />
+                                        </span>
+                                        <span class="truncate">{{ item.name }}</span>
+                                        <slot name="item-badge" :item="item" />
+                                    </div>
+                                </template>
+                                <template #content>
+                                    <div class="item-content">
+                                        <slot name="item-content" :item="item" />
+                                    </div>
+                                </template>
+                            </FfAccordion>
                         </li>
                     </ul>
                 </template>
@@ -58,8 +69,10 @@ import { type Component, computed, ref } from 'vue'
 import FfAccordion from '@/components/Accordion.vue'
 
 /**
- * The searchable list of tables on the left of the Tables explorer, grouped under a heading per
- * group (a Postgres schema). The `item-action` slot replaces a table's icon on hover.
+ * The searchable list of tables on the left of the Tables explorer and the Time-Series overview,
+ * grouped under a heading per group (a Postgres schema, or the kind of QuestDB table). A table opens
+ * to show the `item-content` slot, such as its columns, and the `item-action` slot replaces its
+ * icon on hover.
  */
 
 export interface SchemaTreeItem {
@@ -86,7 +99,11 @@ const props = withDefaults(defineProps<{
     hideSingleHeading: false
 })
 
-defineEmits<{ select: [item: SchemaTreeItem] }>()
+defineEmits<{
+    select: [item: SchemaTreeItem]
+    // a table was opened, so its columns can be read the first time
+    open: [item: SchemaTreeItem]
+}>()
 
 const filterTerm = ref('')
 
@@ -189,6 +206,49 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
                 :deep(.ff-icon:last-child) {
                     display: inline-block;
                 }
+            }
+        }
+
+        // a table, and the branches under it, open like the schema groups do
+        :deep(.tree-item > .ff-accordion--button),
+        :deep(.schema-tree-node > .ff-accordion--button) {
+            padding: 0 12px 0 0;
+            line-height: 2;
+
+            &:hover {
+                background-color: transparent;
+            }
+
+            label,
+            span {
+                color: inherit;
+                font-size: 0.875rem;
+                font-weight: normal;
+                cursor: pointer;
+            }
+        }
+
+        :deep(.schema-tree-node > .ff-accordion--button) {
+            padding-left: 12px;
+            color: var(--ff-color-text-subtle);
+
+            &:hover {
+                color: var(--ff-color-focus);
+                background-color: var(--ff-color-bg-surface-raised);
+            }
+        }
+
+        .item {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .item-content {
+            padding-left: 16px;
+
+            :deep(.schema-tree-node .ff-accordion--content) {
+                margin-top: 0;
+                padding-left: 16px;
             }
         }
     }

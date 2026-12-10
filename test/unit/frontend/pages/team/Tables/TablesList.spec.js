@@ -5,8 +5,8 @@ import TablesList from '../../../../../../frontend/src/pages/team/Tables/Table/T
 import ForgeUIComponents from '../../../../../../frontend/src/ui-components/index.js'
 
 const mocks = vi.hoisted(() => ({
-    tablesStore: { tables: {}, tableSelection: null, updateTableSelection: vi.fn() },
-    contextStore: { teamMembership: { role: 50 } },
+    tablesStore: { tables: {}, tableSelection: null, updateTableSelection: vi.fn(), getTableSchema: vi.fn(() => Promise.resolve()) },
+    contextStore: { team: { id: 'team1' }, teamMembership: { role: 50 } },
     drawersStore: { rightDrawer: {}, openRightDrawer: vi.fn(), closeRightDrawer: vi.fn() }
 }))
 
@@ -61,6 +61,31 @@ describe('TablesList', () => {
         await wrapper.find('[data-schema="reporting"] .item').trigger('click')
 
         expect(mocks.tablesStore.updateTableSelection).toHaveBeenCalledWith({ name: 'batches', dbSchema: 'reporting' })
+    })
+
+    test('opens a table and reads its columns the first time', async () => {
+        const wrapper = await mountTablesList()
+
+        await wrapper.find('[data-schema="reporting"] .item').trigger('click')
+
+        expect(mocks.tablesStore.getTableSchema).toHaveBeenCalledWith({ databaseId: 'db1', tableName: 'batches', teamId: 'team1', schemaName: 'reporting' })
+        expect(wrapper.find('[data-schema="reporting"] .item-content').text()).toContain('Loading columns')
+    })
+
+    test('lists the columns of an open table with their friendly type, without reading them again', async () => {
+        const tables = allTables.map(table => ({ ...table }))
+        tables[0].schema = [
+            { name: 'id', type: 'int4', nullable: false, default: "nextval('batches_id_seq'::regclass)" },
+            { name: 'label', type: 'text', nullable: true, default: null }
+        ]
+        const wrapper = await mountTablesList(tables)
+
+        await wrapper.find('[data-schema="public"] .item').trigger('click')
+
+        expect(mocks.tablesStore.getTableSchema).not.toHaveBeenCalled()
+        const columns = wrapper.findAll('[data-schema="public"] [data-column]')
+        expect(columns.map(column => column.attributes('data-column'))).toEqual(['id', 'label'])
+        expect(columns[0].text()).toContain('(Whole Number)')
     })
 
     test('marks only the selected table as active when two schemas share a table name', async () => {
