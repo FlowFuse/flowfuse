@@ -39,6 +39,7 @@ describe('Time-Series Overview', () => {
     test.each([
         [{ state: 'provisioning' }, 'Setting up your database...'],
         [{ state: 'provisioning', stateDetail: 'Resuming' }, 'Resuming your database...'],
+        [{ state: 'provisioning', stateDetail: 'Recreating after restart' }, 'Restarting your database...'],
         [{ state: 'provisioning', stateDetail: 'Rotating credentials' }, 'Rotating credentials...'],
         [{ state: 'deleting' }, 'Deleting your database...']
     ])('shows progress for a %o database', (database, message) => {

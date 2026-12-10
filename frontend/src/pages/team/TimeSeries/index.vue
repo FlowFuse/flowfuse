@@ -60,8 +60,8 @@ import EmptyState from '@/components/EmptyState.vue'
 import FeatureUnavailableState from '@/components/FeatureUnavailableState.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import usePermissions from '@/composables/Permissions.js'
-import unavailableImage from '@/images/empty-states/team-tables-unavailable.png'
-import emptyImage from '@/images/empty-states/team-tables.png'
+import unavailableImage from '@/images/empty-states/team-timeseries-unavailable.png'
+import emptyImage from '@/images/empty-states/team-timeseries.png'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
 import { useDataFarmTimeseriesStore } from '@/stores/data-farm-timeseries'
@@ -101,6 +101,7 @@ const badges = {
 const badge = computed(() => {
     if (!database.value) return null
     if (database.value.state === 'provisioning' && database.value.stateDetail === 'Resuming') return { status: 'info', text: 'Resuming' }
+    if (database.value.state === 'provisioning' && database.value.stateDetail === 'Recreating after restart') return { status: 'info', text: 'Restarting' }
     if (database.value.state === 'provisioning' && database.value.stateDetail === 'Rotating credentials') return { status: 'info', text: 'Rotating' }
     return badges[database.value.state]
 })
