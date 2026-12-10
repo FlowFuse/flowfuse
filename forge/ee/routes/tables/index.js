@@ -42,6 +42,13 @@ function findInvalidPrimaryKey (columns) {
     return null
 }
 
+// Postgres turns down a table with two columns of the same name, so say which one before it gets that far.
+// A column with no name or no type is never created, so it does not count.
+function findDuplicateColumn (columns) {
+    const names = columns.filter(col => col.name && col.type).map(col => col.name)
+    return names.find((name, index) => names.indexOf(name) !== index)
+}
+
 function invalidDefaultError (col) {
     return { code: 'invalid_column_default', error: `Invalid default value "${col.default}" for ${col.type} column "${col.name}"` }
 }
@@ -380,6 +387,10 @@ module.exports = async function (app) {
         if (invalidNumericDefault) {
             return reply.status(400).send(invalidDefaultError(invalidNumericDefault))
         }
+        const duplicateColumn = findDuplicateColumn(request.body.columns)
+        if (duplicateColumn !== undefined) {
+            return reply.status(400).send({ code: 'invalid_column_name', error: `Column "${duplicateColumn}" is defined more than once` })
+        }
         const invalidPrimaryKey = findInvalidPrimaryKey(request.body.columns)
         if (invalidPrimaryKey) {
             return reply.status(400).send({ code: 'invalid_primary_key', error: invalidPrimaryKey })
@@ -558,6 +569,9 @@ module.exports = async function (app) {
             // a column that does not exist or cannot be put in order is a mistake in the request
             if (err.code === 'invalid_sort') {
                 return reply.status(400).send({ code: err.code, error: err.message })
+            }
+            if (err.code === 'table_not_found') {
+                return reply.status(404).send({ code: err.code, error: err.message })
             }
             throw err
         }

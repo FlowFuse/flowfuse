@@ -195,11 +195,23 @@ async function getPrimaryKey (client, table) {
 }
 
 /**
+ * Whether the name is that of a table, or of something that reads like one (a view, a foreign table).
+ * An index or a sequence has a name of its own too, and is neither.
+ * @param {pg.Client} client - Client connected to the team database
+ * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema
+ * @returns {Promise<boolean>}
+ */
+async function tableExists (client, table) {
+    const res = await client.query('SELECT 1 FROM pg_class WHERE oid = to_regclass($1) AND relkind IN (\'r\', \'p\', \'v\', \'m\', \'f\')', [qualifiedTableName(table)])
+    return res.rows.length > 0
+}
+
+/**
  * The columns of a table as the API describes them.
  * @param {pg.Client} client - Client connected to the team database
  * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema.
  * With no schema, the columns of every table of that name are returned
- * @returns {Promise<Array|null>} the columns, or null when there is no such table
+ * @returns {Promise<Array|null>} the columns in the order the table has them, or null when there is no such table
  */
 async function getTableColumns (client, table) {
     let query = 'SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1'
@@ -208,9 +220,11 @@ async function getTableColumns (client, table) {
         query += ' AND table_schema = $2'
         params.push(table.schema)
     }
+    query += ' ORDER BY table_schema, ordinal_position'
     const res = await client.query(query, params)
     if (!res.rows || res.rows.length === 0) {
-        return null
+        // a table can have no columns at all, which is not the same as there being no table
+        return await tableExists(client, table) ? [] : null
     }
     const primaryKey = await getPrimaryKey(client, table)
     return res.rows.map(row => {
@@ -262,6 +276,8 @@ const MAX_COUNTED_ROWS = 10000
 
 // The Postgres error code (undefined_function) for "could not identify an ordering operator for type ..."
 const NO_ORDERING_OPERATOR = '42883'
+// the Postgres error for a table that does not exist
+const UNDEFINED_TABLE = '42P01'
 
 /**
  * The error for a sort that cannot be done, which is down to the request rather than the server.
@@ -270,6 +286,14 @@ const NO_ORDERING_OPERATOR = '42883'
  */
 function invalidSortError (message) {
     return Object.assign(new Error(message), { statusCode: 400, code: 'invalid_sort' })
+}
+
+/**
+ * The error for reading a table that is not there. Like invalidSortError, it carries a statusCode and code
+ * so that it reaches the API as a 404 rather than a 500.
+ */
+function tableNotFoundError () {
+    return Object.assign(new Error('Table not found'), { statusCode: 404, code: 'table_not_found' })
 }
 
 /**
@@ -303,9 +327,22 @@ function invalidSortError (message) {
  * @param {AbortSignal} [signal] - Aborts when the rows are no longer wanted. A query that is running is cancelled
  * by cancelOnAbort, and the checks here stop the next one from starting when the cancel came between two of them
  * @throws an invalid sort error (see invalidSortError) when the column does not exist, cannot be put in order,
- * or the table is too big to be sorted by it
+ * or the table is too big to be sorted by it, and a table not found error (see tableNotFoundError) when there is no such table
  */
 async function getTableDataPage (client, table, pagination = {}, signal) {
+    try {
+        return await readTableDataPage(client, table, pagination, signal)
+    } catch (err) {
+        // a table that is there can still fail this way, when something it reads from is gone
+        if (err.code === UNDEFINED_TABLE && !(await tableExists(client, table))) {
+            throw tableNotFoundError()
+        }
+        throw err
+    }
+}
+
+// the read itself, which getTableDataPage wraps to name a missing table for what it is
+async function readTableDataPage (client, table, pagination, signal) {
     const qualifiedTable = qualifiedTableName(table)
     const pageSize = Math.min(Math.max(parseInt(pagination.limit) || DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE)
     const page = Math.max(parseInt(pagination.page) || 1, 1)

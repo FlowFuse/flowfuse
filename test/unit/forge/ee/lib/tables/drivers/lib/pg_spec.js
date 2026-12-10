@@ -121,7 +121,7 @@ describe('Tables: helper lib for pg', function () {
 
     describe('getTableDataPage', function () {
         // a client that answers each kind of query the page needs and keeps what it was asked
-        function fakeClient ({ primaryKey = ['id'], columns = ['id', 'name'], rowsError = null, total = 57 } = {}) {
+        function fakeClient ({ primaryKey = ['id'], columns = ['id', 'name'], rowsError = null, countError = null, exists = true, total = 57 } = {}) {
             const queries = []
             return {
                 queries,
@@ -134,7 +134,13 @@ describe('Tables: helper lib for pg', function () {
                     if (text.includes('attname = $2')) {
                         return { rows: columns.includes(values[1]) ? [{}] : [] }
                     }
+                    if (text.includes('pg_class')) {
+                        return { rows: exists ? [{}] : [] }
+                    }
                     if (text.includes('count(*)')) {
+                        if (countError) {
+                            throw countError
+                        }
                         return { rows: [{ total: String(total) }] }
                     }
                     if (rowsError) {
@@ -243,6 +249,19 @@ describe('Tables: helper lib for pg', function () {
                 await pgLib.getTableDataPage(client, { schema: 'public', tableName: 't' }, { sort: 'name' })
                 client.rowsQuery().text.should.containEql('ORDER BY "name" ASC, "id" LIMIT')
             })
+        })
+
+        it('should say so when the table does not exist', async function () {
+            const missing = Object.assign(new Error('relation "public.t" does not exist'), { code: '42P01' })
+            const client = fakeClient({ countError: missing, exists: false })
+            await pgLib.getTableDataPage(client, { schema: 'public', tableName: 't' })
+                .should.be.rejectedWith({ statusCode: 404, code: 'table_not_found', message: 'Table not found' })
+        })
+
+        it('should not call a table missing when it is something the table reads from that is gone', async function () {
+            const missing = Object.assign(new Error('relation "public.gone" does not exist'), { code: '42P01' })
+            const client = fakeClient({ rowsError: missing })
+            await pgLib.getTableDataPage(client, { schema: 'public', tableName: 't' }, { sort: 'name' }).should.be.rejectedWith(missing)
         })
 
         it('should pass on any other database error as it is', async function () {
