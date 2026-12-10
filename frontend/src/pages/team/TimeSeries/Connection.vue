@@ -49,14 +49,14 @@
                 </dl>
             </section>
         </div>
-        <ff-button kind="secondary" data-action="rotate-credentials" @click="rotate">Rotate credentials</ff-button>
+        <ff-button kind="secondary" data-action="rotate-credentials" :disabled="rotating" @click="rotate">Rotate credentials</ff-button>
     </div>
 </template>
 
 <script setup lang="ts">
 import { LinkIcon, LockClosedIcon } from '@heroicons/vue/24/outline'
 import { storeToRefs } from 'pinia'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import TextCopier from '@/components/TextCopier.vue'
 import usePermissions from '@/composables/Permissions.js'
@@ -73,6 +73,7 @@ const { hasPermission } = usePermissions()
 
 const canEdit = computed(() => hasPermission('team:timeseries:edit'))
 const qwp = computed(() => database.value?.connection?.qwp)
+const rotating = ref(false)
 
 async function rotate () {
     const result = await Dialog.showAsync({
@@ -82,10 +83,13 @@ async function rotate () {
         kind: 'danger'
     })
     if (result !== 'confirm') return
+    rotating.value = true
     try {
         await timeseriesStore.rotateCredentials()
     } catch (err) {
         Alerts.emit(err.response?.data?.error || 'Failed to rotate the credentials.', 'warning')
+    } finally {
+        rotating.value = false
     }
 }
 </script>
