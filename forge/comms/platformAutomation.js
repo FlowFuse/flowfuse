@@ -4,9 +4,7 @@
 
 const { default: z } = require('zod')
 
-// Written by the third-party MCP door; a hit means a third-party caller, and the
-// value is that caller's PAT. A miss is the first-party Expert path.
-const MCP_SESSION_TOKEN_CACHE = 'mcp-session-token'
+const { getMcpSessionToken } = require('./utils/mcpSessionToken')
 
 /**
  * Cheap, non-cryptographic fingerprint of the platform tool catalog, over each tool's
@@ -135,8 +133,9 @@ class PlatformAutomationHandler {
             let result = {}
             this.app.log.info(`platform-automation request: userId=${userId} mcpSessionId=${mcpSessionId} command=${command} tool=${data?.name || 'n/a'}`)
 
-            const sessionTokenCache = this.app.caches?.getCache?.(MCP_SESSION_TOKEN_CACHE)
-            const sessionToken = mcpSessionId ? await sessionTokenCache?.get(mcpSessionId) : null
+            // Recorded by the third-party MCP endpoint: a hit means a third-party caller, and
+            // the value is that caller's PAT. A miss is the first-party Expert path.
+            const sessionToken = await getMcpSessionToken(this.app, userId, mcpSessionId)
             const source = sessionToken ? 'mcp' : 'mcp:expert'
 
             switch (command) {
@@ -188,6 +187,15 @@ class PlatformAutomationHandler {
                     return onError(
                         `No user found for userId: ${userId}`,
                         'MCP_PLATFORM_USER_NOT_FOUND'
+                    )
+                }
+                // Only a third-party call carries a scope, and it must run under the caller's
+                // own PAT. Without one it is refused rather than given the Expert token below,
+                // which carries the user's full access.
+                if (callerScope && !sessionToken) {
+                    return onError(
+                        'The token for this MCP session is no longer available. Try again, and reconnect the MCP client if it keeps happening.',
+                        'MCP_PLATFORM_SESSION_TOKEN_MISSING'
                     )
                 }
                 // Third-party runs under the caller's PAT; Expert mints a token.
