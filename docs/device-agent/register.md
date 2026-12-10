@@ -22,6 +22,8 @@ The best configuration to use will depend on how many Remote Instances you want 
 * **[Single Instance Registration](#single-remote-instance-registration)**: for connecting a single Remote Instance, or a small number of Remote Instances, to the platform.
 * **[Bulk Registration](#bulk-registration)**: for setting up one or more Remote Instances which will automatically register themselves to the platform when the device agent is run.
 
+**Connecting a Tulip Edge IO or Edge MC?** On Tulip OS 57 or later, the Device Agent is already built in as the FlowFuse module, so you can skip the install step. Add a Remote Instance, copy its configuration from **Manual Setup**, and paste it into the FlowFuse module in the Tulip device portal. See the [Tulip connector](https://flowfuse.com/integrations/tulip-connector/) for the full setup and what you can build with it.
+
 ## Single Remote Instance Registration
 
 For a single Remote Instance, or small batch of Remote Instances, you can manually register each Remote Instance individually, naming each Remote Instance and assigning it to an application.
