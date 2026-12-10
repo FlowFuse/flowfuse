@@ -17,7 +17,7 @@ You can create a database by selecting the Tables entry in the left hand menu
 ![Screenshot of FF Tables create database menu](./images/tables/create-database.png){data-zoomable}
 _Screenshot of FF Tables create database menu_
 
-Once you have created a database you can use the wizard to create some tables. The wizard offers a subset of the most used column types and has the option to set default values and generate sequences for ids.
+Once you have created a database you can use the wizard to create some tables. The wizard offers a subset of the most used column types and has the option to set default values and generate sequences for ids. Tick Primary key on the column that identifies each row. The wizard takes one primary key column, it cannot allow null, and picking an auto-increment type does not make a column the primary key by itself.
 
 ![Screenshot of create tables wizard](./images/tables/create-table-wizard.png){data-zoomable}
 _Screenshot of create tables wizard_

@@ -8914,6 +8914,8 @@ export interface paths {
                             type: string;
                             nullable?: boolean;
                             default?: string | null;
+                            /** @description Makes the column the primary key of the table. Only one column can be, and it cannot allow null */
+                            primaryKey?: boolean;
                         }[];
                     };
                 };
@@ -13031,6 +13033,7 @@ export interface components {
             nullable?: boolean;
             default?: string | null;
             generated?: boolean;
+            primaryKey?: boolean;
             maxLength?: number | null;
         } & {
             [key: string]: unknown;
