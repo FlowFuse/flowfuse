@@ -32,12 +32,14 @@
                                 />
                             </li>
                         </ul>
-                        <button
-                            class="show-all" type="button" data-action="show-all-columns"
-                            :disabled="hiddenCount === 0" @click="showAllColumns"
-                        >
-                            Show all
-                        </button>
+                        <footer>
+                            <ff-button
+                                kind="tertiary" size="full-width" align="left" data-action="show-all-columns"
+                                :disabled="hiddenCount === 0" @click="showAllColumns"
+                            >
+                                Show all
+                            </ff-button>
+                        </footer>
                     </section>
                 </template>
             </ff-popover>
@@ -163,17 +165,9 @@ export default {
         gap: 6px;
     }
 
-    .show-all {
-        width: 100%;
-        padding: 8px 12px;
-        text-align: left;
+    footer {
+        padding: 4px;
         border-top: 1px solid var(--ff-color-border);
-        color: var(--ff-color-focus);
-
-        &:disabled {
-            color: var(--ff-color-text-disabled);
-            cursor: default;
-        }
     }
 }
 </style>
