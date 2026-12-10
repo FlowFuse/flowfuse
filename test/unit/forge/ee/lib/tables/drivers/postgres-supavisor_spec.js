@@ -373,7 +373,7 @@ describe('Tables: Postgres Supavisor Driver', function () {
     })
 
     describe('getTable', function () {
-        it('should return mapped columns if found', async function () {
+        it('should return mapped columns, with the primary key marked, if found', async function () {
             const team = { id: 1, hashid: 't1hash' }
             const dbObj = { TeamId: 1 }
             app.db.models.Table.byId.resolves(dbObj)
@@ -381,29 +381,32 @@ describe('Tables: Postgres Supavisor Driver', function () {
             const query = sinon.stub()
             query.onFirstCall().resolves({ rows: [{ schemaname: 'public' }] })
             query.onSecondCall().resolves({ rows: [{ column_name: 'id', udt_name: 'int4', is_nullable: 'NO', column_default: null, is_generated: 'NEVER' }] })
+            query.onThirdCall().resolves({ rows: [{ attname: 'id' }] })
             pgClients[team.hashid] = {
                 connect: sinon.stub().resolves(),
                 query,
                 end: sinon.stub().resolves()
             }
             const result = await driver.getTable(team, team.hashid, 'table1')
-            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false }])
+            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false, primaryKey: true }])
             query.secondCall.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1 AND table_schema = $2', ['table1', 'public']).should.be.true()
+            query.thirdCall.args[1].should.eql(['"public"."table1"'])
         })
         it('should use the given schemaName without looking it up', async function () {
             const team = { id: 1, hashid: 't1hash' }
             const dbObj = { TeamId: 1 }
             app.db.models.Table.byId.resolves(dbObj)
             await driver.init(app, options)
-            const query = sinon.stub().resolves({ rows: [{ column_name: 'id', udt_name: 'int4', is_nullable: 'NO', column_default: null, is_generated: 'NEVER' }] })
+            const query = sinon.stub().resolves({ rows: [] })
+            query.onFirstCall().resolves({ rows: [{ column_name: 'id', udt_name: 'int4', is_nullable: 'NO', column_default: null, is_generated: 'NEVER' }] })
             pgClients[team.hashid] = {
                 connect: sinon.stub().resolves(),
                 query,
                 end: sinon.stub().resolves()
             }
             const result = await driver.getTable(team, team.hashid, 'table1', 'reports')
-            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false }])
-            query.calledOnce.should.be.true()
+            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false, primaryKey: false }])
+            query.calledTwice.should.be.true()
             query.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1 AND table_schema = $2', ['table1', 'reports']).should.be.true()
         })
         it('should query without a schema qualifier when the table\'s schema cannot be resolved', async function () {
@@ -414,13 +417,14 @@ describe('Tables: Postgres Supavisor Driver', function () {
             const query = sinon.stub()
             query.onFirstCall().resolves({ rows: [] })
             query.onSecondCall().resolves({ rows: [{ column_name: 'id', udt_name: 'int4', is_nullable: 'NO', column_default: null, is_generated: 'NEVER' }] })
+            query.onThirdCall().resolves({ rows: [] })
             pgClients[team.hashid] = {
                 connect: sinon.stub().resolves(),
                 query,
                 end: sinon.stub().resolves()
             }
             const result = await driver.getTable(team, team.hashid, 'table1')
-            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false }])
+            result.should.eql([{ name: 'id', type: 'int4', nullable: false, default: null, generated: false, primaryKey: false }])
             query.secondCall.calledWith('SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1', ['table1']).should.be.true()
         })
         it('should throw if table is not found', async function () {

@@ -136,14 +136,15 @@ function qualifiedTableName ({ schema, tableName }) {
  * The CREATE TABLE statement for a new table, built from the columns the API was given.
  * Every Postgres driver creates its tables with this, so a column means the same whichever one is in use.
  * @param {{ schema: string, tableName: string }} table - The plain, unescaped names of the table and its schema
- * @param {Array<{ name: string, type: string, nullable?: boolean, default?: string }>} columns - The table's columns.
- * One with no name or no type is left out
+ * @param {Array<{ name: string, type: string, nullable?: boolean, default?: string, primaryKey?: boolean }>} columns - The
+ * table's columns. One with no name or no type is left out. Those marked primaryKey make up the table's primary key
  * @returns {string} the statement, with every name and default value escaped
  * @throws when a column has a type that tables cannot be created with
  */
 function createTableQuery (table, columns) {
-    let query = `CREATE TABLE IF NOT EXISTS ${qualifiedTableName(table)} (\n`
-    for (const [i, col] of columns.entries()) {
+    const definitions = []
+    const primaryKey = []
+    for (const col of columns) {
         if (col.name.length === 0 || col.type.length === 0) {
             continue
         }
@@ -170,17 +171,62 @@ function createTableQuery (table, columns) {
                 column += col.default === 'CURRENT_DATE' ? 'DEFAULT CURRENT_DATE' : `DEFAULT ${pg.escapeLiteral(col.default)}`
             }
         }
-        if (i + 1 !== columns.length) {
-            query += column + ',\n'
-        } else {
-            query += column + '\n'
+        definitions.push(column)
+        if (col.primaryKey) {
+            primaryKey.push(pg.escapeIdentifier(col.name))
         }
     }
-    if (query.endsWith(' ,\n')) {
-        query = query.replace(/ ,\n$/, '\n')
+    // The key is its own line rather than part of a column, so that it can span more than one column
+    if (primaryKey.length > 0) {
+        definitions.push(`PRIMARY KEY (${primaryKey.join(', ')})`)
     }
-    query += ')'
-    return query
+    return `CREATE TABLE IF NOT EXISTS ${qualifiedTableName(table)} (\n${definitions.join(',\n')}${definitions.length > 0 ? '\n' : ''})`
+}
+
+/**
+ * The columns of a table's primary key, in the order the key has them.
+ * @param {pg.Client} client - Client connected to the team database
+ * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema
+ * @returns {Promise<string[]>} the column names, none when the table has no primary key or cannot be found
+ */
+async function getPrimaryKey (client, table) {
+    const res = await client.query('SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indrelid = to_regclass($1) AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum)', [qualifiedTableName(table)])
+    return res.rows.map(row => row.attname)
+}
+
+/**
+ * The columns of a table as the API describes them.
+ * @param {pg.Client} client - Client connected to the team database
+ * @param {{ schema?: string, tableName: string }} table - The plain, unescaped names of the table and its schema.
+ * With no schema, the columns of every table of that name are returned
+ * @returns {Promise<Array|null>} the columns, or null when there is no such table
+ */
+async function getTableColumns (client, table) {
+    let query = 'SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1'
+    const params = [table.tableName]
+    if (table.schema) {
+        query += ' AND table_schema = $2'
+        params.push(table.schema)
+    }
+    const res = await client.query(query, params)
+    if (!res.rows || res.rows.length === 0) {
+        return null
+    }
+    const primaryKey = await getPrimaryKey(client, table)
+    return res.rows.map(row => {
+        const col = {
+            name: row.column_name,
+            type: row.udt_name,
+            nullable: row.is_nullable === 'YES',
+            default: row.column_default,
+            generated: row.is_generated === 'ALWAYS',
+            primaryKey: primaryKey.includes(row.column_name)
+        }
+        if (row.character_maximum_length) {
+            col.maxLength = row.character_maximum_length
+        }
+        return col
+    })
 }
 
 /**
@@ -264,8 +310,7 @@ async function getTableDataPage (client, table, pagination = {}, signal) {
     const pageSize = Math.min(Math.max(parseInt(pagination.limit) || DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE)
     const page = Math.max(parseInt(pagination.page) || 1, 1)
 
-    const pkRes = await client.query('SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indrelid = $1::regclass AND i.indisprimary ORDER BY array_position(i.indkey, a.attnum)', [qualifiedTable])
-    const primaryKey = pkRes.rows.map(row => row.attname)
+    const primaryKey = await getPrimaryKey(client, table)
     let orderBy = primaryKey.length > 0 ? primaryKey.map(column => pg.escapeIdentifier(column)).join(', ') : 'ctid'
 
     const { sort } = pagination
@@ -322,6 +367,7 @@ module.exports = {
     dropTeamDatabase,
     cancelOnAbort,
     createTableQuery,
+    getTableColumns,
     getTableDataPage,
     invalidSortError,
     tableDataTypes,
