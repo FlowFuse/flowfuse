@@ -24,7 +24,7 @@ function mountConnection ({ role = Roles.Owner, state = 'ready', connection = { 
             plugins: [pinia],
             stubs: {
                 'ff-loading': { props: ['message'], template: '<div data-el="loading">{{ message }}</div>' },
-                'ff-button': { emits: ['click'], template: '<button @click="$emit(\'click\')"><slot /></button>' },
+                'ff-button': { props: ['disabled'], emits: ['click'], template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' },
                 TextCopier: { props: ['text'], template: '<span class="copier">{{ text }}</span>' },
                 PasswordField: { props: ['password'], template: '<span data-el="password" :data-password="password" />' }
             }
@@ -96,6 +96,26 @@ describe('Time-Series Connection', () => {
             await page.find('[data-action="rotate-credentials"]').trigger('click')
             await flushPromises()
             expect(store.rotateCredentials).not.toHaveBeenCalled()
+        })
+
+        test('disables Rotate while the rotation is being sent', async () => {
+            const { page, store } = mountConnection()
+            mocks.dialog.showAsync.mockResolvedValue('confirm')
+            store.rotateCredentials.mockReturnValue(new Promise(() => {}))
+            await page.find('[data-action="rotate-credentials"]').trigger('click')
+            await flushPromises()
+            expect(page.find('[data-action="rotate-credentials"]').attributes('disabled')).toBeDefined()
+            await page.find('[data-action="rotate-credentials"]').trigger('click')
+            expect(mocks.dialog.showAsync).toHaveBeenCalledOnce()
+        })
+
+        test('enables Rotate again after a failed rotation', async () => {
+            const { page, store } = mountConnection()
+            mocks.dialog.showAsync.mockResolvedValue('confirm')
+            store.rotateCredentials.mockRejectedValue({ response: { data: { error: 'The database is not ready' } } })
+            await page.find('[data-action="rotate-credentials"]').trigger('click')
+            await flushPromises()
+            expect(page.find('[data-action="rotate-credentials"]').attributes('disabled')).toBeUndefined()
         })
 
         test('warns when rotating fails', async () => {
