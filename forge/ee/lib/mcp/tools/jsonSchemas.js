@@ -83,6 +83,9 @@ async function createSchema (inject, args) {
     if (args.name === undefined) {
         return toolError(400, 'invalid_request', 'name is required to create a schema')
     }
+    if (args.from !== undefined) {
+        return toolError(400, 'invalid_request', 'from only applies to a schema that already exists')
+    }
     const response = await inject({
         method: 'POST',
         url: schemasUrl(args.teamId),
@@ -96,14 +99,30 @@ async function createSchema (inject, args) {
 
 async function updateSchema (inject, args) {
     const changesDetails = args.name !== undefined || args.description !== undefined || args.groupId !== undefined
-    const changesDraft = args.schema !== undefined || args.notes !== undefined
+    const changesDraft = args.schema !== undefined || args.notes !== undefined || args.from !== undefined
     if (!changesDetails && !changesDraft) {
-        return toolError(400, 'invalid_request', 'Nothing to save: give name, description, groupId, schema or notes')
+        return toolError(400, 'invalid_request', 'Nothing to save: give name, description, groupId, schema, notes or from')
+    }
+    if (args.from !== undefined && args.schema !== undefined) {
+        return toolError(400, 'invalid_request', 'Give either schema or from, not both: from starts the draft from a version, schema replaces its document')
     }
     const schemaUrl = schemasUrl(args.teamId, `/${args.schemaId}`)
     const schemaResponse = await inject({ method: 'GET', url: schemaUrl })
     if (schemaResponse.statusCode >= 400) {
         return schemaResponse
+    }
+    const hasDraft = schemaResponse.json().hasDraft
+    if (args.from !== undefined && hasDraft) {
+        return toolError(409, 'draft_exists', 'This schema already has a draft, so from does not apply. Discard the draft first to start a new one from a version')
+    }
+    // The draft goes first: a refused document then leaves the details as they were
+    if (changesDraft) {
+        const response = hasDraft
+            ? await inject({ method: 'PUT', url: `${schemaUrl}/draft`, payload: definedFields({ schema: args.schema, notes: args.notes }) })
+            : await inject({ method: 'POST', url: `${schemaUrl}/draft`, payload: definedFields({ from: args.from, schema: args.schema, notes: args.notes }) })
+        if (response.statusCode >= 400) {
+            return response
+        }
     }
     if (changesDetails) {
         const response = await inject({
@@ -111,14 +130,10 @@ async function updateSchema (inject, args) {
             url: schemaUrl,
             payload: definedFields({ name: args.name, description: args.description, groupId: args.groupId })
         })
-        if (response.statusCode >= 400) {
-            return response
+        if (response.statusCode >= 400 && changesDraft) {
+            const { code, error } = response.json()
+            return toolError(response.statusCode, code, `The draft was saved, but the name, description and group were not: ${error}`)
         }
-    }
-    if (changesDraft) {
-        const response = schemaResponse.json().hasDraft
-            ? await inject({ method: 'PUT', url: `${schemaUrl}/draft`, payload: definedFields({ schema: args.schema, notes: args.notes }) })
-            : await inject({ method: 'POST', url: `${schemaUrl}/draft`, payload: definedFields({ from: args.from, schema: args.schema, notes: args.notes }) })
         if (response.statusCode >= 400) {
             return response
         }
@@ -126,8 +141,8 @@ async function updateSchema (inject, args) {
     return savedSchema(inject, args.teamId, args.schemaId)
 }
 
-// A missing argument for the chosen delete target, or null when none is missing
-function missingDeleteArgument (args) {
+// A missing or unexpected argument for the chosen delete target, or null when the arguments fit it
+function deleteArgumentError (args) {
     const needs = {
         draft: ['schemaId'],
         version: ['schemaId', 'version'],
@@ -135,7 +150,15 @@ function missingDeleteArgument (args) {
         group: ['groupId']
     }[args.target]
     const missing = needs.find(name => args[name] === undefined)
-    return missing ? toolError(400, 'invalid_request', `${missing} is required when target is ${args.target}`) : null
+    if (missing) {
+        return toolError(400, 'invalid_request', `${missing} is required when target is ${args.target}`)
+    }
+    // Refused rather than ignored, as a delete cannot be undone
+    const extra = ['schemaId', 'version', 'groupId'].find(name => args[name] !== undefined && !needs.includes(name))
+    if (extra) {
+        return toolError(400, 'invalid_request', `${extra} does not apply when target is ${args.target}`)
+    }
+    return null
 }
 
 module.exports = [
@@ -270,7 +293,7 @@ module.exports = [
             groupId: groupIdSchema.nullable().optional().describe('The group to put the schema in, by its id from platform_list_json_schemas or platform_save_json_schema_group. null removes the schema from its group'),
             schema: documentSchema.optional().describe('The whole JSON Schema 2020-12 document for the draft, as an object rather than a string of JSON. A $ref can only point inside the document, to a $defs entry or an $anchor. Defaults to an empty object schema when creating'),
             notes: z.string().optional().describe('Notes on the draft, kept when it is published'),
-            from: versionRefSchema.optional().describe('When the schema has no draft and schema is not given, the version the new draft starts from: `latest` or an exact version. Defaults to the latest published version')
+            from: versionRefSchema.optional().describe('The version a new draft starts from: `latest` or an exact version. Only for a schema that has no draft, and not together with schema. Without it, a new draft starts from the latest published version')
         },
         outputSchema: {
             schema: schemaSchema,
@@ -375,9 +398,9 @@ module.exports = [
             groupId: groupIdSchema.optional().describe('The group. Required when target is group')
         },
         handler: async (args, { inject }) => {
-            const missing = missingDeleteArgument(args)
-            if (missing) {
-                return missing
+            const invalid = deleteArgumentError(args)
+            if (invalid) {
+                return invalid
             }
             if (args.target === 'group') {
                 return inject({ method: 'DELETE', url: schemasUrl(args.teamId, `/groups/${args.groupId}`) })
