@@ -102,7 +102,7 @@ export default defineComponent({
         }
     },
     computed: {
-        ...mapState(useProductTablesStore, ['tables', 'tableSelection', 'isLoading', 'selectedTable', 'visibleColumns', 'page', 'pageSize', 'showOriginalValues']),
+        ...mapState(useProductTablesStore, ['tables', 'tableSelection', 'isLoading', 'selectedTable', 'visibleColumns', 'page', 'pageSize', 'sort', 'showOriginalValues']),
         ...mapState(useContextStore, ['team']),
         canManageTables () {
             return this.hasPermission('team:database:create')
@@ -153,6 +153,15 @@ export default defineComponent({
         }
     },
     watch: {
+        // rows sorted by a column that is no longer showing would be in an order nothing on the page explains
+        visibleColumns (columns) {
+            if (!this.sort || columns.some(column => column.name === this.sort.column)) {
+                return
+            }
+            this.setSort(null)
+            this.sortResets++
+            this.loadPage()
+        },
         isLoading: {
             // loading may already be under way when the page opens
             immediate: true,
