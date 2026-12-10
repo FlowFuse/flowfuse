@@ -100,6 +100,31 @@ describe('product-tables store', () => {
         })
     })
 
+    describe('new table primary key', () => {
+        it('moves the primary key to the picked column, taking it from any other', () => {
+            const store = useProductTablesStore()
+            store.addNewTableColumn()
+            store.addNewTableColumn()
+            store.setNewTablePrimaryKey(0)
+            store.setNewTablePrimaryKey(2)
+            expect(store.newTable.columns.map(column => column.primaryKey)).toEqual([false, false, true])
+        })
+
+        it('sends primaryKey only for the column that is the key', async () => {
+            const store = useProductTablesStore()
+            store.addNewTableColumn()
+            store.newTable.name = 'readings'
+            Object.assign(store.newTable.columns[0], { name: 'id', type: 'bigserial' })
+            Object.assign(store.newTable.columns[1], { name: 'label', type: 'text' })
+            store.setNewTablePrimaryKey(0)
+            tablesApi.createTable.mockResolvedValue({})
+            await store.createTable({ databaseId: 'db-1' })
+            const { columns } = tablesApi.createTable.mock.calls[0][2]
+            expect(columns[0].primaryKey).toBe(true)
+            expect(columns[1]).not.toHaveProperty('primaryKey')
+        })
+    })
+
     describe('createDatabase', () => {
         it('adds the created database to state', async () => {
             const store = useProductTablesStore()
