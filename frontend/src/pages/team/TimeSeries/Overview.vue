@@ -44,7 +44,9 @@ const suspendedMessage = computed(() => suspendedMessages[database.value?.stateD
 
 const progress = computed(() => {
     if (database.value?.state === 'provisioning') {
-        return database.value.stateDetail === 'Resuming' ? 'Resuming your database...' : 'Setting up your database...'
+        if (database.value.stateDetail === 'Resuming') return 'Resuming your database...'
+        if (database.value.stateDetail === 'Recreating after restart') return 'Restarting your database...'
+        return 'Setting up your database...'
     }
     if (database.value?.state === 'deleting') return 'Deleting your database...'
     return null
