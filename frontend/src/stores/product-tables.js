@@ -30,6 +30,9 @@ const compareTables = (a, b) => {
     return compareNames(a.name, b.name)
 }
 
+// tables are told apart by database, schema and name, as two schemas can hold a table of the same name
+const hiddenColumnsKey = (databaseId, table) => `${databaseId}/${table.dbSchema}.${table.name}`
+
 export const useProductTablesStore = defineStore('product-tables', {
     state: () => ({
         databases: {},
@@ -66,10 +69,8 @@ export const useProductTablesStore = defineStore('product-tables', {
             }
             return null
         },
-        // tables are told apart by database, schema and name, as two schemas can hold a table of the same name
         hiddenColumnsKey: (state) => {
-            const table = state.tableSelection
-            return table ? `${state.databaseSelection}/${table.dbSchema}.${table.name}` : null
+            return state.tableSelection ? hiddenColumnsKey(state.databaseSelection, state.tableSelection) : null
         },
         // the columns of the selected table that the data grid shows
         visibleColumns () {
@@ -97,6 +98,7 @@ export const useProductTablesStore = defineStore('product-tables', {
             tables = tables.map(({ schema, ...table }) => ({ ...table, dbSchema: schema }))
             tables = [...tables].sort(compareTables)
             this.tables[databaseId] = tables
+            this.forgetHiddenColumnsOfMissingTables(databaseId)
             if (tables.length > 0) this.updateTableSelection({ name: tables[0].name, dbSchema: tables[0].dbSchema })
             return tables
         },
@@ -125,6 +127,15 @@ export const useProductTablesStore = defineStore('product-tables', {
         },
         showAllColumns () {
             this.setHiddenColumns(this.hiddenColumnsKey, [])
+        },
+        // a table that was dropped would otherwise keep its hidden columns in the browser for good
+        forgetHiddenColumnsOfMissingTables (databaseId) {
+            const keys = new Set(this.tables[databaseId].map(table => hiddenColumnsKey(databaseId, table)))
+            for (const key of Object.keys(this.hiddenColumns)) {
+                if (key.startsWith(`${databaseId}/`) && !keys.has(key)) {
+                    delete this.hiddenColumns[key]
+                }
+            }
         },
         setHiddenColumns (key, hidden) {
             if (hidden.length > 0) {

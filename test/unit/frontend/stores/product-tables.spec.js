@@ -188,6 +188,32 @@ describe('product-tables store', () => {
         })
     })
 
+    describe('getTables and the hidden columns kept in the browser', () => {
+        it('forgets the hidden columns of tables the database no longer has, and keeps the rest', async () => {
+            const store = useProductTablesStore()
+            store.hiddenColumns = {
+                'db-1/public.shifts': ['notes'],
+                'db-1/public.dropped': ['id'],
+                'db-1/archive.shifts': ['id'],
+                'db-2/public.dropped': ['id']
+            }
+            tablesApi.getTables.mockResolvedValue([{ name: 'shifts', schema: 'public' }])
+            await store.getTables('db-1')
+            expect(store.hiddenColumns).toEqual({
+                'db-1/public.shifts': ['notes'],
+                'db-2/public.dropped': ['id']
+            })
+        })
+
+        it('keeps them all when the tables cannot be listed', async () => {
+            const store = useProductTablesStore()
+            store.hiddenColumns = { 'db-1/public.shifts': ['notes'] }
+            tablesApi.getTables.mockRejectedValue(new Error('nope'))
+            await expect(store.getTables('db-1')).rejects.toThrow('nope')
+            expect(store.hiddenColumns).toEqual({ 'db-1/public.shifts': ['notes'] })
+        })
+    })
+
     describe('clearState', () => {
         it('resets all state to initial values', () => {
             const store = useProductTablesStore()
