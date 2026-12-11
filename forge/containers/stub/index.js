@@ -20,7 +20,18 @@ const forgeUtils = require('../../db/utils')
 const list = {}
 const files = {}
 
+/**
+ * In-memory time-series servers. `options` holds failure switches for tests: `fail` makes
+ * create fail.
+ */
+const timeseriesState = {
+    servers: {},
+    calls: [],
+    options: {}
+}
+
 module.exports = {
+    timeseriesState,
     START_DELAY: 500,
     STOP_DELAY: 250,
     /**
@@ -36,6 +47,10 @@ module.exports = {
     init: async (app, options) => {
         this._options = options
         this._app = app
+
+        timeseriesState.servers = {}
+        timeseriesState.calls = []
+        timeseriesState.options = { ...app.config.driver?.options?.timeseries }
 
         const projects = await this._app.db.models.Project.findAll()
         projects.forEach(project => {
@@ -482,6 +497,46 @@ module.exports = {
         return { connected: true, error: '' }
     },
     sendBrokerAgentCommand: async (broker, command) => {},
+
+    // Time-series databases
+    createTimeseriesDatabase: async (database, { credentials }) => {
+        const slug = database.Team.hashid.toLowerCase()
+        timeseriesState.calls.push(['create', slug])
+        if (timeseriesState.options.fail) {
+            throw new Error('stub create failure')
+        }
+        timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials, running: true }
+        return {
+            endpoints: {
+                external: { protocol: 'wss', host: `${slug}.ts.example.com`, port: 443 }
+            },
+            meta: { stub: true }
+        }
+    },
+    removeTimeseriesDatabase: async (database) => {
+        timeseriesState.calls.push(['remove', database.Team.hashid.toLowerCase()])
+        delete timeseriesState.servers[database.Team.hashid.toLowerCase()]
+    },
+    suspendTimeseriesDatabase: async (database) => {
+        timeseriesState.calls.push(['suspend', database.Team.hashid.toLowerCase()])
+        timeseriesState.servers[database.Team.hashid.toLowerCase()].running = false
+    },
+    resumeTimeseriesDatabase: async (database) => {
+        timeseriesState.calls.push(['resume', database.Team.hashid.toLowerCase()])
+        timeseriesState.servers[database.Team.hashid.toLowerCase()].running = true
+    },
+    rotateTimeseriesCredentials: async (database, credentials) => {
+        timeseriesState.calls.push(['rotateCredentials', database.Team.hashid.toLowerCase()])
+        timeseriesState.servers[database.Team.hashid.toLowerCase()].credentials = credentials
+    },
+    listTimeseriesDatabases: async () => Object.keys(timeseriesState.servers),
+    getTimeseriesDatabaseState: async (database) => {
+        const server = timeseriesState.servers[database.Team.hashid.toLowerCase()]
+        if (!server) {
+            return 'unknown'
+        }
+        return server.running ? 'running' : 'stopped'
+    },
 
     // Resources API
     resources: async (project) => {
