@@ -189,7 +189,12 @@ describe('Team Time-Series page', () => {
             [{ state: 'ready' }, 'success', 'Ready'],
             [{ state: 'suspended', stateDetail: 'trial_ended' }, 'suspended', 'Suspended'],
             [{ state: 'error', stateDetail: 'boom' }, 'error', 'Error'],
-            [{ state: 'deleting' }, 'stopping', 'Deleting']
+            [{ state: 'deleting' }, 'stopping', 'Deleting'],
+            [{ state: 'ready', status: 'running' }, 'success', 'Ready'],
+            [{ state: 'ready', status: 'unknown' }, 'success', 'Ready'],
+            [{ state: 'ready', status: 'starting' }, 'starting', 'Starting'],
+            [{ state: 'ready', status: 'stopped' }, 'stopped', 'Stopped'],
+            [{ state: 'ready', status: 'error' }, 'error', 'Not running']
         ])('shows a %o database as a %s badge reading %s', async (database, status, text) => {
             const { page } = await mountPage({ database: { id: 'db-1', ...database } })
             const badge = page.find('[data-el="timeseries-status"]')
