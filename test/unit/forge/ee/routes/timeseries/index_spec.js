@@ -195,7 +195,7 @@ describe('Timeseries API', function () {
             stubDriver.state.options.fail = true
             await inject('POST', '', 'bob', {})
             await app.timeseries.settle()
-            ;(await inject('GET', '', 'chris')).json().databases[0].should.not.have.property('status')
+            ;(await inject('GET', '', 'chris')).json().databases[0].should.have.property('status', null)
         })
 
         it('deletes a managed server in the background', async function () {
