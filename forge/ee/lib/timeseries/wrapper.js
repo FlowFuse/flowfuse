@@ -226,9 +226,31 @@ class Timeseries {
             if (database.state !== 'ready') {
                 return { available: false, state: database.state }
             }
+            const status = await this.serverStatus(database)
+            if (status !== 'running' && status !== 'unknown') {
+                return { available: false, state: status }
+            }
             return { available: true, state: database.state, ...connectionFor(database) }
         }
         return { available: false }
+    }
+
+    /**
+     * What the container driver reports for a ready server: running, stopped, starting or
+     * error. A server in any other state is not checked. 'unknown' when the driver can't tell,
+     * so a failed check doesn't take a working server away from the nodes.
+     * @returns {Promise<string|undefined>}
+     */
+    async serverStatus (database) {
+        if (database.state !== 'ready') {
+            return undefined
+        }
+        try {
+            return (await this.containers.getTimeseriesDatabaseState(database)) || 'unknown'
+        } catch (err) {
+            this.app.log.warn(`Timeseries server state check failed for team ${database.Team.hashid}: ${err.message}`)
+            return 'unknown'
+        }
     }
 
     /** Connection details shown to team owners: what a device would use */
