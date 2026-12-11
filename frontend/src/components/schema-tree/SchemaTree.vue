@@ -244,7 +244,8 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
         }
 
         .item-content {
-            padding-left: 16px;
+            // lines "Columns" up with the table name, one step in from the table icon
+            padding-left: 28px;
 
             :deep(.schema-tree-node .ff-accordion--content) {
                 margin-top: 0;
