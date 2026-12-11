@@ -14,6 +14,10 @@
         <div v-else-if="database.state === 'error'" class="ff-page-banner" data-el="timeseries-error">
             <p>The database has an error: {{ database.stateDetail }}</p>
         </div>
+
+        <div v-else-if="serverMessage" class="ff-page-banner" data-el="timeseries-server-down">
+            <p>{{ serverMessage }}</p>
+        </div>
     </div>
 </template>
 
@@ -41,6 +45,14 @@ const suspendedMessages = {
 const canEdit = computed(() => hasPermission('team:timeseries:edit'))
 const canResume = computed(() => canEdit.value && database.value?.stateDetail === 'trial_ended')
 const suspendedMessage = computed(() => suspendedMessages[database.value?.stateDetail])
+
+const serverMessages = {
+    starting: 'The database server is starting. Instances and devices can write and query once it is running.',
+    stopped: 'The database server is not running, so instances and devices cannot write or query. Contact your administrator if it does not come back.',
+    error: 'The database server is not running, so instances and devices cannot write or query. Contact your administrator if it does not come back.'
+}
+
+const serverMessage = computed(() => database.value?.state === 'ready' ? serverMessages[database.value.status] : null)
 
 const progress = computed(() => {
     if (database.value?.state === 'provisioning') {

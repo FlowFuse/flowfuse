@@ -98,8 +98,16 @@ const badges = {
     deleting: { status: 'stopping', text: 'Deleting' }
 }
 
+// What the server is doing while the database is ready, from the container driver
+const serverBadges = {
+    starting: { status: 'starting', text: 'Starting' },
+    stopped: { status: 'stopped', text: 'Stopped' },
+    error: { status: 'error', text: 'Not running' }
+}
+
 const badge = computed(() => {
     if (!database.value) return null
+    if (database.value.state === 'ready' && serverBadges[database.value.status]) return serverBadges[database.value.status]
     if (database.value.state === 'provisioning' && database.value.stateDetail === 'Resuming') return { status: 'info', text: 'Resuming' }
     if (database.value.state === 'provisioning' && database.value.stateDetail === 'Recreating after restart') return { status: 'info', text: 'Restarting' }
     if (database.value.state === 'provisioning' && database.value.stateDetail === 'Rotating credentials') return { status: 'info', text: 'Rotating' }
