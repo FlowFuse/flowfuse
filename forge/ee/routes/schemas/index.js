@@ -1,3 +1,5 @@
+const teamShared = require('../../../routes/api/shared/team.js')
+
 /**
  * Team data schema registry
  *
@@ -11,6 +13,13 @@ module.exports = async function (app) {
             request.team = await app.db.models.Team.byId(request.params.teamId)
             if (!request.team) {
                 return reply.status(404).send({ code: 'not_found', error: 'Not Found' })
+            }
+        }
+        if (request.session?.ownerType === 'project' || request.session?.ownerType === 'device') {
+            // Instance and device tokens may only read the schemas of their own team
+            await teamShared.defaultPreHandler(app, request, reply)
+            if (reply.sent) {
+                return reply
             }
         }
         await request.team.ensureTeamTypeExists()

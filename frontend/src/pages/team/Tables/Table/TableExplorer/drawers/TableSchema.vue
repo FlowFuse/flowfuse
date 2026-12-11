@@ -5,6 +5,7 @@
             <div class="header columns mb-1">
                 <span class="title">Name</span>
                 <span class="title">Type</span>
+                <span class="title">Primary key</span>
                 <span class="title">Allow null</span>
                 <span class="title">Default</span>
                 <span class="title">Generated</span>
@@ -14,6 +15,7 @@
                     <div class="columns mb-1">
                         <span class="value truncate cursor-default" :title="col.name">{{ col.name }}</span>
                         <span class="value cursor-default" :title="col.type">{{ getColumnTypeLabel(col.type) }}</span>
+                        <span class="value truncate cursor-default" data-el="primary-key" :title="!!col.primaryKey">{{ !!col.primaryKey }}</span>
                         <span class="value truncate cursor-default" :title="col.nullable">{{ col.nullable }}</span>
                         <span class="value truncate cursor-default" :title="col.default">{{ col.default }}</span>
                         <span class="value truncate cursor-default" :title="col.generated">{{ col.generated }}</span>
@@ -129,7 +131,7 @@ export default defineComponent({
         // the type gets the most room, and wraps when its name is still too long, so it can always be read in full
         .columns {
             display: grid;
-            grid-template-columns: 4fr 6fr 3fr 4fr 3fr;
+            grid-template-columns: 4fr 6fr 3fr 3fr 4fr 3fr;
             gap: 4px;
         }
 

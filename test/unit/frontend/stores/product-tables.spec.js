@@ -100,6 +100,31 @@ describe('product-tables store', () => {
         })
     })
 
+    describe('new table primary key', () => {
+        it('moves the primary key to the picked column, taking it from any other', () => {
+            const store = useProductTablesStore()
+            store.addNewTableColumn()
+            store.addNewTableColumn()
+            store.setNewTablePrimaryKey(0)
+            store.setNewTablePrimaryKey(2)
+            expect(store.newTable.columns.map(column => column.primaryKey)).toEqual([false, false, true])
+        })
+
+        it('sends primaryKey only for the column that is the key', async () => {
+            const store = useProductTablesStore()
+            store.addNewTableColumn()
+            store.newTable.name = 'readings'
+            Object.assign(store.newTable.columns[0], { name: 'id', type: 'bigserial' })
+            Object.assign(store.newTable.columns[1], { name: 'label', type: 'text' })
+            store.setNewTablePrimaryKey(0)
+            tablesApi.createTable.mockResolvedValue({})
+            await store.createTable({ databaseId: 'db-1' })
+            const { columns } = tablesApi.createTable.mock.calls[0][2]
+            expect(columns[0].primaryKey).toBe(true)
+            expect(columns[1]).not.toHaveProperty('primaryKey')
+        })
+    })
+
     describe('createDatabase', () => {
         it('adds the created database to state', async () => {
             const store = useProductTablesStore()
@@ -160,6 +185,32 @@ describe('product-tables store', () => {
             await store.getTables('db-1')
             expect(store.tables['db-1'][0].dbSchema).toBe('reports')
             expect(store.tables['db-1'][0].schema).toBeUndefined()
+        })
+    })
+
+    describe('getTables and the hidden columns kept in the browser', () => {
+        it('forgets the hidden columns of tables the database no longer has, and keeps the rest', async () => {
+            const store = useProductTablesStore()
+            store.hiddenColumns = {
+                'db-1/public.shifts': ['notes'],
+                'db-1/public.dropped': ['id'],
+                'db-1/archive.shifts': ['id'],
+                'db-2/public.dropped': ['id']
+            }
+            tablesApi.getTables.mockResolvedValue([{ name: 'shifts', schema: 'public' }])
+            await store.getTables('db-1')
+            expect(store.hiddenColumns).toEqual({
+                'db-1/public.shifts': ['notes'],
+                'db-2/public.dropped': ['id']
+            })
+        })
+
+        it('keeps them all when the tables cannot be listed', async () => {
+            const store = useProductTablesStore()
+            store.hiddenColumns = { 'db-1/public.shifts': ['notes'] }
+            tablesApi.getTables.mockRejectedValue(new Error('nope'))
+            await expect(store.getTables('db-1')).rejects.toThrow('nope')
+            expect(store.hiddenColumns).toEqual({ 'db-1/public.shifts': ['notes'] })
         })
     })
 
@@ -488,6 +539,76 @@ describe('product-tables store', () => {
             respond({ count: 1, rows: [{ id: 1 }] })
             await loading
             expect(store.tables['db-1'][0].payload).toBeUndefined()
+        })
+    })
+
+    describe('visible columns', () => {
+        const schema = [{ name: 'id' }, { name: 'name' }, { name: 'notes' }]
+        const names = store => store.visibleColumns.map(column => column.name)
+
+        function storeWithTable () {
+            const store = useProductTablesStore()
+            store.databaseSelection = 'db-1'
+            store.tables = { 'db-1': [{ name: 'users', dbSchema: 'public', schema }, { name: 'users', dbSchema: 'reports', schema }] }
+            store.updateTableSelection({ name: 'users', dbSchema: 'public' })
+            return store
+        }
+
+        it('shows every column to begin with', () => {
+            expect(names(storeWithTable())).toEqual(['id', 'name', 'notes'])
+        })
+
+        it('hides a column and brings it back', () => {
+            const store = storeWithTable()
+            store.setColumnVisible('name', false)
+            expect(names(store)).toEqual(['id', 'notes'])
+
+            store.setColumnVisible('name', true)
+            expect(names(store)).toEqual(['id', 'name', 'notes'])
+        })
+
+        it('always keeps one column showing', () => {
+            const store = storeWithTable()
+            store.setColumnVisible('id', false)
+            store.setColumnVisible('name', false)
+            store.setColumnVisible('notes', false)
+            expect(names(store)).toEqual(['notes'])
+        })
+
+        it('shows every column again in one go', () => {
+            const store = storeWithTable()
+            store.setColumnVisible('id', false)
+            store.setColumnVisible('name', false)
+            store.showAllColumns()
+            expect(names(store)).toEqual(['id', 'name', 'notes'])
+        })
+
+        it('remembers the hidden columns of each table apart, also for tables sharing a name across schemas', () => {
+            const store = storeWithTable()
+            store.setColumnVisible('name', false)
+
+            store.updateTableSelection({ name: 'users', dbSchema: 'reports' })
+            expect(names(store)).toEqual(['id', 'name', 'notes'])
+
+            store.updateTableSelection({ name: 'users', dbSchema: 'public' })
+            expect(names(store)).toEqual(['id', 'notes'])
+        })
+
+        it('keeps nothing for a table with every column showing', () => {
+            const store = storeWithTable()
+            store.setColumnVisible('name', false)
+            store.setColumnVisible('name', true)
+            expect(store.hiddenColumns).toEqual({})
+        })
+
+        it('ignores a hidden column the table no longer has', () => {
+            const store = storeWithTable()
+            store.hiddenColumns = { 'db-1/public.users': ['dropped', 'name'] }
+            expect(names(store)).toEqual(['id', 'notes'])
+        })
+
+        it('has no columns to show before a table is selected', () => {
+            expect(useProductTablesStore().visibleColumns).toEqual([])
         })
     })
 
