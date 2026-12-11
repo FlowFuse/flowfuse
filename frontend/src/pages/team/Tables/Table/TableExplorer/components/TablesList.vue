@@ -154,7 +154,8 @@ export default defineComponent({
 }
 
 .loading {
-    padding: 0 12px;
+    // lines up with the column icons, past where their chevrons sit
+    padding: 0 12px 0 32px;
     line-height: 2;
     font-size: 0.875rem;
     color: var(--ff-color-text-subtle);

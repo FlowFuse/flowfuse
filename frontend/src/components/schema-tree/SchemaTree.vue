@@ -145,6 +145,28 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
         min-height: 0;
         overflow-y: auto;
 
+        // every branch opens from a chevron on its left, which points right while closed and turns down as it opens
+        :deep(.ff-accordion--button) {
+            justify-content: flex-start;
+            gap: 4px;
+
+            .toggle {
+                order: -1;
+                display: flex;
+            }
+
+            .ff-icon.chevron {
+                width: 16px;
+                height: 16px;
+                margin: 0;
+                transform: rotate(-180deg);
+            }
+        }
+
+        :deep(.ff-accordion.open > .ff-accordion--button .ff-icon.chevron) {
+            transform: rotate(-90deg);
+        }
+
         .schema-group {
             margin-bottom: 10px;
 
@@ -153,8 +175,10 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
                 padding: 2px 12px;
             }
 
-            :deep(.ff-accordion--content) {
+            // the tables sit one step in, under the name of the group
+            > :deep(.ff-accordion--content) {
                 margin-top: 0;
+                padding-left: 20px;
             }
 
             .schema-name {
@@ -167,30 +191,29 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
                 :deep(.ff-accordion--button) {
                     display: none;
                 }
+
+                > :deep(.ff-accordion--content) {
+                    padding-left: 0;
+                }
             }
         }
 
         .item {
             display: flex;
-            gap: 5px;
-            padding: 0 12px;
+            gap: 6px;
+            padding-right: 12px;
             line-height: 2;
             align-items: center;
-            transition: ease-in-out .3s;
             cursor: pointer;
 
-            &:hover, &.active {
-                color: var(--ff-color-focus);
-                background-color: var(--ff-color-bg-surface-raised);
-            }
-
             .icon-toggle {
-                width: 24px;
+                width: 16px;
                 // a long table name is cut short rather than squeezing the icon
                 flex-shrink: 0;
 
                 :deep(.ff-icon) {
                     display: inline-block;
+                    margin-left: 0;
                 }
 
                 &--action :deep(.ff-icon:last-child) {
@@ -212,12 +235,9 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
         // a table, and the branches under it, open like the schema groups do
         :deep(.tree-item > .ff-accordion--button),
         :deep(.schema-tree-node > .ff-accordion--button) {
-            padding: 0 12px 0 0;
+            padding: 0 0 0 12px;
             line-height: 2;
-
-            &:hover {
-                background-color: transparent;
-            }
+            transition: ease-in-out .3s;
 
             label,
             span {
@@ -228,8 +248,14 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
             }
         }
 
+        // the whole row of a table lights up, chevron included, on hover and while it is the open table
+        :deep(.tree-item > .ff-accordion--button:hover),
+        :deep(.tree-item > .ff-accordion--button:has(> .item.active)) {
+            color: var(--ff-color-focus);
+            background-color: var(--ff-color-bg-surface-raised);
+        }
+
         :deep(.schema-tree-node > .ff-accordion--button) {
-            padding-left: 12px;
             color: var(--ff-color-text-subtle);
 
             &:hover {
@@ -244,12 +270,12 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
         }
 
         .item-content {
-            // lines "Columns" up with the table name, one step in from the table icon
-            padding-left: 28px;
+            // each branch sits one step in from the one it opens from
+            padding-left: 20px;
 
             :deep(.schema-tree-node .ff-accordion--content) {
                 margin-top: 0;
-                padding-left: 16px;
+                padding-left: 20px;
             }
         }
     }

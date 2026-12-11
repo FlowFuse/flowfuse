@@ -69,6 +69,7 @@ const icon = computed(() => columnKindIcons[props.kind])
 }
 
 .leaf {
-    padding: 0 12px;
+    // leaves room for the chevron the columns with details have, so every column icon lines up
+    padding: 0 12px 0 32px;
 }
 </style>
