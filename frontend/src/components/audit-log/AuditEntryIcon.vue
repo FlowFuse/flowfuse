@@ -28,6 +28,7 @@
     <KeyIcon v-else-if="icon === 'gitops'" class="ff-icon text-green-700" />
     <BookOpenIcon v-else-if="icon === 'library'" class="ff-icon text-green-700" />
     <DocumentCheckIcon v-else-if="icon === 'schemas'" class="ff-icon text-green-700" />
+    <PresentationChartLineIcon v-else-if="icon === 'timeseries'" class="ff-icon text-green-700" />
     <InformationCircleIcon v-else class="ff-icon text-gray-600" />
 </template>
 
@@ -37,7 +38,7 @@ import {
     ArrowLeftOnRectangleIcon, ArrowRightOnRectangleIcon, BeakerIcon, BookOpenIcon, CircleStackIcon, ClockIcon,
     Cog8ToothIcon, ComputerDesktopIcon, CpuChipIcon, CurrencyDollarIcon, DocumentCheckIcon,
     EnvelopeIcon, ExclamationCircleIcon, ExclamationTriangleIcon,
-    IdentificationIcon, InformationCircleIcon, KeyIcon, LockClosedIcon, PuzzlePieceIcon,
+    IdentificationIcon, InformationCircleIcon, KeyIcon, LockClosedIcon, PresentationChartLineIcon, PuzzlePieceIcon,
     RectangleGroupIcon, SwatchIcon, TicketIcon, UserGroupIcon, UserIcon
 } from '@heroicons/vue/24/outline'
 
@@ -288,6 +289,14 @@ const iconMap = {
         'team.schema.group.created',
         'team.schema.group.updated',
         'team.schema.group.deleted'
+    ],
+    timeseries: [
+        'team.timeseries.created',
+        'team.timeseries.updated',
+        'team.timeseries.credentials-rotated',
+        'team.timeseries.deleted',
+        'team.timeseries.suspended',
+        'team.timeseries.resumed'
     ]
 }
 
@@ -351,7 +360,8 @@ export default {
         PuzzlePieceIcon,
         CircleStackIcon,
         BookOpenIcon,
-        DocumentCheckIcon
+        DocumentCheckIcon,
+        PresentationChartLineIcon
     }
 }
 </script>
