@@ -1,8 +1,14 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import RowsList from '../../../../../../frontend/src/pages/team/Tables/Table/TableExplorer/components/RowsList.vue'
 import ForgeUIComponents from '../../../../../../frontend/src/ui-components/index.js'
+
+// refs, as the page reacts to a column being hidden while it is open
+const live = await vi.hoisted(async () => {
+    const { ref } = await import('vue')
+    return { hidden: ref([]), sort: ref(null) }
+})
 
 const mocks = vi.hoisted(() => ({
     tablesStore: {
@@ -10,8 +16,16 @@ const mocks = vi.hoisted(() => ({
         tableSelection: null,
         isLoading: false,
         selectedTable: null,
+        // the names of the columns hidden from the grid
+        get hidden () { return live.hidden.value },
+        set hidden (hidden) { live.hidden.value = hidden },
+        get visibleColumns () {
+            return (this.selectedTable?.schema ?? []).filter(column => !this.hidden.includes(column.name))
+        },
         page: 1,
         pageSize: 25,
+        get sort () { return live.sort.value },
+        set sort (sort) { live.sort.value = sort },
         setPage: vi.fn(),
         setPageSize: vi.fn(),
         showOriginalValues: false,
@@ -32,6 +46,9 @@ vi.mock('@/stores/product-tables.js', () => ({ useProductTablesStore: () => mock
 vi.mock('@/stores/context.js', () => ({ useContextStore: () => mocks.contextStore }))
 vi.mock('@/stores/ux-drawers.js', () => ({ useUxDrawersStore: () => mocks.drawersStore }))
 vi.mock('@/services/alerts.js', () => ({ default: mocks.alerts }))
+
+// a page left open by one test would react to the columns hidden in the next
+enableAutoUnmount(afterEach)
 
 function mountRowsList () {
     return mount(RowsList, {
@@ -140,6 +157,15 @@ describe('RowsList', () => {
             expect(cells[0].find('.pill').text()).toBe('true')
             expect(cells[1].classes()).toContain('table-cell--empty')
             expect(cells[1].text()).toBe('empty')
+        })
+
+        test('leaves out the columns that are hidden, header and values', () => {
+            mocks.tablesStore.hidden = ['running']
+            const wrapper = mountRowsList()
+            mocks.tablesStore.hidden = []
+
+            expect(wrapper.findAll('thead .column-name').map(name => name.text())).toEqual(['notes'])
+            expect(wrapper.findAll('tbody [data-el="table-cell"]').map(cell => cell.text())).toEqual(['empty'])
         })
 
         test('shows the values as stored when original values are asked for', () => {
@@ -324,6 +350,41 @@ describe('RowsList', () => {
                 await headers(wrapper)[0].trigger('click')
                 await flushPromises()
                 expect(mocks.alerts.emit).toHaveBeenCalledWith('The table has no column "recorded at" to sort by', 'warning')
+            })
+
+            describe('when the sorted column is hidden', () => {
+                afterEach(() => {
+                    mocks.tablesStore.sort = null
+                    mocks.tablesStore.hidden = []
+                })
+
+                test('drops the sort, along with its arrow, and loads the rows again in the table own order', async () => {
+                    const wrapper = mountRowsList()
+                    await headers(wrapper)[0].trigger('click')
+                    mocks.tablesStore.sort = { column: 'recorded at', dir: 'asc' }
+                    vi.clearAllMocks()
+
+                    mocks.tablesStore.hidden = ['recorded at']
+                    await flushPromises()
+
+                    expect(mocks.tablesStore.setSort).toHaveBeenCalledWith(null)
+                    expect(mocks.tablesStore.getTableData).toHaveBeenCalledTimes(1)
+                    expect(wrapper.find('thead .sorted').exists()).toBe(false)
+                })
+
+                test('keeps the sort when another column is hidden', async () => {
+                    const wrapper = mountRowsList()
+                    await headers(wrapper)[0].trigger('click')
+                    mocks.tablesStore.sort = { column: 'recorded at', dir: 'asc' }
+                    vi.clearAllMocks()
+
+                    mocks.tablesStore.hidden = ['tags']
+                    await flushPromises()
+
+                    expect(mocks.tablesStore.setSort).not.toHaveBeenCalled()
+                    expect(mocks.tablesStore.getTableData).not.toHaveBeenCalled()
+                    expect(wrapper.find('thead .sorted').exists()).toBe(true)
+                })
             })
 
             test('drops a sort the table refused and loads the rows again without it, every time', async () => {
