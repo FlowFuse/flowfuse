@@ -43,6 +43,29 @@ module.exports = fp(async function (app, opts) {
         }
     })
 
+    /**
+     * Check whether a SAML provider is allowed to assert the given nameID.
+     * A provider can only authenticate users whose email domain matches its
+     * domainFilter - unless it is the Automatic SSO Redirect provider, which
+     * handles logins for all users of the platform.
+     * @param {string} nameID the nameID returned in the SAML response
+     * @param {object} provider the SAMLProvider that verified the response
+     */
+    function isNameIDAllowedForProvider (nameID, provider) {
+        if (app.settings.get('platform:sso:only')) {
+            const onlyProvider = app.settings.get('platform:sso:only:provider')
+            if (onlyProvider === provider.hashid || onlyProvider === provider.id) {
+                return true
+            }
+        }
+        const emailParts = nameID.split('@')
+        if (emailParts.length < 2) {
+            return false
+        }
+        const domain = '@' + emailParts.pop().toLowerCase()
+        return domain === provider.domainFilter
+    }
+
     const fastifyPassport = new Authenticator()
 
     // We don't use @fastify/session, but this is needed to let passport think
@@ -136,11 +159,37 @@ module.exports = fp(async function (app, opts) {
             }
         }
     }, async (request, samlUser, done) => {
+        let provider
+        let providerOpts
+        try {
+            // The response signature has been verified against the provider
+            // identified in RelayState. Make sure that provider is still valid
+            // and is allowed to assert the identity it has returned.
+            const state = JSON.parse(request.body.RelayState)
+            provider = await app.db.models.SAMLProvider.byId(state.provider)
+            if (!provider || !provider.active || provider.type !== 'saml') {
+                done(new Error(`Unknown SAML provider: ${state.provider}`))
+                return
+            }
+            providerOpts = await app.sso.getProviderOptions(provider.hashid)
+        } catch (err) {
+            done(err)
+            return
+        }
         if (samlUser.nameID) {
-            const user = await app.db.models.User.byUsernameOrEmail(samlUser.nameID)
+            if (!isNameIDAllowedForProvider(samlUser.nameID, provider)) {
+                const domainError = new Error(`SAML provider ${provider.hashid} cannot authenticate user: ${samlUser.nameID}`)
+                domainError.code = 'unknown_sso_user'
+                const userInfo = app.auditLog.formatters.userObject({ email: samlUser.nameID })
+                const resp = { code: 'unknown_sso_user', error: 'unauthorized' }
+                await app.auditLog.User.account.login(userInfo, resp, userInfo)
+                done(domainError)
+                return
+            }
+            // Pass the verified provider through to the callback route
+            request.ssoProvider = provider
+            const user = await app.db.models.User.byEmail(samlUser.nameID)
             if (user) {
-                const state = JSON.parse(request.body.RelayState)
-                const providerOpts = await app.sso.getProviderOptions(state.provider)
                 if (providerOpts.groupMapping) {
                     // This SSO provider is configured to manage team membership.
                     try {
@@ -164,8 +213,6 @@ module.exports = fp(async function (app, opts) {
                 }
                 done(null, user)
             } else {
-                const state = JSON.parse(request.body.RelayState)
-                const providerOpts = await app.sso.getProviderOptions(state.provider)
                 if (providerOpts.provisionNewUsers) {
                     // create new user from content of samlUser if available
                     const userProperties = {
@@ -245,14 +292,14 @@ module.exports = fp(async function (app, opts) {
         preValidation: fastifyPassport.authenticate('saml', { session: false })
     }, async (request, reply, err, user, info, status) => {
         if (request.user) {
-            let options
+            // Use the session settings of the provider that verified the response
+            let provider = request.ssoProvider
             if (app.settings.get('platform:sso:only')) {
-                const provider = await app.db.models.SAMLProvider.byId(app.settings.get('platform:sso:only:provider'))
-                options = provider.options
-            } else {
-                const provider = await app.db.models.SAMLProvider.forEmail(request.user.email)
-                options = provider.options
+                // The Automatic SSO Redirect provider may have federated the login
+                // to another provider - but its session settings apply to all logins
+                provider = (await app.db.models.SAMLProvider.byId(app.settings.get('platform:sso:only:provider'))) || provider
             }
+            const options = provider.options
             const result = await completeSSOSignIn(app, request.user, options.sessionExpiry, options.sessionIdle)
             if (result.cookie) {
                 // Valid session
