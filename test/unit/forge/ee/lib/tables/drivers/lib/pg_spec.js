@@ -121,7 +121,7 @@ describe('Tables: helper lib for pg', function () {
 
     describe('getTableDataPage', function () {
         // a client that answers each kind of query the page needs and keeps what it was asked
-        function fakeClient ({ primaryKey = ['id'], columns = ['id', 'name'], rowsError = null, total = 57 } = {}) {
+        function fakeClient ({ primaryKey = ['id'], columns = ['id', 'name'], rowsError = null, countError = null, exists = true, total = 57 } = {}) {
             const queries = []
             return {
                 queries,
@@ -134,7 +134,13 @@ describe('Tables: helper lib for pg', function () {
                     if (text.includes('attname = $2')) {
                         return { rows: columns.includes(values[1]) ? [{}] : [] }
                     }
+                    if (text.includes('pg_class')) {
+                        return { rows: exists ? [{}] : [] }
+                    }
                     if (text.includes('count(*)')) {
+                        if (countError) {
+                            throw countError
+                        }
                         return { rows: [{ total: String(total) }] }
                     }
                     if (rowsError) {
@@ -245,10 +251,55 @@ describe('Tables: helper lib for pg', function () {
             })
         })
 
+        it('should say so when the table does not exist', async function () {
+            const missing = Object.assign(new Error('relation "public.t" does not exist'), { code: '42P01' })
+            const client = fakeClient({ countError: missing, exists: false })
+            await pgLib.getTableDataPage(client, { schema: 'public', tableName: 't' })
+                .should.be.rejectedWith({ statusCode: 404, code: 'table_not_found', message: 'Table not found' })
+        })
+
+        it('should not call a table missing when it is something the table reads from that is gone', async function () {
+            const missing = Object.assign(new Error('relation "public.gone" does not exist'), { code: '42P01' })
+            const client = fakeClient({ rowsError: missing })
+            await pgLib.getTableDataPage(client, { schema: 'public', tableName: 't' }, { sort: 'name' }).should.be.rejectedWith(missing)
+        })
+
         it('should pass on any other database error as it is', async function () {
             const broken = Object.assign(new Error('connection lost'), { code: '08006' })
             const client = fakeClient({ rowsError: broken })
             await pgLib.getTableDataPage(client, { schema: 'public', tableName: 't' }, { sort: 'name' }).should.be.rejectedWith(broken)
+        })
+    })
+
+    describe('createTableQuery', function () {
+        const table = { schema: 'public', tableName: 't' }
+
+        it('should leave a table without a primary key when no column is marked', function () {
+            pgLib.createTableQuery(table, [{ name: 'id', type: 'bigserial' }, { name: 'label', type: 'text', nullable: true }])
+                .should.equal('CREATE TABLE IF NOT EXISTS "public"."t" (\n"id" bigserial NOT NULL ,\n"label" text  \n)')
+        })
+
+        it('should make the marked column the primary key', function () {
+            pgLib.createTableQuery(table, [{ name: 'id', type: 'bigserial', primaryKey: true }, { name: 'label', type: 'text', default: 'none' }])
+                .should.equal('CREATE TABLE IF NOT EXISTS "public"."t" (\n"id" bigserial NOT NULL ,\n"label" text NOT NULL DEFAULT \'none\',\nPRIMARY KEY ("id")\n)')
+        })
+
+        it('should escape the name of the primary key column', function () {
+            pgLib.createTableQuery(table, [{ name: 'my "id"', type: 'bigint', primaryKey: true }])
+                .should.equal('CREATE TABLE IF NOT EXISTS "public"."t" (\n"my ""id""" bigint NOT NULL ,\nPRIMARY KEY ("my ""id""")\n)')
+        })
+
+        it('should leave out a column with no name or type, and its primary key with it', function () {
+            pgLib.createTableQuery(table, [{ name: 'id', type: 'bigint', default: '1' }, { name: '', type: 'bigint', primaryKey: true }])
+                .should.equal('CREATE TABLE IF NOT EXISTS "public"."t" (\n"id" bigint NOT NULL DEFAULT 1\n)')
+        })
+
+        it('should create a table with no columns', function () {
+            pgLib.createTableQuery(table, []).should.equal('CREATE TABLE IF NOT EXISTS "public"."t" (\n)')
+        })
+
+        it('should refuse a type tables cannot be created with', function () {
+            should(() => pgLib.createTableQuery(table, [{ name: 'c', type: 'varchar' }])).throw('Unsupported column type')
         })
     })
 })

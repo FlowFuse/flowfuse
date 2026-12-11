@@ -129,6 +129,10 @@ NOY6Z1oJnpttQ9gwyV8euQ3C0Wcjf3+OVQ==
             const result = await app.sso.getProviderOptions('unknown')
             should.not.exist(result)
         })
+        it('returns null for inactive provider', async function () {
+            const result = await app.sso.getProviderOptions(app.samlProviders.provider2.hashid)
+            should.not.exist(result)
+        })
         it('handles multi-line cert', async function () {
             const result = await app.sso.getProviderOptions(app.samlProviders.provider3.hashid)
             result.idpCert.should.equal('abcde')

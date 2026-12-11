@@ -1009,6 +1009,75 @@ describe('Project API', function () {
                 runtimeSettings.settings.palette.catalogue.should.have.length(1)
                 runtimeSettings.settings.palette.catalogue[0].should.equal('https://example.com/catalog')
             })
+            describe('schemas feature', function () {
+                async function setEnableAllFeatures (enabled) {
+                    const teamType = await app.db.models.TeamType.findOne({ where: { name: 'starter' } })
+                    const properties = teamType.properties
+                    properties.enableAllFeatures = enabled
+                    teamType.properties = properties
+                    await teamType.save()
+                }
+                async function getRuntimeSettings () {
+                    const project = await createInstance()
+                    const newAccessToken = (await project.refreshAuthTokens()).token
+                    const runtimeSettings = (await app.inject({
+                        method: 'GET',
+                        url: `/api/v1/projects/${project.id}/settings`,
+                        headers: {
+                            authorization: `Bearer ${newAccessToken}`
+                        }
+                    })).json()
+                    runtimeSettings.should.have.property('features')
+                    return runtimeSettings
+                }
+                async function getRuntimeFeatures () {
+                    return (await getRuntimeSettings()).features
+                }
+                let originalTeamTypeProperties
+                beforeEach(async function () {
+                    const teamType = await app.db.models.TeamType.findOne({ where: { name: 'starter' } })
+                    originalTeamTypeProperties = JSON.parse(JSON.stringify(teamType.properties))
+                })
+                afterEach(async function () {
+                    const teamType = await app.db.models.TeamType.findOne({ where: { name: 'starter' } })
+                    teamType.properties = originalTeamTypeProperties
+                    await teamType.save()
+                    app.config.features.register('schemas', false, true)
+                })
+                it('is true when the platform and team type enable schemas', async function () {
+                    app.config.features.register('schemas', true, true)
+                    await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                    const features = await getRuntimeFeatures()
+                    features.should.have.property('schemas', true)
+                })
+                it('sends the schemas settings object when schemas are enabled', async function () {
+                    app.config.features.register('schemas', true, true)
+                    await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                    const runtimeSettings = await getRuntimeSettings()
+                    runtimeSettings.should.have.property('schemas')
+                    runtimeSettings.schemas.should.have.property('enabled', true)
+                })
+                it('sends the schemas settings object disabled when the platform does not enable schemas', async function () {
+                    app.config.features.register('schemas', false, true)
+                    await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                    const runtimeSettings = await getRuntimeSettings()
+                    runtimeSettings.should.have.property('schemas')
+                    runtimeSettings.schemas.should.have.property('enabled', false)
+                })
+                it('is false when the platform does not enable schemas', async function () {
+                    app.config.features.register('schemas', false, true)
+                    await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                    const features = await getRuntimeFeatures()
+                    Boolean(features.schemas).should.equal(false)
+                })
+                it('is false when the team type does not enable schemas', async function () {
+                    app.config.features.register('schemas', true, true)
+                    await setEnableAllFeatures(false)
+                    await enableTeamTypeFeatureFlag(app, false, 'schemas')
+                    const features = await getRuntimeFeatures()
+                    Boolean(features.schemas).should.equal(false)
+                })
+            })
             it('Check Project Settings do not have TeamType disabled properties', async function () {
                 const existingTeamTypeProps = app.defaultTeamType.properties
                 existingTeamTypeProps.enableAllFeatures = false
