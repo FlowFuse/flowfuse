@@ -7,7 +7,7 @@ module.exports = function (app) {
             name: { type: 'string' },
             state: { type: 'string' },
             stateDetail: { type: 'string', nullable: true },
-            status: { type: 'string' },
+            status: { type: 'string', nullable: true },
             createdAt: { type: 'string' },
             updatedAt: { type: 'string' }
         },
@@ -40,7 +40,7 @@ module.exports = function (app) {
             name: { type: 'string' },
             state: { type: 'string' },
             stateDetail: { type: 'string', nullable: true },
-            status: { type: 'string' },
+            status: { type: 'string', nullable: true },
             createdAt: { type: 'string' },
             updatedAt: { type: 'string' },
             connection: {
@@ -55,24 +55,21 @@ module.exports = function (app) {
 
     /**
      * @param {Object} database TimeseriesDatabase instance
-     * @param {string} [status] what the container driver reports for a ready server
+     * @param {string} [status] what the container driver reports for a ready server; null for any other state
      */
     function summary (database, status) {
         if (!database) {
             return null
         }
-        const result = {
+        return {
             id: database.hashid,
             name: database.name,
             state: database.state,
             stateDetail: database.stateDetail ?? null,
+            status: status ?? null,
             createdAt: database.createdAt?.toISOString?.() ?? database.createdAt,
             updatedAt: database.updatedAt?.toISOString?.() ?? database.updatedAt
         }
-        if (status) {
-            result.status = status
-        }
-        return result
     }
 
     /**
