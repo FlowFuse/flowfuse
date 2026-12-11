@@ -22,7 +22,8 @@
         <template #item-content="{ item }">
             <FfAccordion class="schema-tree-node" label="Columns" variant="bare" set-open>
                 <template #content>
-                    <p v-if="!item.table.schema" class="loading">Loading columns...</p>
+                    <p v-if="columnErrors[columnsKey(item.table)]" class="columns-note">The columns could not be loaded.</p>
+                    <p v-else-if="!item.table.schema" class="columns-note">Loading columns...</p>
                     <SchemaTreeColumn
                         v-for="column in item.table.schema" :key="column.name"
                         :name="column.name"
@@ -70,7 +71,9 @@ export default defineComponent({
     },
     data () {
         return {
-            tables: []
+            tables: [],
+            // the tables whose columns could not be read, until they are opened again
+            columnErrors: {}
         }
     },
     computed: {
@@ -109,15 +112,23 @@ export default defineComponent({
         getColumnTypeKind,
         getColumnTypeLabel,
 
-        // the list of tables only names them, so a table's columns are read when it is first opened
+        columnsKey (table) {
+            return `${table.dbSchema}/${table.name}`
+        },
+        // the list of tables only names them, so a table's columns are read when it is opened
         loadColumns (item) {
             if (item.table.schema) return
+            const key = this.columnsKey(item.table)
+            delete this.columnErrors[key]
             this.getTableSchema({
                 databaseId: this.$route.params.id,
                 tableName: item.table.name,
                 teamId: this.team?.id,
                 schemaName: item.table.dbSchema
-            }).catch(() => Alerts.emit(`The columns of ${item.table.name} could not be loaded.`, 'warning'))
+            }).catch(() => {
+                this.columnErrors[key] = true
+                Alerts.emit(`The columns of ${item.table.name} could not be loaded.`, 'warning')
+            })
         },
         columnDetails (column) {
             const details = [
@@ -125,7 +136,7 @@ export default defineComponent({
                 { label: 'Default', value: formatColumnDefault(column.default), title: column.default ?? 'none' }
             ]
             if (column.generated) {
-                details.push({ label: 'Generated', value: column.generated })
+                details.push({ label: 'Generated', value: 'yes' })
             }
             return details
         },
@@ -153,7 +164,7 @@ export default defineComponent({
     transform: scale(1.4);
 }
 
-.loading {
+.columns-note {
     // lines up with the column icons, past where their chevrons sit
     padding: 0 12px 0 32px;
     line-height: 2;

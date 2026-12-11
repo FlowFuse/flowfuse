@@ -24,20 +24,23 @@
                 <template #content>
                     <ul>
                         <li v-for="item in group.items" :key="item.key">
-                            <FfAccordion class="tree-item" variant="bare" @state-changed="open => open && $emit('open', item)">
+                            <FfAccordion
+                                class="tree-item" variant="bare" :set-open="openItems.has(itemKey(group, item))"
+                                @state-changed="open => onItemToggled(group, item, open)"
+                            >
                                 <template #label>
+                                    <!-- the row selects the table, and only the chevron opens or closes it -->
                                     <div
                                         :title="item.name"
                                         class="item relative"
                                         :class="{ active: item.active }"
-                                        @click="$emit('select', item)"
+                                        @click.stop="$emit('select', item)"
                                     >
                                         <span class="icon-toggle">
                                             <component :is="group.icon || TableCellsIcon" class="ff-icon ff-icon-sm item-icon" />
                                             <span class="item-action"><slot name="item-action" :item="item" /></span>
                                         </span>
                                         <span class="truncate">{{ item.name }}</span>
-                                        <slot name="item-badge" :item="item" />
                                     </div>
                                 </template>
                                 <template #content>
@@ -64,15 +67,15 @@
 
 <script setup lang="ts">
 import { MagnifyingGlassIcon, TableCellsIcon } from '@heroicons/vue/24/outline'
-import { type Component, computed, ref } from 'vue'
+import { type Component, computed, ref, watch } from 'vue'
 
 import FfAccordion from '@/components/Accordion.vue'
 
 /**
- * The searchable list of tables on the left of the Tables explorer and the Time-Series overview,
- * grouped under a heading per group (a Postgres schema, or the kind of QuestDB table). A table opens
- * to show the `item-content` slot, such as its columns, and the `item-action` slot replaces its
- * icon on hover, on the rows it renders something for. The page sets the width of the panel.
+ * The searchable list of tables on the left of the Tables explorer, grouped under a heading per
+ * group (a Postgres schema). A table opens to show the `item-content` slot, such as its columns,
+ * and the `item-action` slot replaces its icon on hover, on the rows it renders something for.
+ * The page sets the width of the panel.
  */
 
 export interface SchemaTreeItem {
@@ -102,9 +105,10 @@ const props = withDefaults(defineProps<{
     hideSingleHeading: false
 })
 
-defineEmits<{
+const emit = defineEmits<{
     select: [item: SchemaTreeItem]
-    // a table was opened, so its columns can be read the first time
+    // a table is open, so its columns can be read. Sent again for the open tables when the groups
+    // change, as the tables may have been read again without their columns
     open: [item: SchemaTreeItem]
 }>()
 
@@ -124,6 +128,32 @@ const hideHeading = computed(() => props.hideSingleHeading && props.groups.filte
 // The groups are made again, which opens them all, when a search starts or ends (so a closed group cannot
 // hide a match) and when the heading comes or goes (so a closed group is not left with nothing to open it)
 const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
+
+// the open tables are kept here, so they stay open when a search or a new heading makes the groups again
+const openItems = ref(new Set<string>())
+
+function itemKey (group: SchemaTreeGroup, item: SchemaTreeItem) {
+    return `${group.key}/${item.key}`
+}
+
+function onItemToggled (group: SchemaTreeGroup, item: SchemaTreeItem, open: boolean) {
+    if (open) {
+        openItems.value.add(itemKey(group, item))
+        emit('open', item)
+    } else {
+        openItems.value.delete(itemKey(group, item))
+    }
+}
+
+watch(() => props.groups, groups => {
+    for (const group of groups) {
+        for (const item of group.items) {
+            if (openItems.value.has(itemKey(group, item))) {
+                emit('open', item)
+            }
+        }
+    }
+})
 </script>
 
 <style scoped lang="scss">
@@ -189,7 +219,7 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
             &--only {
                 margin-bottom: 0;
 
-                :deep(.ff-accordion--button) {
+                > :deep(.ff-accordion--button) {
                     display: none;
                 }
 

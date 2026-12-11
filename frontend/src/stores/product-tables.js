@@ -18,6 +18,9 @@ const emptyColumn = {
 // the request for a table's rows that is still loading, if any. There is only ever one
 let tableDataRequest = null
 
+// the reads of a table's columns that are still loading, by database, schema and table
+const tableSchemaRequests = new Map()
+
 const compareNames = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
 
 // the public schema first, then the other schemas by name, and each schema's tables by name
@@ -152,8 +155,16 @@ export const useProductTablesStore = defineStore('product-tables', {
             this.page = 1
         },
         updateDatabaseSelection (databaseId) { this.databaseSelection = databaseId },
+        // a read of the same table already on its way is shared, as the side panel and the rows both ask for it
         async getTableSchema ({ databaseId, tableName, teamId, schemaName }) {
-            const schema = await tablesApi.getTableSchema(teamId, databaseId, tableName, schemaName)
+            const key = `${databaseId}/${schemaName}/${tableName}`
+            let request = tableSchemaRequests.get(key)
+            if (!request) {
+                request = tablesApi.getTableSchema(teamId, databaseId, tableName, schemaName)
+                    .finally(() => tableSchemaRequests.delete(key))
+                tableSchemaRequests.set(key, request)
+            }
+            const schema = await request
             schema.forEach(col => { col.safeName = hashString(col.name) })
             Object.keys(this.tables[databaseId]).forEach(key => {
                 const table = this.tables[databaseId][key]
