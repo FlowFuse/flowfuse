@@ -7,17 +7,13 @@ import {
     CubeIcon,
     FingerPrintIcon,
     HashtagIcon,
-    ListBulletIcon,
-    TagIcon
+    ListBulletIcon
 } from '@heroicons/vue/24/outline'
 import type { Component } from 'vue'
 
 import type { ColumnKind } from '@/utils/tables/columnTypes'
 
-// QuestDB symbols are interned strings, shown apart from plain text
-export type SchemaTreeColumnKind = ColumnKind | 'symbol'
-
-export const columnKindIcons: Record<SchemaTreeColumnKind, Component> = {
+export const columnKindIcons: Record<ColumnKind, Component> = {
     text: Bars3BottomLeftIcon,
     number: HashtagIcon,
     boolean: CheckCircleIcon,
@@ -28,6 +24,5 @@ export const columnKindIcons: Record<SchemaTreeColumnKind, Component> = {
     json: CodeBracketIcon,
     uuid: FingerPrintIcon,
     binary: CubeIcon,
-    list: ListBulletIcon,
-    symbol: TagIcon
+    list: ListBulletIcon
 }

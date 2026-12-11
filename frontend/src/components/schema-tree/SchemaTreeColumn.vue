@@ -2,8 +2,8 @@
     <FfAccordion v-if="details?.length" class="schema-tree-node" variant="bare" :data-column="name">
         <template #label>
             <span class="column" :title="`${name} (${type})`">
-                <component :is="icon" class="ff-icon ff-icon-sm" :class="{ highlighted }" />
-                <span class="truncate">{{ name }}</span>
+                <component :is="icon" class="ff-icon ff-icon-sm" />
+                <span class="name truncate">{{ name }}</span>
                 <span class="type">({{ type }})</span>
             </span>
         </template>
@@ -12,8 +12,8 @@
         </template>
     </FfAccordion>
     <div v-else class="column leaf" :title="`${name} (${type})`" :data-column="name">
-        <component :is="icon" class="ff-icon ff-icon-sm" :class="{ highlighted }" />
-        <span class="truncate">{{ name }}</span>
+        <component :is="icon" class="ff-icon ff-icon-sm" />
+        <span class="name truncate">{{ name }}</span>
         <span class="type">({{ type }})</span>
     </div>
 </template>
@@ -22,21 +22,19 @@
 import { computed } from 'vue'
 
 import SchemaTreeDetails, { type SchemaTreeDetail } from './SchemaTreeDetails.vue'
-import { type SchemaTreeColumnKind, columnKindIcons } from './columnKindIcons'
+import { columnKindIcons } from './columnKindIcons'
 
 import FfAccordion from '@/components/Accordion.vue'
+import type { ColumnKind } from '@/utils/tables/columnTypes'
 
 /** One column of a table in the schema tree. A column with details opens to show them */
 const props = withDefaults(defineProps<{
     name: string
     // the type as it is shown, such as "Whole Number"
     type: string
-    kind: SchemaTreeColumnKind
-    // marks the column that orders the table, such as QuestDB's designated timestamp
-    highlighted?: boolean
+    kind: ColumnKind
     details?: SchemaTreeDetail[] | null
 }>(), {
-    highlighted: false,
     details: null
 })
 
@@ -58,13 +56,18 @@ const icon = computed(() => columnKindIcons[props.kind])
         margin-left: 0;
     }
 
-    .type {
-        color: var(--ff-color-text-subtle);
-        white-space: nowrap;
+    // a long type is cut short before the name is, and the full type shows on hover
+    .name {
+        flex-shrink: 1;
     }
 
-    .highlighted {
-        color: var(--ff-color-focus);
+    .type {
+        flex-shrink: 100;
+        min-width: 3em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--ff-color-text-subtle);
     }
 }
 
