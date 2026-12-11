@@ -52,9 +52,9 @@ While the database is not `ready`, instances and devices are told it is unavaila
 
 ## Using it from Node-RED
 
-The QuestDB nodes, `@flowfuse/nr-questdb`, read the details from the platform with no configuration. Add a **questdb-config** node, leave its fields at their defaults, and wire write and query nodes to it. The nodes are a private package while they are in development. See the package README for how to install them.
+The QuestDB nodes, `@flowfuse/nr-questdb`, read the details from the platform with no configuration. Add a **questdb-config** node, which has no connection settings, and wire write and query nodes to it. The nodes are a private package while they are in development. See the package README for how to install them.
 
-The nodes work with the manual settings in the config node as well, in plain Node-RED with no FlowFuse involved.
+When time-series is not enabled for the team, the write and query nodes show `not enabled`.
 
 ## Credential rotation
 
