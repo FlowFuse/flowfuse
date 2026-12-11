@@ -92,7 +92,7 @@ Clients are always given `wss` on port 443 on Kubernetes, so the Ingress must te
 
 Prerequisites:
 
-1. Wildcard DNS for `*.ts.<domain>` pointing at the Docker host, where `<domain>` is the `DOMAIN` of your install. Each team server is published as `<team hash id, lowercase>.ts.<domain>`.
+1. Wildcard DNS for `*.ts.<domain>` pointing at the Docker host, where `<domain>` is the `DOMAIN` of your install. Each team server is published as `<team hash id, lowercase>.ts.<domain>`. The names must also resolve from inside the containers, because hosted instances connect through nginx-proxy like devices do. Public wildcard DNS pointing at the host's public IP works; `.localhost` names or split-horizon DNS without hairpin NAT do not.
 2. `vm.max_map_count=1048576` on the host, for example in `/etc/sysctl.d`. QuestDB needs it.
 3. Enough memory on the host for every team's server. Each server is limited to 2 GB of memory by default.
 4. A certificate for each team host name if you want `wss`. nginx-proxy gets them from Let's Encrypt when `TLS_ENABLED` is on.
@@ -126,7 +126,7 @@ Prerequisites:
 
 1. A StorageClass backed by block storage, such as EBS. QuestDB does not support NFS or EFS. Set it in `forge.timeseries.storageClass`.
 2. `vm.max_map_count=1048576` on every node that runs QuestDB. It is a node setting and cannot be set from a pod. Set it in the node image or launch template, or with a privileged DaemonSet. Use `forge.timeseries.nodeSelector` and `tolerations` to keep QuestDB on nodes that have it.
-3. Wildcard DNS for `*.<domain>` pointing at your ingress controller, where `<domain>` is `forge.timeseries.domain` (by default `ts.<forge.domain>`), and a wildcard certificate for it. Put the certificate in a Secret in the time-series namespace and name it in `forge.timeseries.tlsSecretName`. Traefik passes WebSocket upgrades without extra settings.
+3. Wildcard DNS for `*.<domain>` pointing at your ingress controller, where `<domain>` is `forge.timeseries.domain` (by default `ts.<forge.domain>`), and a wildcard certificate for it. Put the certificate in a Secret in the time-series namespace and name it in `forge.timeseries.tlsSecretName`. Set it before the first database is created: existing servers keep the Ingress they were created with. Traefik passes WebSocket upgrades without extra settings.
 
 Enable the feature in your Helm values:
 
@@ -141,6 +141,8 @@ forge:
 The chart creates the namespace (when `forge.timeseries.createNamespace` is true), a Role and RoleBinding that let the platform manage the servers in it, and renders the settings into `driver.options.timeseries`. Every value is listed in the [Helm chart README](https://github.com/FlowFuse/helm/blob/main/helm/flowfuse/README.md).
 
 Each server has an Ingress that routes every path of its host to the Service. Instances and devices both connect through the public host name, so there is no NetworkPolicy and no namespace setting for the platform, the instances or the ingress controller. The per-team credentials are the boundary. The platform itself uses the in-cluster Service address, `http://ts-<team hash id>.<namespace>.svc:9000`, to wait for readiness.
+
+Clients connect over `wss` on port 443 when the platform `base_url` is https, and over `ws` on port 80 when it is http.
 
 If you run the platform on Kubernetes without the Helm chart, the platform's service account needs create, get, list, update and delete on Deployments, Services, Secrets, PersistentVolumeClaims and Ingresses in the time-series namespace, read access to Pods.
 
@@ -272,6 +274,13 @@ If a server's container or Kubernetes objects exist but the platform has no data
 
 At startup the platform also finishes work a previous run left half done. A server stuck in `provisioning` is created again, one stuck in `deleting` is deleted again, and a `ready` server whose container or Deployment has gone is created again.
 
+## Private certificate authorities
+
+If the team host names use a certificate signed by your own CA:
+
+1. **Hosted instances** on Kubernetes trust it through the chart's `privateCA` setting.
+2. **Devices** need it added by hand: set `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` in the environment of the device agent. The connection details sent to devices do not include the CA.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -281,6 +290,7 @@ At startup the platform also finishes work a previous run left half done. A serv
 | Docker driver fails with `Unable to find the flowforge Docker network` | Set `driver.options.timeseries.network` |
 | QuestDB fails to start or keeps crashing | `vm.max_map_count` is too low on the node or host |
 | Instances or devices cannot connect | The host name does not resolve to your ingress or nginx-proxy, or the certificate is not valid for it |
+| Devices fail with a certificate error and instances work | The certificate is signed by a private CA. See [Private certificate authorities](#private-certificate-authorities) |
 | A team cannot be deleted | It still owns a managed database. Delete the database first |
 | A suspended server will not resume | See the reasons in [Suspended databases](../user/timeseries.md#suspended-databases). A trial-ended server needs the owner to call the resume endpoint |
 | Writes fail with `No space left` | See [When the disk is full](#when-the-disk-is-full) |
