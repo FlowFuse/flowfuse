@@ -60,6 +60,8 @@ export default defineComponent({
     }
 
     #tables-list {
+        max-width: 20%;
+        min-width: 250px;
         border-right: 1px solid var(--ff-color-border);
         padding-right: 10px;
         transition: ease-in-out .3s, border-right-color ease-out .3s;
