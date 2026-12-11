@@ -30,9 +30,9 @@
                             :class="{ active: item.active }"
                             @click="$emit('select', item)"
                         >
-                            <span class="icon-toggle" :class="{ 'icon-toggle--action': !!$slots['item-action'] }">
-                                <component :is="group.icon || TableCellsIcon" class="ff-icon ff-icon-sm" />
-                                <slot name="item-action" :item="item" />
+                            <span class="icon-toggle">
+                                <component :is="group.icon || TableCellsIcon" class="ff-icon ff-icon-sm item-icon" />
+                                <span class="item-action"><slot name="item-action" :item="item" /></span>
                             </span>
                             <span class="truncate">{{ item.name }}</span>
                         </li>
@@ -42,7 +42,7 @@
         </div>
 
         <div v-else-if="hasItems" class="empty-state">
-            <p>No tables found matching your criteria!</p>
+            <p>{{ noMatchesText }}</p>
         </div>
 
         <div v-else class="empty-state flex gap-5">
@@ -59,7 +59,8 @@ import FfAccordion from '@/components/Accordion.vue'
 
 /**
  * The searchable list of tables on the left of the Tables explorer, grouped under a heading per
- * group (a Postgres schema). The `item-action` slot replaces a table's icon on hover.
+ * group (a Postgres schema). The `item-action` slot replaces a table's icon on hover, on the rows it
+ * renders something for. The page sets the width of the panel.
  */
 
 export interface SchemaTreeItem {
@@ -79,10 +80,13 @@ export interface SchemaTreeGroup {
 const props = withDefaults(defineProps<{
     groups: SchemaTreeGroup[]
     searchPlaceholder?: string
+    // shown when the search matches nothing
+    noMatchesText?: string
     // a single group gets no heading, where a heading over the whole list says nothing
     hideSingleHeading?: boolean
 }>(), {
     searchPlaceholder: 'Search Tables',
+    noMatchesText: 'No tables found matching your criteria!',
     hideSingleHeading: false
 })
 
@@ -110,8 +114,6 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
 .schema-tree {
     display: flex;
     flex-direction: column;
-    max-width: 20%;
-    min-width: 250px;
 
     .header {
         border-bottom: 1px solid var(--ff-color-border);
@@ -172,21 +174,22 @@ const groupsKey = computed(() => `${!!filterTerm.value}:${hideHeading.value}`)
                 // a long table name is cut short rather than squeezing the icon
                 flex-shrink: 0;
 
-                :deep(.ff-icon) {
+                .item-icon {
                     display: inline-block;
                 }
 
-                &--action :deep(.ff-icon:last-child) {
+                .item-action {
                     display: none;
                 }
             }
 
-            &:hover .icon-toggle--action {
-                :deep(.ff-icon:first-child) {
+            // a row the action slot renders nothing for keeps its icon
+            &:hover .icon-toggle:has(> .item-action:not(:empty)) {
+                .item-icon {
                     display: none;
                 }
 
-                :deep(.ff-icon:last-child) {
+                .item-action {
                     display: inline-block;
                 }
             }
