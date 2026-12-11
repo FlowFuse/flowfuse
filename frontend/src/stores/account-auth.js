@@ -16,6 +16,7 @@ import { useDataFarmApplicationsStore } from '@/stores/data-farm-applications'
 import { useDataFarmHostedInstancesStore } from '@/stores/data-farm-hosted-instances'
 import { useDataFarmSchemasStore } from '@/stores/data-farm-schemas'
 import { useDataFarmTeamsStore } from '@/stores/data-farm-teams'
+import { useDataFarmTimeseriesStore } from '@/stores/data-farm-timeseries'
 import { useProductAssistantStore } from '@/stores/product-assistant.js'
 import { useProductBrokersStore } from '@/stores/product-brokers.js'
 import { useProductExpertInsightsAgentStore } from '@/stores/product-expert-insights-agent.js'
@@ -246,6 +247,7 @@ export const useAccountAuthStore = defineStore('account-auth', {
             useDataFarmSchemasStore().reset()
             useDataFarmSchemasStore().resetList()
             useDataFarmTeamsStore().reset()
+            useDataFarmTimeseriesStore().reset()
             useProductTablesStore().$reset()
             useProductBrokersStore().$reset()
             useProductAssistantStore().$reset()

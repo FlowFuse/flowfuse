@@ -172,6 +172,7 @@ module.exports = async function (app) {
             updates.push('name', database.name, request.body.name)
             database.name = request.body.name
             await database.save()
+            app.timeseries.notify(database, 'updated')
         }
         const summary = app.db.views.TimeseriesDatabase.summary(database)
         if (updates.length) {

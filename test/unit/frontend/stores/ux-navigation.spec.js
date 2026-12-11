@@ -186,5 +186,60 @@ describe('ux-navigation store', () => {
                 expect(entry).toBeUndefined()
             })
         })
+
+        describe('Time-Series entry', () => {
+            async function timeseriesEntry (isTimeseriesFeatureEnabled, role = 50, features = {}) {
+                const { useContextStore } = await import('@/stores/context.js')
+                const { useAccountSettingsStore } = await import('@/stores/account-settings.js')
+                vi.mocked(useContextStore).mockReturnValue({
+                    team: TEAM_STUB,
+                    teamMembership: { role },
+                    isTrialAccountExpired: false
+                })
+                vi.mocked(useAccountSettingsStore).mockReturnValue({
+                    features: {},
+                    featuresCheck: { ...FEATURES_STUB, isJsonSchemasFeatureEnabled: true, isTimeseriesFeatureEnabled, isTimeseriesFeatureEnabledForPlatform: true, isTimeseriesFeatureEnabledForTeam: true, ...features },
+                    requiresBilling: false
+                })
+
+                const store = useUxNavigationStore()
+                store.setMainNavContext('team')
+                const operations = store.mainNavContext.find(g => g.title === 'Operations')
+                return { operations, entry: operations.entries.find(e => e.tag === 'team-timeseries') }
+            }
+
+            it('shows its own entry after Schemas and links to the time-series route when the feature is on', async () => {
+                const { operations, entry } = await timeseriesEntry(true)
+                const tags = operations.entries.map(e => e.tag)
+                expect(tags.indexOf('team-timeseries')).toBe(tags.indexOf('team-schemas') + 1)
+                expect(entry.label).toBe('Time-Series')
+                expect(entry.to).toEqual({ name: 'team-timeseries', params: { team_slug: 'test-team' } })
+            })
+
+            it('is not shown when the feature is off', async () => {
+                const { entry } = await timeseriesEntry(false)
+                expect(entry).toBeUndefined()
+            })
+
+            it('is not shown to team viewers', async () => {
+                const { entry } = await timeseriesEntry(true, 10)
+                expect(entry).toBeUndefined()
+            })
+
+            it('is a normal link when the platform and team have the feature', async () => {
+                const { entry } = await timeseriesEntry(true)
+                expect(entry.featureUnavailable).toBe(false)
+            })
+
+            it('is marked unavailable when the team type does not have the feature', async () => {
+                const { entry } = await timeseriesEntry(true, 50, { isTimeseriesFeatureEnabledForTeam: false })
+                expect(entry.featureUnavailable).toBe(true)
+            })
+
+            it('is marked unavailable when the platform does not have the feature', async () => {
+                const { entry } = await timeseriesEntry(true, 50, { isTimeseriesFeatureEnabledForPlatform: false })
+                expect(entry.featureUnavailable).toBe(true)
+            })
+        })
     })
 })
