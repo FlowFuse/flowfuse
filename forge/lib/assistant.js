@@ -47,11 +47,19 @@ async function getTablesHints (app, team, databaseId) {
             kcu.column_name
         FROM information_schema.table_constraints AS tc
         JOIN information_schema.key_column_usage AS kcu
+        -- a constraint name is only unique within its table, so match the table and its schema too
         ON tc.constraint_name = kcu.constraint_name
+            AND tc.table_schema = kcu.table_schema
+            AND tc.table_name = kcu.table_name
         WHERE
             tc.constraint_type = 'PRIMARY KEY'
             AND tc.table_schema != 'pg_catalog'
-            AND tc.table_schema != 'information_schema';
+            AND tc.table_schema != 'information_schema'
+        -- the key columns of a table, in the order they were declared
+        ORDER BY
+            tc.table_schema,
+            kcu.table_name,
+            kcu.ordinal_position;
     `
     const pks = await app.tables.query(team, databaseId, pksQuery)
 
