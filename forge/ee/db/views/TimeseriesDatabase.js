@@ -7,6 +7,7 @@ module.exports = function (app) {
             name: { type: 'string' },
             state: { type: 'string' },
             stateDetail: { type: 'string', nullable: true },
+            status: { type: 'string' },
             createdAt: { type: 'string' },
             updatedAt: { type: 'string' }
         },
@@ -39,6 +40,7 @@ module.exports = function (app) {
             name: { type: 'string' },
             state: { type: 'string' },
             stateDetail: { type: 'string', nullable: true },
+            status: { type: 'string' },
             createdAt: { type: 'string' },
             updatedAt: { type: 'string' },
             connection: {
@@ -51,11 +53,15 @@ module.exports = function (app) {
         additionalProperties: false
     })
 
-    function summary (database) {
+    /**
+     * @param {Object} database TimeseriesDatabase instance
+     * @param {string} [status] what the container driver reports for a ready server
+     */
+    function summary (database, status) {
         if (!database) {
             return null
         }
-        return {
+        const result = {
             id: database.hashid,
             name: database.name,
             state: database.state,
@@ -63,15 +69,20 @@ module.exports = function (app) {
             createdAt: database.createdAt?.toISOString?.() ?? database.createdAt,
             updatedAt: database.updatedAt?.toISOString?.() ?? database.updatedAt
         }
+        if (status) {
+            result.status = status
+        }
+        return result
     }
 
     /**
      * @param {Object} database TimeseriesDatabase instance
      * @param {{qwp: Object}} connection the connection details a device would use
+     * @param {string} [status] what the container driver reports for a ready server
      */
-    function connection (database, connection) {
+    function connection (database, connection, status) {
         return {
-            ...summary(database),
+            ...summary(database, status),
             connection
         }
     }
