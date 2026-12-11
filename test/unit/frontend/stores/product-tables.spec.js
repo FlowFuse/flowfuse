@@ -259,6 +259,19 @@ describe('product-tables store', () => {
             expect(store.tables['db-1'][0].schema).toBeUndefined()
             expect(store.tables['db-1'][1].schema[0].safeName).toBe('safe_id')
         })
+
+        it('shares a read of the same table that is already on its way', async () => {
+            const store = useProductTablesStore()
+            store.tables = { 'db-1': [{ name: 'users', dbSchema: 'public' }] }
+            tablesApi.getTableSchema.mockResolvedValue([{ name: 'id', type: 'int' }])
+            const args = { databaseId: 'db-1', tableName: 'users', teamId: 'team-1', schemaName: 'public' }
+
+            await Promise.all([store.getTableSchema(args), store.getTableSchema(args)])
+            expect(tablesApi.getTableSchema).toHaveBeenCalledTimes(1)
+
+            await store.getTableSchema(args)
+            expect(tablesApi.getTableSchema).toHaveBeenCalledTimes(2)
+        })
     })
 
     describe('getTableData', () => {

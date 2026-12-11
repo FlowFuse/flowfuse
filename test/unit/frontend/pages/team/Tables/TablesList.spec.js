@@ -1,12 +1,12 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import TablesList from '../../../../../../frontend/src/pages/team/Tables/Table/TableExplorer/components/TablesList.vue'
 import ForgeUIComponents from '../../../../../../frontend/src/ui-components/index.js'
 
 const mocks = vi.hoisted(() => ({
-    tablesStore: { tables: {}, tableSelection: null, updateTableSelection: vi.fn() },
-    contextStore: { teamMembership: { role: 50 } },
+    tablesStore: { tables: {}, tableSelection: null, updateTableSelection: vi.fn(), getTableSchema: vi.fn(() => Promise.resolve()) },
+    contextStore: { team: { id: 'team1' }, teamMembership: { role: 50 } },
     drawersStore: { rightDrawer: {}, openRightDrawer: vi.fn(), closeRightDrawer: vi.fn() }
 }))
 
@@ -33,6 +33,11 @@ async function mountTablesList (tables = allTables) {
     return wrapper
 }
 
+// the chevron that opens or closes a table
+function toggleOf (wrapper, schema) {
+    return wrapper.find(`[data-schema="${schema}"] .tree-item > button`)
+}
+
 function groupsOf (wrapper) {
     return wrapper.findAll('.schema-group').map(group => ({
         schema: group.find('.schema-name').text(),
@@ -55,12 +60,76 @@ describe('TablesList', () => {
         ])
     })
 
-    test('selects a table together with its schema', async () => {
+    test('selects a table together with its schema, without opening it', async () => {
         const wrapper = await mountTablesList()
 
         await wrapper.find('[data-schema="reporting"] .item').trigger('click')
 
         expect(mocks.tablesStore.updateTableSelection).toHaveBeenCalledWith({ name: 'batches', dbSchema: 'reporting' })
+        expect(wrapper.find('[data-schema="reporting"] .item-content').exists()).toBe(false)
+    })
+
+    test('opens a table from its chevron and reads its columns', async () => {
+        const wrapper = await mountTablesList()
+
+        await toggleOf(wrapper, 'reporting').trigger('click')
+
+        expect(mocks.tablesStore.getTableSchema).toHaveBeenCalledWith({ databaseId: 'db1', tableName: 'batches', teamId: 'team1', schemaName: 'reporting' })
+        expect(wrapper.find('[data-schema="reporting"] .item-content').text()).toContain('Loading columns')
+    })
+
+    test('says when the columns could not be read, and reads them again when the table is opened again', async () => {
+        mocks.tablesStore.getTableSchema.mockReturnValueOnce(Promise.reject(new Error('nope')))
+        const wrapper = await mountTablesList()
+
+        await toggleOf(wrapper, 'reporting').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('[data-schema="reporting"] .item-content').text()).toContain('could not be loaded')
+
+        await toggleOf(wrapper, 'reporting').trigger('click')
+        await toggleOf(wrapper, 'reporting').trigger('click')
+        expect(mocks.tablesStore.getTableSchema).toHaveBeenCalledTimes(2)
+        expect(wrapper.find('[data-schema="reporting"] .item-content').text()).toContain('Loading columns')
+    })
+
+    test('reads the columns of an open table again when the tables are read again', async () => {
+        const wrapper = await mountTablesList()
+        await toggleOf(wrapper, 'reporting').trigger('click')
+
+        await wrapper.setData({ tables: allTables.map(table => ({ ...table })) })
+
+        expect(mocks.tablesStore.getTableSchema).toHaveBeenCalledTimes(2)
+    })
+
+    test('keeps a table open while searching', async () => {
+        const wrapper = await mountTablesList()
+        await toggleOf(wrapper, 'reporting').trigger('click')
+
+        await wrapper.find('[data-form="search"] input').setValue('bat')
+        expect(wrapper.find('[data-schema="reporting"] .item-content').exists()).toBe(true)
+
+        await wrapper.find('[data-form="search"] input').setValue('')
+        expect(wrapper.find('[data-schema="reporting"] .item-content').exists()).toBe(true)
+        expect(wrapper.find('[data-schema="public"] .item-content').exists()).toBe(false)
+    })
+
+    test('lists the columns of an open table with their friendly type, without reading them again', async () => {
+        const tables = allTables.map(table => ({ ...table }))
+        tables[0].schema = [
+            { name: 'id', type: 'int4', nullable: false, default: "nextval('batches_id_seq'::regclass)" },
+            { name: 'label', type: 'text', nullable: true, default: null, generated: true }
+        ]
+        const wrapper = await mountTablesList(tables)
+
+        await toggleOf(wrapper, 'public').trigger('click')
+
+        expect(mocks.tablesStore.getTableSchema).not.toHaveBeenCalled()
+        const columns = wrapper.findAll('[data-schema="public"] [data-column]')
+        expect(columns.map(column => column.attributes('data-column'))).toEqual(['id', 'label'])
+        expect(columns[0].text()).toContain('(Whole Number)')
+
+        await columns[1].find('button').trigger('click')
+        expect(columns[1].text()).toMatch(/Generated\s*yes/)
     })
 
     test('marks only the selected table as active when two schemas share a table name', async () => {
