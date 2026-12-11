@@ -218,21 +218,26 @@ export default {
         async loadDeviceGroups () {
             if (this.hasPermission('application:device-group:list', { application: this.application })) {
                 this.loading = true
-                ApplicationAPI.getDeviceGroups(this.application.id)
-                    .then((groups) => {
-                        this.deviceGroups = groups.groups
-                        if (this.deviceGroups?.length > 0) {
-                        // if there is no target snapshot set, set it to an empty object so that the `markRaw` function renders _something_ in the table cell
-                            this.deviceGroups.forEach((group) => {
-                                group.targetSnapshot = group.targetSnapshot || {}
-                            })
-                        }
+                try {
+                    const applicationId = this.application.id
+                    const groups = []
+                    let cursor
+                    do {
+                        const page = await ApplicationAPI.getDeviceGroups(applicationId, cursor)
+                        groups.push(...page.groups)
+                        cursor = page.meta?.next_cursor
+                    } while (cursor)
+
+                    // Use an empty object so markRaw can render the snapshot cell when no snapshot is set.
+                    groups.forEach((group) => {
+                        group.targetSnapshot = group.targetSnapshot || {}
                     })
-                    .catch((err) => {
-                        console.error(err)
-                    }).finally(() => {
-                        this.loading = false
-                    })
+                    this.deviceGroups = groups
+                } catch (err) {
+                    console.error(err)
+                } finally {
+                    this.loading = false
+                }
             }
         }
     }
