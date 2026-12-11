@@ -25,7 +25,7 @@ defineProps<{ details: SchemaTreeDetail[] }>()
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 2px 12px;
-    padding: 4px 12px 8px 36px;
+    padding: 4px 12px 8px;
     font-size: 0.8125rem;
 
     dt {
