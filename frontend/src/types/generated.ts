@@ -13044,6 +13044,7 @@ export interface components {
             name: string;
             state: string;
             stateDetail?: string | null;
+            status?: string;
             createdAt?: string;
             updatedAt?: string;
         };
@@ -13065,6 +13066,7 @@ export interface components {
             name?: string;
             state?: string;
             stateDetail?: string | null;
+            status?: string;
             createdAt?: string;
             updatedAt?: string;
             connection?: {
