@@ -49,6 +49,20 @@ describe('Time-Series Overview', () => {
         expect(mountOverview({ state: 'ready' }).page.find('[data-el="loading"]').exists()).toBe(false)
     })
 
+    test.each([
+        ['stopped', 'The database server is not running'],
+        ['error', 'The database server is not running'],
+        ['starting', 'The database server is starting']
+    ])('warns when a ready database server is %s', (status, message) => {
+        const banner = mountOverview({ state: 'ready', status }).page.find('[data-el="timeseries-server-down"]')
+        expect(banner.text()).toContain(message)
+        expect(banner.classes()).toContain('ff-page-banner')
+    })
+
+    test.each(['running', 'unknown', undefined])('shows no server warning when the server is %s', (status) => {
+        expect(mountOverview({ state: 'ready', status }).page.find('[data-el="timeseries-server-down"]').exists()).toBe(false)
+    })
+
     describe('when suspended', () => {
         test.each([
             ['team_suspended', 'This team is suspended, so the database is stopped. It will start again when the team is reactivated.'],
