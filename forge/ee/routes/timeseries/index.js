@@ -72,8 +72,12 @@ module.exports = async function (app) {
         }
     }, async (request, reply) => {
         const database = await app.db.models.TimeseriesDatabase.byTeamId(request.team.id)
+        if (!database) {
+            return reply.send({ databases: [] })
+        }
+        const status = await app.timeseries.serverStatus(database)
         reply.send({
-            databases: database ? [app.db.views.TimeseriesDatabase.summary(database)] : []
+            databases: [app.db.views.TimeseriesDatabase.summary(database, status)]
         })
     })
 
@@ -138,10 +142,11 @@ module.exports = async function (app) {
         }
     }, async (request, reply) => {
         const database = request.timeseriesDatabase
+        const status = await app.timeseries.serverStatus(database)
         if (canSeeConnection(request) && database.state === 'ready') {
-            return reply.send(app.db.views.TimeseriesDatabase.connection(database, app.timeseries.connectionForOwner(database)))
+            return reply.send(app.db.views.TimeseriesDatabase.connection(database, app.timeseries.connectionForOwner(database), status))
         }
-        reply.send(app.db.views.TimeseriesDatabase.summary(database))
+        reply.send(app.db.views.TimeseriesDatabase.summary(database, status))
     })
 
     /**

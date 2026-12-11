@@ -180,6 +180,24 @@ describe('Timeseries API', function () {
             should.not.exist(member.connection)
         })
 
+        it('reports the live server status from the driver', async function () {
+            const { database } = (await inject('POST', '', 'bob', {})).json()
+            await app.timeseries.settle()
+            ;(await inject('GET', '', 'chris')).json().databases[0].should.match({ state: 'ready', status: 'running' })
+
+            stubDriver.state.servers[serverId()].running = false
+            ;(await inject('GET', '', 'chris')).json().databases[0].should.match({ state: 'ready', status: 'stopped' })
+            ;(await inject('GET', `/${database.id}`, 'chris')).json().should.match({ state: 'ready', status: 'stopped' })
+            ;(await inject('GET', `/${database.id}`, 'bob')).json().should.match({ state: 'ready', status: 'stopped' })
+        })
+
+        it('does not check the driver for a server that is not ready', async function () {
+            stubDriver.state.options.fail = true
+            await inject('POST', '', 'bob', {})
+            await app.timeseries.settle()
+            ;(await inject('GET', '', 'chris')).json().databases[0].should.not.have.property('status')
+        })
+
         it('deletes a managed server in the background', async function () {
             const { database } = (await inject('POST', '', 'bob', {})).json()
             await app.timeseries.settle()
@@ -481,6 +499,26 @@ describe('Timeseries API', function () {
             await app.timeseries.settle()
             const body = (await getConfig(TestObjects.instanceToken)).json()
             body.should.eql({ available: false, state: 'error' })
+        })
+
+        it('reports a ready server the driver sees stopped as not available', async function () {
+            await createReady()
+            stubDriver.state.servers[serverId()].running = false
+            const body = (await getConfig(TestObjects.deviceToken)).json()
+            body.should.eql({ available: false, state: 'stopped' })
+        })
+
+        it('keeps a ready server available when the driver state check fails', async function () {
+            await createReady()
+            const original = app.containers.getTimeseriesDatabaseState
+            app.containers.getTimeseriesDatabaseState = async () => { throw new Error('api down') }
+            try {
+                const body = (await getConfig(TestObjects.instanceToken)).json()
+                body.should.match({ available: true, state: 'ready' })
+                ;(await inject('GET', '', 'chris')).json().databases[0].should.match({ status: 'unknown' })
+            } finally {
+                app.containers.getTimeseriesDatabaseState = original
+            }
         })
 
         it('reports nothing available without a database', async function () {
