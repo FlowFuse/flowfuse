@@ -123,6 +123,27 @@ describe('data-farm-timeseries store', () => {
             expect(store.database).toBeNull()
         })
 
+        it('marks the connection details as failed when fetching them fails', async () => {
+            const store = await loaded('provisioning')
+            timeseriesApi.getDatabase.mockRejectedValueOnce(new Error('offline'))
+            store.applyRealtimeEvent(event('updated', summary('ready')))
+            await flush()
+            expect(store.connectionLoadFailed).toBe(true)
+            expect(store.database.connection).toBeUndefined()
+        })
+
+        it('loads the connection details again on retry', async () => {
+            const store = await loaded('provisioning')
+            timeseriesApi.getDatabase.mockRejectedValueOnce(new Error('offline'))
+            store.applyRealtimeEvent(event('updated', summary('ready')))
+            await flush()
+            timeseriesApi.getDatabase.mockResolvedValueOnce(summary('ready', { connection: CONNECTION }))
+            await store.loadConnection()
+            expect(timeseriesApi.getDatabase).toHaveBeenLastCalledWith('team-1', 'db-1')
+            expect(store.connectionLoadFailed).toBe(false)
+            expect(store.database.connection).toEqual(CONNECTION)
+        })
+
         it('keeps the connection details on an update that stays ready', async () => {
             const store = await loaded('ready')
             store.applyRealtimeEvent(event('updated', summary('ready', { name: 'Line 2' })))
@@ -203,6 +224,15 @@ describe('data-farm-timeseries store', () => {
         })
         await store.deleteDatabase()
         expect(store.database).toBeNull()
+    })
+
+    it('clears a failed connection fetch on reset', async () => {
+        const store = await loaded('provisioning')
+        timeseriesApi.getDatabase.mockRejectedValueOnce(new Error('offline'))
+        store.applyRealtimeEvent(event('updated', summary('ready')))
+        await flush()
+        store.reset()
+        expect(store.connectionLoadFailed).toBe(false)
     })
 
     it('clears the database when a load finds none', async () => {

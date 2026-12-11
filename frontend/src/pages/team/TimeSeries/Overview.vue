@@ -58,6 +58,7 @@ const progress = computed(() => {
     if (database.value?.state === 'provisioning') {
         if (database.value.stateDetail === 'Resuming') return 'Resuming your database...'
         if (database.value.stateDetail === 'Recreating after restart') return 'Restarting your database...'
+        if (database.value.stateDetail === 'Rotating credentials') return 'Rotating credentials...'
         return 'Setting up your database...'
     }
     if (database.value?.state === 'deleting') return 'Deleting your database...'

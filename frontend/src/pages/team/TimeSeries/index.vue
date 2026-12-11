@@ -110,6 +110,7 @@ const badge = computed(() => {
     if (database.value.state === 'ready' && serverBadges[database.value.status]) return serverBadges[database.value.status]
     if (database.value.state === 'provisioning' && database.value.stateDetail === 'Resuming') return { status: 'info', text: 'Resuming' }
     if (database.value.state === 'provisioning' && database.value.stateDetail === 'Recreating after restart') return { status: 'info', text: 'Restarting' }
+    if (database.value.state === 'provisioning' && database.value.stateDetail === 'Rotating credentials') return { status: 'info', text: 'Rotating' }
     return badges[database.value.state]
 })
 

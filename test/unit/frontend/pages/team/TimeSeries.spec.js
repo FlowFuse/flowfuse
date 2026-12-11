@@ -185,6 +185,7 @@ describe('Team Time-Series page', () => {
             [{ state: 'provisioning' }, 'info', 'Provisioning'],
             [{ state: 'provisioning', stateDetail: 'Resuming' }, 'info', 'Resuming'],
             [{ state: 'provisioning', stateDetail: 'Recreating after restart' }, 'info', 'Restarting'],
+            [{ state: 'provisioning', stateDetail: 'Rotating credentials' }, 'info', 'Rotating'],
             [{ state: 'ready' }, 'success', 'Ready'],
             [{ state: 'suspended', stateDetail: 'trial_ended' }, 'suspended', 'Suspended'],
             [{ state: 'error', stateDetail: 'boom' }, 'error', 'Error'],
