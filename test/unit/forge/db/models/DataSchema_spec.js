@@ -49,6 +49,13 @@ describe('DataSchema models', function () {
             await app.db.models.DataSchemaGroup.create({ name: '   ', TeamId: team.id }).should.be.rejected()
         })
 
+        it('gives only the empty name message for an empty name, and the length message for a long one', async function () {
+            const empty = await app.db.models.DataSchemaGroup.create({ name: '   ', TeamId: team.id }).catch(err => err)
+            empty.errors.map(e => e.message).should.eql(['Schema group name cannot be empty'])
+            const long = await app.db.models.DataSchemaGroup.create({ name: 'a'.repeat(256), TeamId: team.id }).catch(err => err)
+            long.errors.map(e => e.message).should.eql(['Schema group name must be at most 255 characters'])
+        })
+
         it('rejects a duplicate name in the same team only', async function () {
             const name = uniqueName('group')
             await app.db.models.DataSchemaGroup.create({ name, TeamId: team.id })
@@ -86,6 +93,13 @@ describe('DataSchema models', function () {
             const schema = await createSchema({ name: '  Temperature reading ' })
             schema.name.should.equal('Temperature reading')
             await createSchema({ name: '' }).should.be.rejected()
+        })
+
+        it('gives only the empty name message for an empty name, and the length message for a long one', async function () {
+            const empty = await createSchema({ name: '   ' }).catch(err => err)
+            empty.errors.map(e => e.message).should.eql(['Schema name cannot be empty'])
+            const long = await createSchema({ name: 'a'.repeat(256) }).catch(err => err)
+            long.errors.map(e => e.message).should.eql(['Schema name must be at most 255 characters'])
         })
 
         it('rejects a duplicate name in the same team, whatever the group', async function () {

@@ -79,6 +79,7 @@ const IMPLICIT_TOKEN_SCOPES = {
         'library:entry:list', // permit a device being edited via a tunnel in developer mode to list library entries
         'broker:clients:list', // permit ff-mqtt nodes to list broker clients
         'broker:clients:link', // permit ff-mqtt nodes to link broker clients
+        'team:schema:list', // permit nr-schema-nodes to read the team's data schemas
         'assistant:call' // permit access to assistant
     ],
     project: [
@@ -90,6 +91,7 @@ const IMPLICIT_TOKEN_SCOPES = {
         'library:entry:list',
         'broker:clients:list',
         'broker:clients:link',
+        'team:schema:list', // permit nr-schema-nodes to read the team's data schemas
         'assistant:call' // permit access to assistant
     ]
 }
