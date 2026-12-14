@@ -92,6 +92,19 @@ describe('TablesList', () => {
         expect(wrapper.find('[data-schema="reporting"] .item-content').text()).toContain('Loading columns')
     })
 
+    test('does not read the columns of an open table that failed again when another table is selected', async () => {
+        mocks.tablesStore.getTableSchema.mockReturnValueOnce(Promise.reject(new Error('nope')))
+        const wrapper = await mountTablesList()
+        await toggleOf(wrapper, 'reporting').trigger('click')
+        await flushPromises()
+
+        mocks.tablesStore.tableSelection = { name: 'shifts', dbSchema: 'public' }
+        await wrapper.setData({ tables: allTables.map(table => ({ ...table })) })
+
+        expect(mocks.tablesStore.getTableSchema).toHaveBeenCalledTimes(1)
+        expect(wrapper.find('[data-schema="reporting"] .item-content').text()).toContain('could not be loaded')
+    })
+
     test('reads the columns of an open table again when the tables are read again', async () => {
         const wrapper = await mountTablesList()
         await toggleOf(wrapper, 'reporting').trigger('click')

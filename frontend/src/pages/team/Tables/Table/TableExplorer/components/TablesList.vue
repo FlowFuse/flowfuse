@@ -115,10 +115,12 @@ export default defineComponent({
         columnsKey (table) {
             return `${table.dbSchema}/${table.name}`
         },
-        // the list of tables only names them, so a table's columns are read when it is opened
-        loadColumns (item) {
+        // the list of tables only names them, so a table's columns are read when it is opened. A table
+        // whose columns could not be read is only tried again when it is opened again
+        loadColumns (item, again) {
             if (item.table.schema) return
             const key = this.columnsKey(item.table)
+            if (again && this.columnErrors[key]) return
             delete this.columnErrors[key]
             this.getTableSchema({
                 databaseId: this.$route.params.id,

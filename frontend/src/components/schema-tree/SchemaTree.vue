@@ -107,9 +107,9 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
     select: [item: SchemaTreeItem]
-    // a table is open, so its columns can be read. Sent again for the open tables when the groups
-    // change, as the tables may have been read again without their columns
-    open: [item: SchemaTreeItem]
+    // a table is open, so its columns can be read. Sent again, with `again` set, for the open tables when
+    // the groups change, as the tables may have been read again without their columns
+    open: [item: SchemaTreeItem, again: boolean]
 }>()
 
 const filterTerm = ref('')
@@ -139,7 +139,7 @@ function itemKey (group: SchemaTreeGroup, item: SchemaTreeItem) {
 function onItemToggled (group: SchemaTreeGroup, item: SchemaTreeItem, open: boolean) {
     if (open) {
         openItems.value.add(itemKey(group, item))
-        emit('open', item)
+        emit('open', item, false)
     } else {
         openItems.value.delete(itemKey(group, item))
     }
@@ -149,7 +149,7 @@ watch(() => props.groups, groups => {
     for (const group of groups) {
         for (const item of group.items) {
             if (openItems.value.has(itemKey(group, item))) {
-                emit('open', item)
+                emit('open', item, true)
             }
         }
     }
