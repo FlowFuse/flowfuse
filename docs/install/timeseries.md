@@ -26,7 +26,7 @@ FlowFuse needs QuestDB 10.0 or later. Its Node-RED nodes use the QuestDB Wire Pr
 1. A team owner asks for a database through the API. FlowFuse asks the container driver to create one QuestDB server for that team, with a volume of its own and a generated user name and password.
 2. The server is named after the team's hash id, and its public host name is `<team hash id, lowercase>.<domain>`.
 3. Hosted instances and devices both connect through that public host name. There is no internal address.
-4. Every QuestDB HTTP endpoint is reachable behind basic auth: REST `/exec`, ILP over HTTP `/write`, QWP `/write/v4` and `/read/v1`, and the web console. PGWire and TCP ILP are off. A team's existing ILP, REST or QWP client, or `nr-questdb` configuration, works against the managed server by changing only the URL and credentials, and the same applies to moving it to a QuestDB server you run.
+4. Every QuestDB HTTP endpoint is reachable behind basic auth: REST `/exec`, ILP over HTTP `/write`, QWP `/write/v4` and `/read/v1`, and the web console. PGWire and TCP ILP are off. A team's existing ILP, REST or QWP client works against the managed server by changing only the URL and credentials, and the same applies to moving it to a QuestDB server you run.
 
 The container driver creates and manages the servers, the same driver that runs the hosted instances (`@flowfuse/driver-docker` or `@flowfuse/driver-kubernetes`). There is no separate time-series driver. The feature offers managed servers when the driver supports them. The platform-wide settings are in the `timeseries` section of `flowforge.yml` and the driver's settings are in `driver.options.timeseries`.
 
