@@ -1309,7 +1309,7 @@ describe('Device API', async function () {
                 result.should.have.property('modules').and.be.an.Object()
                 result.modules.should.have.property('@flowfuse/nr-schema-nodes', '0.3.0')
             })
-            it('`@flowfuse/nr-questdb` dependency is included in the starter snapshot', async function () {
+            it('`@flowfuse/nr-timeseries-nodes` dependency is included in the starter snapshot', async function () {
                 const agentVersion = '1.11.0' // min agent version required for application assignment
                 const device = await createDevice({ name: 'Ad1a-dep-test-questdb', type: '', team: TestObjects.ATeam.hashid, as: TestObjects.tokens.alice, agentVersion })
                 await app.inject({
@@ -1330,9 +1330,9 @@ describe('Device API', async function () {
                 const result = response.json()
                 result.should.have.property('name', 'Starter Snapshot')
                 result.should.have.property('modules').and.be.an.Object()
-                result.modules.should.have.property('@flowfuse/nr-questdb', '>=0.1.0')
+                result.modules.should.have.property('@flowfuse/nr-timeseries-nodes', '>=0.1.0')
             })
-            it('`@flowfuse/nr-questdb` is added to an existing snapshot that does not specify it', async function () {
+            it('`@flowfuse/nr-timeseries-nodes` is added to an existing snapshot that does not specify it', async function () {
                 const agentVersion = '1.11.0' // min agent version required for application assignment
                 const device = await createDevice({ name: 'Ad1a-dep-test-questdb2', type: '', team: TestObjects.ATeam.hashid, as: TestObjects.tokens.alice, agentVersion })
                 await app.inject({
@@ -1376,9 +1376,9 @@ describe('Device API', async function () {
                 })
                 const result = response.json()
                 result.should.have.property('modules').and.be.an.Object()
-                result.modules.should.have.property('@flowfuse/nr-questdb', '>=0.1.0')
+                result.modules.should.have.property('@flowfuse/nr-timeseries-nodes', '>=0.1.0')
             })
-            it('a pinned `@flowfuse/nr-questdb` version in a snapshot is kept', async function () {
+            it('a pinned `@flowfuse/nr-timeseries-nodes` version in a snapshot is kept', async function () {
                 const agentVersion = '1.11.0' // min agent version required for application assignment
                 const device = await createDevice({ name: 'Ad1a-dep-test-questdb3', type: '', team: TestObjects.ATeam.hashid, as: TestObjects.tokens.alice, agentVersion })
                 await app.inject({
@@ -1399,7 +1399,7 @@ describe('Device API', async function () {
                         env: {},
                         modules: {
                             'node-red': '1.2.3',
-                            '@flowfuse/nr-questdb': '0.2.0'
+                            '@flowfuse/nr-timeseries-nodes': '0.2.0'
                         }
                     },
                     DeviceId: dbDevice.id,
@@ -1423,7 +1423,7 @@ describe('Device API', async function () {
                 })
                 const result = response.json()
                 result.should.have.property('modules').and.be.an.Object()
-                result.modules.should.have.property('@flowfuse/nr-questdb', '0.2.0')
+                result.modules.should.have.property('@flowfuse/nr-timeseries-nodes', '0.2.0')
             })
             it('`@flowfuse/nr-assistant` dependency is included in the starter snapshot', async function () {
                 const agentVersion = '1.11.0' // min agent version required for application assignment
