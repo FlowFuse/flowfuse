@@ -1,5 +1,6 @@
 /* eslint-disable no-prototype-builtins */
 // third-party
+import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 
 // local
@@ -10,7 +11,7 @@ import './index.scss'
 const markedMixin = {
     methods: {
         md: function (content, options = {}) {
-            return marked.parse(content, options)
+            return DOMPurify.sanitize(marked.parse(content, options))
         }
     }
 }

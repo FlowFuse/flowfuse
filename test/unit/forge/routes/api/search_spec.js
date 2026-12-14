@@ -213,6 +213,7 @@ describe('Search API', function () {
 
         it('search by application id returns only one application & does not query other tables', async function () {
             // bob - team member
+            Sinon.stub(app.db.models.Device, 'decodeHashid').returns([])
             Sinon.spy(app.db.models.Application, 'byTeam')
             Sinon.spy(app.db.models.Project, 'byTeam')
             Sinon.spy(app.db.models.Device, 'byTeam')
@@ -259,6 +260,7 @@ describe('Search API', function () {
 
         it('search by device id returns only one device & does not query other tables', async function () {
             // bob - team member
+            Sinon.stub(app.db.models.Application, 'decodeHashid').returns([])
             Sinon.spy(app.db.models.Application, 'byTeam')
             Sinon.spy(app.db.models.Project, 'byTeam')
             Sinon.spy(app.db.models.Device, 'byTeam')
@@ -278,6 +280,25 @@ describe('Search API', function () {
             const args = app.db.models.Device.byTeam.getCall(0).args
             args[1].should.not.have.property('query')
             args[1].should.have.property('deviceId', TestObjects.App1Instance1Device1.id)
+        })
+
+        it('search by device id finds the device when the id also decodes as an application id', async function () {
+            // bob - team member
+            Sinon.stub(app.db.models.Application, 'decodeHashid').returns([999999])
+            Sinon.spy(app.db.models.Application, 'byTeam')
+            Sinon.spy(app.db.models.Project, 'byTeam')
+            Sinon.spy(app.db.models.Device, 'byTeam')
+
+            const response = await search({ team: TestObjects.BTeam.hashid, query: TestObjects.App1Instance1Device1.hashid }, TestObjects.tokens.bob)
+            response.statusCode.should.equal(200)
+            const result = response.json()
+            result.count.should.equal(1)
+            result.results.should.have.length(1)
+            result.results[0].should.have.property('object', 'device')
+
+            app.db.models.Application.byTeam.called.should.be.true()
+            app.db.models.Project.byTeam.called.should.be.false()
+            app.db.models.Device.byTeam.called.should.be.true()
         })
 
         it('search with blank query returns nothing', async function () {

@@ -409,6 +409,101 @@ describe('Device Editor API', function () {
 
             it.skip('editor websocket handling')
         })
+
+        describe('device websocket reconnects', function () {
+            const sockets = []
+
+            /** Connect as the device, answering proxied requests like the device agent does */
+            async function connectDevice (token) {
+                const ws = new WebSocket(`ws://localhost:${app.server.address().port}/api/v1/devices/${app.device.hashid}/editor/comms/${token}`)
+                sockets.push(ws)
+                ws.on('error', function () { })
+                ws.on('message', payload => {
+                    const msg = JSON.parse(payload.toString())
+                    ws.send(JSON.stringify({ id: msg.id, headers: { 'content-type': 'application/json' }, body: JSON.stringify(msg), status: 200 }))
+                })
+                await new Promise((resolve, reject) => {
+                    ws.once('open', resolve)
+                    ws.once('close', () => reject(new Error('device websocket closed before opening')))
+                })
+                await sleep(50) // let initTunnel finish saving the device
+                return ws
+            }
+
+            async function proxyGet () {
+                return app.inject({
+                    method: 'GET',
+                    url: `/api/v1/devices/${app.device.hashid}/editor/proxy/GET`,
+                    cookies: { sid: TestObjects.tokens.alice }
+                })
+            }
+
+            afterEach(async function () {
+                sockets.splice(0).forEach(ws => ws.terminate())
+                await setDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice, false)
+            })
+
+            it('keeps the new connection when the device reconnects before the old one has closed', async function () {
+                await setDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice, true)
+                const token = TestObjects.tokens[app.device.hashid]
+                const oldSocket = await connectDevice(token)
+
+                await connectDevice(token)
+                await sleep(200) // the old socket closes after the new one is in use
+                oldSocket.readyState.should.equal(WebSocket.CLOSED)
+
+                const result = await getDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice)
+                result.should.have.property('connected', true)
+                ;(await proxyGet()).statusCode.should.equal(200)
+            })
+
+            it('closes open editor connections when the device reconnects', async function () {
+                await setDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice, true)
+                const token = TestObjects.tokens[app.device.hashid]
+                await connectDevice(token)
+
+                const editor = new WebSocket(`ws://localhost:${app.server.address().port}/api/v1/devices/${app.device.hashid}/editor/proxy/comms`, {
+                    headers: { cookie: `sid=${TestObjects.tokens.alice}` }
+                })
+                sockets.push(editor)
+                editor.on('error', function () { })
+                await new Promise(resolve => editor.once('open', resolve))
+
+                // the device drops its side of the editor connection when it reconnects
+                await connectDevice(token)
+                await sleep(200)
+
+                editor.readyState.should.equal(WebSocket.CLOSED)
+            })
+
+            it('keeps the new tunnel when the old connection closes after the editor is re-enabled', async function () {
+                await setDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice, true)
+                const oldSocket = await connectDevice(TestObjects.tokens[app.device.hashid])
+                // stop reading, so forge only sees the old connection close when it is terminated below
+                oldSocket._socket.pause()
+
+                await setDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice, true)
+                await connectDevice(TestObjects.tokens[app.device.hashid])
+                oldSocket.terminate()
+                await sleep(200)
+
+                const result = await getDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice)
+                result.should.have.property('connected', true)
+                ;(await proxyGet()).statusCode.should.equal(200)
+            })
+
+            it('marks the device disconnected when the editor is disabled', async function () {
+                await setDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice, true)
+                const socket = await connectDevice(TestObjects.tokens[app.device.hashid])
+
+                await setDeviceEditorStatus(app.device.hashid, TestObjects.tokens.alice, false)
+                await sleep(200)
+                socket.readyState.should.equal(WebSocket.CLOSED)
+
+                await app.device.reload()
+                app.device.editorConnected.should.equal(false)
+            })
+        })
         it.skip('GET /api/v1/devices/:deviceId/editor/token')
     })
 

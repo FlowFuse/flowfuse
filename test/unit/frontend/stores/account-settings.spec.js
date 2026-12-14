@@ -87,13 +87,13 @@ describe('account-settings store', () => {
 
         describe('loadPosthogFlags', () => {
             it('stores the flag values PostHog reports', () => {
-                const onFeatureFlags = vi.fn((onFlags) => onFlags(['MCP_THIRD_PARTY'], { MCP_THIRD_PARTY: true }))
+                const onFeatureFlags = vi.fn((onFlags) => onFlags(['JSON_SCHEMAS'], { JSON_SCHEMAS: true }))
                 window.posthog = { onFeatureFlags }
 
                 const store = useAccountSettingsStore()
                 store.loadPosthogFlags()
 
-                expect(store.posthogFlags).toEqual({ MCP_THIRD_PARTY: true })
+                expect(store.posthogFlags).toEqual({ JSON_SCHEMAS: true })
             })
 
             it('does not throw when PostHog is unavailable', () => {

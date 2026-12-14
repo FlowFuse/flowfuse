@@ -156,7 +156,8 @@
     </template>
     <template v-else-if="entry.event === 'team.package.unpublished'">
         <label>{{ AuditEvents[entry.event] }}</label>
-        <span v-if="!error && entry.body?.pkg">Version {{ entry.body.pkg.version }} of '{{ entry.body.pkg.name }}' unpublished</span>
+        <span v-if="!error && entry.body?.pkg?.version">Version {{ entry.body.pkg.version }} of '{{ entry.body.pkg.name }}' unpublished</span>
+        <span v-else-if="!error && entry.body?.pkg">'{{ entry.body.pkg.name }}' and all of its versions deleted</span>
     </template>
 
     <!-- Team Tables Events-->

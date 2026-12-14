@@ -215,7 +215,7 @@ describe('MCP Tables Tools', function () {
         const tool = getTool('platform_create_database_table')
 
         it('only offers the column fields the platform applies', function () {
-            Object.keys(tool.inputSchema.columns.element.shape).should.eql(['name', 'type', 'nullable', 'default'])
+            Object.keys(tool.inputSchema.columns.element.shape).should.eql(['name', 'type', 'nullable', 'default', 'primaryKey'])
         })
 
         it('posts the name and columns to the tables endpoint and returns the table in the public schema', async function () {

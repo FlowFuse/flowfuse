@@ -347,6 +347,41 @@ describe('Project API', function () {
             const result = response.json()
             result.should.have.property('error', 'name not allowed')
         })
+        it('Fails for project name on banned list', async function () {
+            const response = await app.inject({
+                method: 'POST',
+                url: '/api/v1/projects',
+                payload: {
+                    name: 'www',
+                    applicationId: TestObjects.ApplicationA.hashid,
+                    projectType: TestObjects.projectType1.hashid,
+                    template: TestObjects.template1.hashid,
+                    stack: TestObjects.stack1.hashid
+                },
+                cookies: { sid: TestObjects.tokens.alice }
+            })
+            response.statusCode.should.equal(409)
+            const result = response.json()
+            result.should.have.property('error', 'name not allowed')
+        })
+
+        it('Fails for project name starting with mqtt-schema-agent-', async function () {
+            const response = await app.inject({
+                method: 'POST',
+                url: '/api/v1/projects',
+                payload: {
+                    name: 'mqtt-schema-agent-',
+                    applicationId: TestObjects.ApplicationA.hashid,
+                    projectType: TestObjects.projectType1.hashid,
+                    template: TestObjects.template1.hashid,
+                    stack: TestObjects.stack1.hashid
+                },
+                cookies: { sid: TestObjects.tokens.alice }
+            })
+            response.statusCode.should.equal(409)
+            const result = response.json()
+            result.should.have.property('error', 'name not allowed')
+        })
 
         it('Create a project', async function () {
             const projectName = generateProjectName()
@@ -973,6 +1008,75 @@ describe('Project API', function () {
                 runtimeSettings.settings.palette.should.have.property('catalogue')
                 runtimeSettings.settings.palette.catalogue.should.have.length(1)
                 runtimeSettings.settings.palette.catalogue[0].should.equal('https://example.com/catalog')
+            })
+            describe('schemas feature', function () {
+                async function setEnableAllFeatures (enabled) {
+                    const teamType = await app.db.models.TeamType.findOne({ where: { name: 'starter' } })
+                    const properties = teamType.properties
+                    properties.enableAllFeatures = enabled
+                    teamType.properties = properties
+                    await teamType.save()
+                }
+                async function getRuntimeSettings () {
+                    const project = await createInstance()
+                    const newAccessToken = (await project.refreshAuthTokens()).token
+                    const runtimeSettings = (await app.inject({
+                        method: 'GET',
+                        url: `/api/v1/projects/${project.id}/settings`,
+                        headers: {
+                            authorization: `Bearer ${newAccessToken}`
+                        }
+                    })).json()
+                    runtimeSettings.should.have.property('features')
+                    return runtimeSettings
+                }
+                async function getRuntimeFeatures () {
+                    return (await getRuntimeSettings()).features
+                }
+                let originalTeamTypeProperties
+                beforeEach(async function () {
+                    const teamType = await app.db.models.TeamType.findOne({ where: { name: 'starter' } })
+                    originalTeamTypeProperties = JSON.parse(JSON.stringify(teamType.properties))
+                })
+                afterEach(async function () {
+                    const teamType = await app.db.models.TeamType.findOne({ where: { name: 'starter' } })
+                    teamType.properties = originalTeamTypeProperties
+                    await teamType.save()
+                    app.config.features.register('schemas', false, true)
+                })
+                it('is true when the platform and team type enable schemas', async function () {
+                    app.config.features.register('schemas', true, true)
+                    await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                    const features = await getRuntimeFeatures()
+                    features.should.have.property('schemas', true)
+                })
+                it('sends the schemas settings object when schemas are enabled', async function () {
+                    app.config.features.register('schemas', true, true)
+                    await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                    const runtimeSettings = await getRuntimeSettings()
+                    runtimeSettings.should.have.property('schemas')
+                    runtimeSettings.schemas.should.have.property('enabled', true)
+                })
+                it('sends the schemas settings object disabled when the platform does not enable schemas', async function () {
+                    app.config.features.register('schemas', false, true)
+                    await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                    const runtimeSettings = await getRuntimeSettings()
+                    runtimeSettings.should.have.property('schemas')
+                    runtimeSettings.schemas.should.have.property('enabled', false)
+                })
+                it('is false when the platform does not enable schemas', async function () {
+                    app.config.features.register('schemas', false, true)
+                    await enableTeamTypeFeatureFlag(app, true, 'schemas')
+                    const features = await getRuntimeFeatures()
+                    Boolean(features.schemas).should.equal(false)
+                })
+                it('is false when the team type does not enable schemas', async function () {
+                    app.config.features.register('schemas', true, true)
+                    await setEnableAllFeatures(false)
+                    await enableTeamTypeFeatureFlag(app, false, 'schemas')
+                    const features = await getRuntimeFeatures()
+                    Boolean(features.schemas).should.equal(false)
+                })
             })
             it('Check Project Settings do not have TeamType disabled properties', async function () {
                 const existingTeamTypeProps = app.defaultTeamType.properties
@@ -1793,8 +1897,15 @@ describe('Project API', function () {
                 })
             })
         })
-        describe('Change project name', function () {
-            it('Updates the name', async function () {
+        describe('Deny Change project name', function () {
+            after(async function () {
+                TestObjects.project1.name = 'project1'
+                await TestObjects.project1.save()
+                TestObjects.project1.state = 'running'
+                await TestObjects.project1.save()
+            })
+
+            it('Fail to Update the name', async function () {
                 // Setup some flows/credentials
                 await addFlowsToProject(app,
                     TestObjects.project1.id,
@@ -1817,74 +1928,7 @@ describe('Project API', function () {
                     },
                     cookies: { sid: TestObjects.tokens.alice }
                 })
-                response.statusCode.should.equal(200)
-                await sleep(STOP_DELAY + START_DELAY + 50)
-                const newResponse = await app.inject({
-                    method: 'GET',
-                    url: `/api/v1/projects/${TestObjects.project1.id}`,
-                    cookies: { sid: TestObjects.tokens.alice }
-                })
-                JSON.parse(newResponse.payload).should.have.property('name', 'new-project-name')
-            })
-
-            it('Updates the name fail for running instance', async function () {
-                // Setup some flows/credentials
-                await addFlowsToProject(app,
-                    TestObjects.project1.id,
-                    TestObjects.tokens.project,
-                    TestObjects.tokens.alice,
-                    [{ id: 'node1' }],
-                    { testCreds: 'abc' },
-                    'key1',
-                    {}
-                )
-
-                TestObjects.project1.name = 'project1'
-                await TestObjects.project1.save()
-                TestObjects.project1.state = 'running'
-                await TestObjects.project1.save()
-
-                // call "Update a project" with a new name
-                const response = await app.inject({
-                    method: 'PUT',
-                    url: `/api/v1/projects/${TestObjects.project1.id}`,
-                    payload: {
-                        name: 'new-project-name'
-                    },
-                    cookies: { sid: TestObjects.tokens.alice }
-                })
-                response.statusCode.should.equal(200)
-                JSON.parse(response.payload).should.have.property('name', 'new-project-name')
-            })
-
-            it('Non-owner cannot change project name', async function () {
-            // call "Update a project" with a new name
-                const response = await app.inject({
-                    method: 'PUT',
-                    url: `/api/v1/projects/${TestObjects.project1.id}`,
-                    payload: {
-                        name: 'new-project-name'
-                    },
-                    cookies: { sid: TestObjects.tokens.bob }
-                })
-                response.statusCode.should.equal(403)
-            })
-
-            it('Rejects a name that fails the create-time pattern', async function () {
-                await TestObjects.project1.reload()
-                const originalName = TestObjects.project1.name
-                for (const name of ['bad.name:1/x', 'Bad/Name!!<x>', '1starts-with-digit', 'has space']) {
-                    const response = await app.inject({
-                        method: 'PUT',
-                        url: `/api/v1/projects/${TestObjects.project1.id}`,
-                        payload: { name },
-                        cookies: { sid: TestObjects.tokens.alice }
-                    })
-                    response.statusCode.should.equal(409)
-                    response.json().should.have.property('code', 'invalid_project_name')
-                }
-                await TestObjects.project1.reload()
-                TestObjects.project1.name.should.equal(originalName)
+                response.statusCode.should.equal(409)
             })
         })
 

@@ -397,6 +397,14 @@ const getTeamRegistry = async (teamId: string, cursor?: string, limit?: number) 
         data: res.data
     }
 }
+/**
+ * Delete one of the team's Custom Node packages, including all of its versions
+ * @param teamId
+ * @param packageName the package name without the team scope
+ */
+const deleteTeamPackage = async (teamId: string, packageName: string) => {
+    return client.delete(`/api/v1/teams/${teamId}/npm/packages/${encodeURIComponent(packageName)}`)
+}
 const generateRegistryUserToken = async (teamId: string) => {
     const url = paginateUrl(`/api/v1/teams/${teamId}/npm/userToken`)
     const res = await client.post(url)
@@ -623,6 +631,7 @@ export default {
     getTeamCommsCreds,
     getTeamDevices,
     getTeamRegistry,
+    deleteTeamPackage,
     generateRegistryUserToken,
     getTeamLibrary,
     deleteFromTeamLibrary,

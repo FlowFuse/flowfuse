@@ -664,6 +664,41 @@ function generateUpdates (o1, o2, sensitiveKeys) {
     })
     return diffSansSensitive
 }
+function maskHiddenEnvs (oldEnv, newEnv) {
+    const o = oldEnv.map(e => {
+        if (e.hidden) {
+            return {
+                name: e.name,
+                hidden: true,
+                value: '****'
+            }
+        } else {
+            return e
+        }
+    })
+    const n = newEnv.map(e => {
+        if (e.hidden) {
+            const updated = {
+                name: e.name,
+                hidden: true,
+                value: '****'
+            }
+            for (const old of oldEnv) {
+                if (e.name === old.name && e.value !== old.value) {
+                    updated.value = '**** changed'
+                }
+            }
+            return updated
+        } else {
+            return e
+        }
+    })
+
+    return {
+        oldEnvArray: o,
+        newEnvArray: n
+    }
+}
 // #endregion (Updates formatter)
 
 module.exports = {
@@ -683,5 +718,6 @@ module.exports = {
     UpdatesCollection,
     generateUpdates,
     generateBody,
-    formatLogEntry
+    formatLogEntry,
+    maskHiddenEnvs
 }

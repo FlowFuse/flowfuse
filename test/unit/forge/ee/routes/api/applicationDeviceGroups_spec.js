@@ -894,6 +894,54 @@ describe('Application Device Groups API', function () {
             checkDeviceUpdateCall(calls, device2of2)
         })
 
+        it('Masks hidden env var values in the audit log', async function () {
+            const { sid, application, deviceGroup } = await prepare()
+
+            deviceGroup.settings = {
+                env: [
+                    { name: 'PLAIN1', value: 'plain value' },
+                    { name: 'HIDDEN1', value: 'hidden original', hidden: true },
+                    { name: 'HIDDEN2', value: 'hidden unchanged', hidden: true }
+                ]
+            }
+            await deviceGroup.save()
+
+            // the UI sends unchanged hidden values as empty strings
+            const response = await callSettingsUpdate(sid, application, deviceGroup, {
+                env: [
+                    { name: 'PLAIN1', value: 'plain value updated' },
+                    { name: 'HIDDEN1', value: 'hidden updated', hidden: true },
+                    { name: 'HIDDEN2', value: '', hidden: true },
+                    { name: 'HIDDEN3', value: 'hidden added', hidden: true }
+                ]
+            })
+            response.statusCode.should.equal(200)
+
+            // stored settings keep the real values
+            const updatedDeviceGroup = await app.db.models.DeviceGroup.byId(deviceGroup.hashid)
+            const storedEnv = updatedDeviceGroup.settings.env
+            storedEnv.find(e => e.name === 'HIDDEN1').should.have.property('value', 'hidden updated')
+            storedEnv.find(e => e.name === 'HIDDEN2').should.have.property('value', 'hidden unchanged')
+            storedEnv.find(e => e.name === 'HIDDEN3').should.have.property('value', 'hidden added')
+
+            const entry = await app.db.models.AuditLog.findOne({
+                where: { event: 'application.deviceGroup.settings.updated' },
+                order: [['createdAt', 'DESC']]
+            })
+            should.exist(entry)
+            const rawBody = typeof entry.body === 'string' ? entry.body : JSON.stringify(entry.body)
+            rawBody.should.not.containEql('hidden original')
+            rawBody.should.not.containEql('hidden updated')
+            rawBody.should.not.containEql('hidden unchanged')
+            rawBody.should.not.containEql('hidden added')
+
+            const updates = JSON.parse(rawBody).updates
+            updates.find(u => u.key === 'env.PLAIN1').should.match({ old: 'plain value', new: 'plain value updated' })
+            updates.find(u => u.key === 'env.HIDDEN1').should.match({ old: '****', new: '**** changed' })
+            updates.find(u => u.key === 'env.HIDDEN3').should.match({ new: '****' })
+            should.not.exist(updates.find(u => u.key === 'env.HIDDEN2'))
+        })
+
         it('Member can not update a device group settings (403)', async function () {
             const sid = await login('chris', 'ccPassword')
             const application = await factory.createApplication({ name: generateName('app') }, TestObjects.BTeam)

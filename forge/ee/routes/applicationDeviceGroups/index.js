@@ -423,11 +423,6 @@ module.exports = async function (app) {
 
             // for audit log
             const updates = new app.auditLog.formatters.UpdatesCollection()
-            // transform the env arrays to a map for better logging format
-            const currentEnv = (deviceGroup.settings?.env || []).reduce((acc, e) => {
-                acc[e.name] = e.value
-                return acc
-            }, {})
 
             if (bodySettings.env) {
                 bodySettings.env.map(env => {
@@ -442,7 +437,13 @@ module.exports = async function (app) {
                 })
             }
 
-            const newEnv = bodySettings.env.reduce((acc, e) => {
+            const { oldEnvArray, newEnvArray } = app.auditLog.formatters.maskHiddenEnvs(deviceGroup.settings?.env || [], bodySettings.env)
+            // transform the env arrays to a map for better logging format
+            const currentEnv = oldEnvArray.reduce((acc, e) => {
+                acc[e.name] = e.value
+                return acc
+            }, {})
+            const newEnv = newEnvArray.reduce((acc, e) => {
                 acc[e.name] = e.value
                 return acc
             }, {})

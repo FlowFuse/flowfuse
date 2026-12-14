@@ -162,6 +162,32 @@ module.exports = [
         }
     },
     {
+        name: 'platform_delete_team_npm_package',
+        title: 'Delete Team NPM Package',
+        description: `FlowFuse platform automation tool:
+            Permanently deletes one of a team's private npm packages (a Custom Node package), including every published version. This cannot be undone; the package would have to be published again.
+            Confirm with the user before calling this. Deleting a package does not remove it from the hosted and remote instances that have it installed, but those instances will fail to start the next time they restart, because the package can no longer be installed. Use platform_get_team_bill_of_materials first to see which instances have it as a dependency, tell the user, and suggest removing the package from them before deleting it. If the bill of materials is not enabled for the team, say that the usage could not be checked and confirm again before deleting.
+            Only team owners can delete packages. Replies { status: "okay" } on success. "Not Found" means the package does not exist, the team does not exist, or the npm registry is not available to the team (not enabled for its plan, or not enabled on the platform), so repeating a call is harmless. "NPM not configured" means the registry is enabled but the platform has no registry address set.`,
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        inputSchema: {
+            teamId,
+            packageName: z.string().regex(/^(@flowfuse-[A-Za-z0-9_-]+\/)?[a-z0-9][a-z0-9._~-]*$/, 'must be a package name, with or without its @flowfuse-<teamId>/ scope')
+                .describe('The package to delete, as listed by platform_list_team_npm_packages, with or without its @flowfuse-<teamId>/ scope')
+        },
+        handler: async (args, { inject }) => {
+            // The route takes the name without its scope and always adds this team's own scope.
+            const scope = `@flowfuse-${args.teamId}/`
+            let name = args.packageName
+            if (name.startsWith('@')) {
+                if (!name.startsWith(scope)) {
+                    return toolError(400, 'invalid_request', `That package is not in this team's scope (${scope}). Check platform_list_team_npm_packages for the team's packages`)
+                }
+                name = name.slice(scope.length)
+            }
+            return inject({ method: 'DELETE', url: `/api/v1/teams/${args.teamId}/npm/packages/${encodeURIComponent(name)}` })
+        }
+    },
+    {
         name: 'platform_list_team_git_tokens',
         title: 'List Team Git Tokens',
         description: `FlowFuse platform automation tool:

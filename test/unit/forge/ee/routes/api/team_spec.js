@@ -115,6 +115,56 @@ describe('Team API - with billing enabled', function () {
         })
     })
 
+    describe('Create Team - contact required', function () {
+        let contactTeamType
+        beforeEach(async function () {
+            await app.settings.set('team:create', true)
+            contactTeamType = await app.factory.createTeamType({
+                name: 'contact-team-type',
+                properties: {
+                    billing: { requireContact: true },
+                    trial: { active: true, duration: 5, sendEmail: false }
+                }
+            })
+        })
+
+        it('Non-admin cannot create a team of a contact-required team type', async function () {
+            const response = await app.inject({
+                method: 'POST',
+                url: '/api/v1/teams',
+                cookies: { sid: TestObjects.tokens.bob },
+                payload: { name: 'bobs team', slug: 'bobs-team', type: contactTeamType.hashid }
+            })
+            response.statusCode.should.equal(403)
+            response.json().should.have.property('code', 'contact_required')
+            const team = await app.db.models.Team.bySlug('bobs-team')
+            should.not.exist(team)
+        })
+
+        it('Non-admin cannot create a trial team of a contact-required team type', async function () {
+            const response = await app.inject({
+                method: 'POST',
+                url: '/api/v1/teams',
+                cookies: { sid: TestObjects.tokens.bob },
+                payload: { name: 'bobs team', slug: 'bobs-team', type: contactTeamType.hashid, trial: true }
+            })
+            response.statusCode.should.equal(403)
+            response.json().should.have.property('code', 'contact_required')
+        })
+
+        it('Admin can create a team of a contact-required team type', async function () {
+            sandbox.stub(app.billing, 'createSubscriptionSession').resolves({ url: 'http://example.com/checkout' })
+            const response = await app.inject({
+                method: 'POST',
+                url: '/api/v1/teams',
+                cookies: { sid: TestObjects.tokens.alice },
+                payload: { name: 'alices team', slug: 'alices-team', type: contactTeamType.hashid }
+            })
+            response.statusCode.should.equal(200)
+            response.json().should.have.property('slug', 'alices-team')
+        })
+    })
+
     describe('Delete Team', function () {
         it('Delete team with expired trial and projects', async function () {
             const subscription = await app.team.getSubscription()

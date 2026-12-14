@@ -94,6 +94,22 @@ under a custom catalogue with the name "FlowFuse Team [team name] Catalogue"
 ![Node-RED Custom Catalogue](./images/custom-catalogue.png){data-zoomable}{style="max-width: 600px;"}
 _Screenshot of the contents of a FlowFUse catalogue appearing in the "install" tab of the Node-RED Palette Manager_
 
+### Deleting Nodes
+
+Team Owners can delete a package from the "Custom Nodes" section of the Team Library,
+using the menu next to the package and choosing "Delete package". Deleting a package
+removes it and all of its versions from the team's catalogue, and can't be undone, so
+you'll be asked to type the full package name to confirm.
+
+Deleting a package doesn't remove it from the Hosted and Remote Instances that have it
+installed, but those Instances will fail to start the next time they restart, because
+the package can no longer be installed. Remove the package from them before deleting it.
+
+If your team has the Bill of Materials feature, the confirmation lists the Instances
+that have the package installed.
+
+Every deleted package is recorded in the team's Audit Log.
+
 ## 3rd Party NPM Registries or Private npmjs.org packages
 
 The following features are available to Enterprise users of FlowFuse

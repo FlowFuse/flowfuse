@@ -213,6 +213,9 @@
             </FormRow>
             <FormRow v-if="input['platform:sso:only']" v-model="input['platform:sso:only:provider']" :error="errors.ssoOnlyProvider" :options="ssoProvidersOptions" containerClass="max-w-sm ml-9" data-el="single-sso-provider">
                 Which active SAML SSO provider to use for all logins
+                <template #description>
+                    This provider will be trusted to log in users with any email domain.
+                </template>
             </FormRow>
             <FormRow v-if="input['platform:sso:only']" v-model="input['platform:sso:only:logoutURL']" containerClass="max-w-sm ml-9" type="text" data-el="single-sso-url">
                 URL to redirect to on logout

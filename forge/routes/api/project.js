@@ -74,6 +74,7 @@ module.exports = async function (app) {
         if (!customCatalogsEnabledForTeam) {
             delete project.settings?.palette?.npmrc
             delete project.settings?.palette?.catalogue
+            delete project.template?.settings?.palette?.npmrc
         } else {
             if ((!request.teamMembership && request.session.User.admin) || request.teamMembership.role < Roles.Owner || request.project.ProjectTemplate.policy?.palette?.npmrc === false) {
                 if (project.settings?.palette?.npmrc !== undefined) {
@@ -339,7 +340,6 @@ module.exports = async function (app) {
             body: {
                 type: 'object',
                 properties: {
-                    name: { type: 'string' },
                     hostname: { type: 'string' },
                     settings: { type: 'object' },
                     launcherSettings: { type: 'object' },
@@ -406,23 +406,10 @@ module.exports = async function (app) {
 
         // Name
         const reqName = request.body.name?.trim()
-        const reqSafeName = reqName?.toLowerCase()
         const projectName = request.project.name?.trim()
         if (reqName && projectName !== reqName) {
-            if (app.db.models.Project.BANNED_NAME_LIST.includes(reqSafeName)) {
-                reply.status(409).type('application/json').send({ code: 'invalid_project_name', error: 'name not allowed' })
-                return
-            }
-            if (app.db.models.Project.NAME_PATTERN.test(reqSafeName) === false) {
-                reply.status(409).type('application/json').send({ code: 'invalid_project_name', error: 'name not allowed' })
-                return
-            }
-            if (await app.db.models.Project.isNameUsed(reqSafeName)) {
-                reply.status(409).type('application/json').send({ code: 'invalid_project_name', error: 'name in use' })
-                return
-            }
-
-            changesToPersist.name = { from: projectName, to: reqName }
+            reply.status(409).type('application/json').send({ code: 'invalid_project_name', error: 'changing name not allowed' })
+            return
         }
 
         // Settings
@@ -547,7 +534,7 @@ module.exports = async function (app) {
         /// Persist the changes
         const updates = new app.auditLog.formatters.UpdatesCollection()
         const transaction = await app.db.sequelize.transaction() // start a transaction
-        const changesToProjectDefinition = (changesToPersist.stack || changesToPersist.projectType || changesToPersist.name) && !changesToPersist.projectType?.firstUpdate
+        const changesToProjectDefinition = (changesToPersist.stack || changesToPersist.projectType) && !changesToPersist.projectType?.firstUpdate
         let repliedEarly = false
         try {
             let resumeProject, targetState
@@ -566,20 +553,17 @@ module.exports = async function (app) {
                 targetState = result.targetState
             }
 
-            if (changesToPersist.name) {
-                request.project.name = changesToPersist.name.to
-                await request.project.save({ transaction })
-
-                updates.push('name', changesToPersist.name.from, changesToPersist.name.to)
-            }
-
             if (changesToPersist.settings) {
                 await request.project.updateSetting(KEY_SETTINGS, changesToPersist.settings.to, { transaction })
 
+                const { oldEnvArray, newEnvArray } = app.auditLog.formatters.maskHiddenEnvs(changesToPersist.settings.from.env || [], changesToPersist.settings.to.env || [])
+                const from = { ...changesToPersist.settings.from, env: oldEnvArray }
+                const to = { ...changesToPersist.settings.to, env: newEnvArray }
+
                 if (request.allSettingsEdit) {
-                    updates.pushDifferences(changesToPersist.settings.from, changesToPersist.settings.to)
+                    updates.pushDifferences(from, to)
                 } else {
-                    updates.pushDifferences({ env: changesToPersist.settings.from.env }, { env: changesToPersist.settings.to.env })
+                    updates.pushDifferences({ env: from.env }, { env: to.env })
                 }
             }
 
@@ -1047,11 +1031,18 @@ module.exports = async function (app) {
             settings.httpStatic = sharingConfig
         }
 
+        const schemasEnabled = !!(app.config.features.enabled('schemas') && team.getFeatureProperty('schemas', false))
+        // Passed through by nr-launcher as `flowforge.schemas`, so new fields need no launcher release
+        settings.schemas = {
+            enabled: schemasEnabled
+        }
+
         settings.features = {
             'shared-library': app.config.features.enabled('shared-library') && team.getFeatureProperty('shared-library', true),
             projectComms: app.config.features.enabled('projectComms') && team.getFeatureProperty('projectComms', true),
             teamBroker: app.config.features.enabled('teamBroker') && team.getFeatureProperty('teamBroker', true),
             tables: app.config.features.enabled('tables') && team.getFeatureProperty('tables', false),
+            schemas: schemasEnabled,
             teamNPM: teamNPMEnabled
         }
         reply.send(settings)
@@ -1405,7 +1396,7 @@ module.exports = async function (app) {
             return
         }
         const safeName = name.trim().toLowerCase()
-        if (app.db.models.Project.BANNED_NAME_LIST.includes(safeName)) {
+        if (!app.db.controllers.Project.validateProjectName(safeName)) {
             reply.code(409).send({ code: 'invalid_project_name', error: 'name not allowed' })
             return
         }

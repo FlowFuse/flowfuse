@@ -10,7 +10,7 @@
                 v-if="showTopBanner"
                 data-el="banner-text"
                 class="text-center -mt-6 pb-4 text-gray-400"
-                v-html="settings['branding:account:signUpTopBanner']"
+                v-html="topBanner"
             />
             <div>
                 <label>Username</label>
@@ -73,6 +73,7 @@ import userApi from '../../api/user.js'
 
 import GoogleLoginButton from '../../components/GoogleLoginButton.vue'
 import SpinnerIcon from '../../components/icons/Spinner.js'
+import { sanitize } from '../../composables/strings/String.js'
 import FFLayoutBox from '../../layouts/Box.vue'
 import { handoffFromPopup, isPopupContext } from '../../utils/popupContext.js'
 
@@ -130,14 +131,17 @@ export default {
     computed: {
         ...mapState(useAccountSettingsStore, ['settings']),
         splash () {
-            return this.settings['branding:account:signUpLeftBanner']
+            return sanitize(this.settings['branding:account:signUpLeftBanner'] || '', { targetBlank: true })
+        },
+        topBanner () {
+            return sanitize(this.settings['branding:account:signUpTopBanner'] || '', { targetBlank: true })
         },
         showTopBanner () {
             // Only show the top banner if:
             // - content has been configured for it and,
             //   - either, in a popup
             //   - or, no left banner configured
-            return !!this.settings['branding:account:signUpTopBanner'] && (
+            return !!this.topBanner && (
                 this.isPopup || !this.splash
             )
         },

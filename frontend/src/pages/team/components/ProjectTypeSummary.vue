@@ -4,7 +4,7 @@
             <slot name="header" />
             <div class="text-lg font-bold text-center">{{ projectType.name }}</div>
             <!-- eslint-disable-next-line vue/no-v-html -->
-            <div class="grow text-center text-sm p-4"><div class="text-left" v-html="projectType.htmlDescription" /></div>
+            <div class="grow text-center text-sm p-4"><div class="text-left" v-html="description" /></div>
             <div v-if="features.billing && projectType.properties.billingDescription" class="text-lg font-bold text-center m-2 mt-4">
                 {{ projectType.properties.billingDescription }}
             </div>
@@ -16,13 +16,18 @@
 <script>
 import { mapState } from 'pinia'
 
+import { sanitize } from '../../../composables/strings/String.js'
+
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 
 export default {
     name: 'ProjectTypeSummary',
     props: ['projectType'],
     computed: {
-        ...mapState(useAccountSettingsStore, ['features'])
+        ...mapState(useAccountSettingsStore, ['features']),
+        description () {
+            return sanitize(this.projectType.htmlDescription || '')
+        }
     }
 }
 </script>

@@ -141,18 +141,9 @@ export const FEATURE_CONFIGS: FeatureConfig[] = [
         dependsOnTeam: 'ai',
         dependsOnTeamOptOut: true
     },
-    {
-        output: 'isMcpThirdPartyFeatureEnabled',
-        platformKey:
-            'mcpThirdParty',
-        teamKey: 'mcpThirdParty',
-        optOut: true,
-        dependsOnPlatform: 'ai',
-        dependsOnTeam: 'ai',
-        dependsOnTeamOptOut: true,
-        posthogKey: 'MCP_THIRD_PARTY'
-    },
+    { output: 'isMcpThirdPartyFeatureEnabled', platformKey: 'mcpThirdParty', teamKey: 'mcpThirdParty', optOut: true, dependsOnPlatform: 'ai', dependsOnTeam: 'ai', dependsOnTeamOptOut: true },
     { output: 'isApplicationsRBACFeatureEnabled', platformKey: 'rbacApplication', teamKey: 'rbacApplication' },
+    { output: 'isJsonSchemasFeatureEnabled', platformKey: 'schemas', teamKey: 'schemas', posthogKey: 'JSON_SCHEMAS' },
 
     // Team-only
     { output: 'isDeviceGroupsFeatureEnabled', teamKey: 'deviceGroups' },

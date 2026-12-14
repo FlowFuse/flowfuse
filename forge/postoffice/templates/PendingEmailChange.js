@@ -20,8 +20,8 @@ If this continues to occur, contact your system administrator.
 `<p>Hello</p>
 <p>A request to change your Email Address has been made on the FlowFuse platform.</p>
 <ul>
-<li>Old email address: {{{ oldEmail }}}</li>
-<li>New email address: {{{ newEmail }}}</li>
+<li>Old email address: {{oldEmail}}</li>
+<li>New email address: {{newEmail}}</li>
 </ul>
 <p>Please click the following link to confirm this change:
     <a href="{{{ confirmEmailLink }}}">Confirm Email Address</a>

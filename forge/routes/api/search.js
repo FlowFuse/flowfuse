@@ -67,15 +67,7 @@ module.exports = async function (app) {
                     const isInstanceId = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.test(query)
 
                     // now search for the query term in the team
-                    if (isAppId) {
-                        applicationSearchPromise = app.db.models.Application.byTeam(
-                            teamId,
-                            {
-                                applicationId,
-                                includeApplicationSummary: true
-                            }
-                        )
-                    } else if (isInstanceId) {
+                    if (isInstanceId) {
                         instanceSearchPromise = app.db.models.Project.byTeam(
                             teamId,
                             {
@@ -83,13 +75,25 @@ module.exports = async function (app) {
                                 includeAssociations: false
                             }
                         )
-                    } else if (isDeviceId) {
-                        deviceSearchPromise = app.db.models.Device.byTeam(
-                            teamId,
-                            {
-                                deviceId
-                            }
-                        )
+                    } else if (isAppId || isDeviceId) {
+                        // a hashid can decode as both an application and a device id
+                        if (isAppId) {
+                            applicationSearchPromise = app.db.models.Application.byTeam(
+                                teamId,
+                                {
+                                    applicationId,
+                                    includeApplicationSummary: true
+                                }
+                            )
+                        }
+                        if (isDeviceId) {
+                            deviceSearchPromise = app.db.models.Device.byTeam(
+                                teamId,
+                                {
+                                    deviceId
+                                }
+                            )
+                        }
                     } else {
                         applicationSearchPromise = app.db.models.Application.byTeam(
                             teamId,

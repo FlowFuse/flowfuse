@@ -4,6 +4,8 @@
 </template>
 <script>
 
+import { sanitize } from '../../../composables/strings/String.js'
+
 const marked = require('marked')
 
 export default {
@@ -16,7 +18,7 @@ export default {
     },
     computed: {
         renderedMarkdown () {
-            return marked.parse(this.markdown)
+            return sanitize(marked.parse(this.markdown))
         }
     }
 }

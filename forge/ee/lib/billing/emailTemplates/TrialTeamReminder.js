@@ -34,7 +34,7 @@ Cheers!
 Your friendly FlowFuse Team
 `,
     html:
-`<p>Hello {{{username}}},</p>
+`<p>Hello {{{safeName.html}}},</p>
 
 <p>Just to let you know, your free trial on team '{{{teamName.html}}}' ends in {{{endingInDuration}}}.</p>
 

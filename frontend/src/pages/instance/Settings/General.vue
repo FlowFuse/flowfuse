@@ -105,6 +105,7 @@ import FormRow from '../../../components/FormRow.vue'
 import TextCopier from '../../../components/TextCopier.vue'
 import FeatureUnavailableToTeam from '../../../components/banners/FeatureUnavailableToTeam.vue'
 
+import { escapeHtml } from '../../../composables/strings/String.js'
 import Dialog from '../../../services/dialog.js'
 
 import DangerSettings from './Danger.vue'
@@ -287,7 +288,7 @@ export default {
             } else {
                 message.push('Setting the custom domain will cause the instance to be restarted to enabled the change.')
                 message.push('The domain must have a <code>CNAME</code> record pointing at:')
-                message.push(`<code>${this.settings.cnameTarget}</code>`)
+                message.push(`<code>${escapeHtml(this.settings.cnameTarget)}</code>`)
             }
 
             Dialog.show({

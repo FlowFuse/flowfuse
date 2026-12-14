@@ -34,6 +34,7 @@ module.exports = function (app) {
                 nullable: { type: 'boolean' },
                 default: { type: 'string', nullable: true },
                 generated: { type: 'boolean' },
+                primaryKey: { type: 'boolean' },
                 maxLength: { type: 'number', nullable: true }
             },
             required: ['name', 'type'],

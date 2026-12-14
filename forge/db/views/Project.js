@@ -158,6 +158,9 @@ module.exports = function (app) {
                 // Only return whether a password is set or not
                 result.template.settings.httpNodeAuth.pass = !!result.template.settings.httpNodeAuth.pass
             }
+            if (!includeSettings) {
+                delete result.template.settings
+            }
         }
         if (proj.ProjectStack) {
             result.stack = app.db.views.ProjectStack.stackSummary(proj.ProjectStack)

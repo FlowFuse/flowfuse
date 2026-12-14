@@ -220,6 +220,9 @@ module.exports = async function (app) {
                     if (!settings.modules['@flowfuse/nr-tables-nodes']) {
                         settings.modules['@flowfuse/nr-tables-nodes'] = defaultModules['@flowfuse/nr-tables-nodes'] || '>0.1.0'
                     }
+                    if (!settings.modules['@flowfuse/nr-schema-nodes']) {
+                        settings.modules['@flowfuse/nr-schema-nodes'] = defaultModules['@flowfuse/nr-schema-nodes'] || '>=0.1.0'
+                    }
                     if (!settings.modules['@flowfuse/nr-assistant']) {
                         settings.modules['@flowfuse/nr-assistant'] = defaultModules['@flowfuse/nr-assistant'] || '>=0.1.0'
                     }
@@ -292,7 +295,8 @@ module.exports = async function (app) {
             'shared-library': !!(app.config.features.enabled('shared-library') && team.getFeatureProperty('shared-library', true)),
             projectComms: !!(app.config.features.enabled('projectComms') && team.getFeatureProperty('projectComms', true)),
             teamBroker: !!(app.config.features.enabled('teamBroker') && team.getFeatureProperty('teamBroker', true)),
-            tables: !!(app.config.features.enabled('tables') && team.getFeatureProperty('tables', true))
+            tables: !!(app.config.features.enabled('tables') && team.getFeatureProperty('tables', true)),
+            schemas: !!(app.config.features.enabled('schemas') && team.getFeatureProperty('schemas', false))
         }
 
         const isAiEnabled = !!(app.config.features.enabled('ai') && team.getFeatureProperty('ai', true))

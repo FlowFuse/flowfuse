@@ -123,11 +123,18 @@ describe('Data Schemas API - draft and publish', function () {
             draft.notes.should.equal('Adds a minimum')
         })
 
-        it('rejects a document with references or over the limits', async function () {
+        it('reports a $ref to something the document does not have', async function () {
             const schema = await createSchema()
-            const refs = await request('PUT', `/${schema.id}/draft`, 'bob', { schema: { properties: { a: { $ref: '#/x' } } } })
+            const response = await request('PUT', `/${schema.id}/draft`, 'bob', { schema: { properties: { a: { $ref: '#/x' } } } })
+            response.statusCode.should.equal(200)
+            response.json().problems.should.eql([{ path: '/properties/a/$ref', message: '#/x does not point to a subschema of this schema' }])
+        })
+
+        it('rejects a document with references outside it or over the limits', async function () {
+            const schema = await createSchema()
+            const refs = await request('PUT', `/${schema.id}/draft`, 'bob', { schema: { properties: { a: { $ref: 'other.json' } } } })
             refs.statusCode.should.equal(400)
-            refs.json().code.should.equal('references_not_supported')
+            refs.json().should.containEql({ code: 'external_references_not_supported', path: '/properties/a/$ref' })
 
             const large = await request('PUT', `/${schema.id}/draft`, 'bob', { schema: { description: 'x'.repeat(300 * 1024) } })
             large.statusCode.should.equal(400)
@@ -213,6 +220,18 @@ describe('Data Schemas API - draft and publish', function () {
             const after = (await request('GET', `/${schema.id}`, 'bob')).json()
             after.should.containEql({ latestVersion: '0.3.0', hasDraft: false })
             ;(await request('GET', `/${schema.id}/draft`, 'bob')).statusCode.should.equal(404)
+        })
+
+        it('publishes and validates a document with references', async function () {
+            const doc = {
+                $defs: { reading: { $anchor: 'reading', type: 'number' } },
+                type: 'object',
+                properties: { a: { $ref: '#/$defs/reading' }, b: { $ref: '#reading' } }
+            }
+            const schema = await createSchema({ schema: doc })
+            ;(await publish(schema, '1.0.0')).statusCode.should.equal(200)
+            const response = await request('POST', `/${schema.id}/versions/1.0.0/validate`, 'bob', { payload: { a: 1, b: 'x' } })
+            response.json().errors.map(e => [e.path, e.keyword]).should.eql([['/b', 'type']])
         })
 
         it('replaces the notes when given', async function () {

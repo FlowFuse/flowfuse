@@ -90,6 +90,11 @@
     --ff-color-status-warning-text:    var(--ff-palette-yellow-900);
     --ff-color-status-warning-dot:     var(--ff-palette-yellow-500);
 
+    /* The warning notice shown in dialogs. Paler than -status-warning, which is tuned for
+       small badges: at the size of a notice that yellow is harsh and swallows the icon. */
+    --ff-color-notice-warning-bg:      var(--ff-palette-yellow-10);
+    --ff-color-notice-warning-border:  var(--ff-palette-yellow-100);
+
     --ff-color-status-neutral-bg:      var(--ff-palette-white);
     --ff-color-status-neutral-border:  var(--ff-palette-grey-300);
     --ff-color-status-neutral-text:    var(--ff-palette-grey-600);
@@ -168,4 +173,11 @@
     --ff-color-checkbox-checked-bg:        var(--ff-color-accent);
     --ff-color-checkbox-checked-border:    var(--ff-color-accent);
     --ff-color-toggle-track-on:            var(--ff-palette-blue-900);
+
+    --ff-color-diff-added-line-bg:         var(--ff-palette-green-100);
+    --ff-color-diff-added-num-bg:          var(--ff-palette-green-200);
+    --ff-color-diff-added-word-bg:         var(--ff-palette-green-200);
+    --ff-color-diff-removed-line-bg:       var(--ff-palette-red-50);
+    --ff-color-diff-removed-num-bg:        var(--ff-palette-red-100);
+    --ff-color-diff-removed-word-bg:       var(--ff-palette-red-100);
 }

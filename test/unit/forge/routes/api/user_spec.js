@@ -1371,6 +1371,50 @@ describe('User API', async function () {
             response.json().should.have.property('code', 'pat_cannot_create_pat')
         })
 
+        it('Unnamed scoped user tokens cannot create, update or delete PATs', async function () {
+            const { id: patId } = (await app.inject({
+                method: 'POST',
+                url: '/api/v1/user/tokens',
+                cookies: { sid: TestObjects.tokens.alice },
+                payload: { name: 'Existing PAT', scope: '' }
+            })).json()
+
+            const scopedTokens = [
+                await app.db.controllers.AccessToken.createTokenForUser(TestObjects.alice, null, ['platform:stats']),
+                await app.db.controllers.AccessToken.createTokenForUser(TestObjects.alice, null, ['user:read', 'project:flows:view', 'project:flows:edit', 'project:flows:http'], true),
+                await app.db.controllers.AccessToken.createTokenForUser(TestObjects.alice, null, ['user:read', 'assistant:call'], true),
+                await app.db.controllers.AccessToken.createTokenForUser(TestObjects.alice, null, [], false, 'user:expert-mcp')
+            ]
+            for (const { token } of scopedTokens) {
+                const headers = { authorization: `Bearer ${token}` }
+                const createResponse = await app.inject({
+                    method: 'POST',
+                    url: '/api/v1/user/tokens',
+                    headers,
+                    payload: { name: 'Escalated PAT', scope: '', adminOptIn: true }
+                })
+                createResponse.statusCode.should.equal(403)
+                createResponse.json().should.have.property('code', 'pat_cannot_create_pat')
+
+                const updateResponse = await app.inject({
+                    method: 'PUT',
+                    url: '/api/v1/user/tokens/' + patId,
+                    headers,
+                    payload: { scope: '', adminOptIn: true }
+                })
+                updateResponse.statusCode.should.equal(403)
+
+                const deleteResponse = await app.inject({
+                    method: 'DELETE',
+                    url: '/api/v1/user/tokens/' + patId,
+                    headers
+                })
+                deleteResponse.statusCode.should.equal(403)
+            }
+            ;(await app.db.models.AccessToken.count({ where: { name: 'Escalated PAT' } })).should.equal(0)
+            ;(await app.db.models.AccessToken.byId(patId, 'user', TestObjects.alice.id)).should.have.property('adminOptIn', false)
+        })
+
         it('Cookie session can create tokens with readOnly and adminOptIn', async function () {
             const response = await app.inject({
                 method: 'POST',

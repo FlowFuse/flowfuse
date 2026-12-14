@@ -9,7 +9,7 @@ const SemVer = require('semver')
 const { col, fn, DataTypes, Op, where, literal } = require('sequelize')
 
 const Controllers = require('../controllers')
-const { generateToken, buildPaginationSearchClause } = require('../utils')
+const { generateToken, buildPaginationSearchClause, likeContaining } = require('../utils')
 
 const ALLOWED_SETTINGS = {
     autoSnapshot: 1,
@@ -445,6 +445,7 @@ module.exports = {
                         '@flowfuse/nr-project-nodes': '>0.5.0', // TODO: get this from the "settings" (future)
                         '@flowfuse/nr-mqtt-nodes': '>=0.1.0', // TODO: get this from the "settings" (future)
                         '@flowfuse/nr-tables-nodes': '>=0.1.0', // TODO: get this from the "settings" (future)
+                        '@flowfuse/nr-schema-nodes': '>=0.1.0', // TODO: get this from the "settings" (future)
                         '@flowfuse/nr-assistant': '>=0.1.0'
                     }
                 }
@@ -494,8 +495,8 @@ module.exports = {
                     } else if (query) {
                         queryObject.where[Op.and].push({
                             [Op.or]: [
-                                where(fn('lower', col('Device.name')), { [Op.like]: `%${query.toLowerCase()}%` }),
-                                where(fn('lower', col('Device.type')), { [Op.like]: `%${query.toLowerCase()}%` })
+                                where(fn('lower', col('Device.name')), { [Op.like]: likeContaining(this.sequelize, query.toLowerCase()) }),
+                                where(fn('lower', col('Device.type')), { [Op.like]: likeContaining(this.sequelize, query.toLowerCase()) })
                             ]
                         })
                     }
@@ -919,7 +920,7 @@ module.exports = {
                             [Op.and]: [
                                 where(
                                     fn('lower', col('Device.name')),
-                                    { [Op.like]: `%${query.toLowerCase()}%` }
+                                    { [Op.like]: likeContaining(this.sequelize, query.toLowerCase()) }
                                 )
                             ]
 
