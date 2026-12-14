@@ -56,14 +56,11 @@ const icon = computed(() => columnKindIcons[props.kind])
         margin-left: 0;
     }
 
-    // a long type is cut short before the name is, and the full type shows on hover
-    .name {
-        flex-shrink: 1;
-    }
-
+    // the name keeps its width while it fits, and the type takes what is left and is cut short there,
+    // the full type shows on hover
     .type {
-        flex-shrink: 100;
-        min-width: 3em;
+        flex: 1 1 0;
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
