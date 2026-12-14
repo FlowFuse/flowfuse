@@ -6,6 +6,7 @@ import settingsApi from '../api/settings.js'
 import teamApi from '../api/team.js'
 import userApi from '../api/user.js'
 import { handoffFromPopup, isPopupContext } from '../utils/popupContext.js'
+import { holdTabLock } from '../utils/tabLock.js'
 
 import getAppOrchestrator from '@/services/app.orchestrator'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
@@ -21,6 +22,7 @@ import { useProductBrokersStore } from '@/stores/product-brokers.js'
 import { useProductExpertInsightsAgentStore } from '@/stores/product-expert-insights-agent.js'
 import { useProductExpertSupportAgentStore } from '@/stores/product-expert-support-agent.js'
 import { useProductExpertStore } from '@/stores/product-expert.js'
+import { useProductMcpStore } from '@/stores/product-mcp.js'
 import { useProductTablesStore } from '@/stores/product-tables.js'
 import { useUxDialogStore } from '@/stores/ux-dialog.js'
 import { useUxDrawersStore } from '@/stores/ux-drawers.js'
@@ -42,8 +44,25 @@ export const useAccountAuthStore = defineStore('account-auth', {
     },
     actions: {
         getSessionId () {
-            if (!this.sessionId) this.sessionId = uuidv4()
+            if (!this.sessionId) {
+                this.sessionId = uuidv4()
+                holdTabLock('session', this.sessionId)
+            }
             return this.sessionId
+        },
+        /**
+         * A duplicated or restored tab starts as an exact copy of the original, session id
+         * included, and two tabs sharing an id keep evicting each other from the broker.
+         * A reload finds the lock for its id free and keeps it. A copy finds it held by the
+         * original, so it becomes its own session.
+         */
+        async claimSession () {
+            if (!this.sessionId || await holdTabLock('session', this.sessionId)) return
+
+            this.sessionId = null
+            this.getSessionId()
+            // Exposing a tab to MCP clients is a choice made per tab, so a copy does not inherit it
+            useProductMcpStore().active = false
         },
         login (user) {
             this.user = user
