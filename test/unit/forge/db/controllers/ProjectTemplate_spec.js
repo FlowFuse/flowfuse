@@ -20,6 +20,7 @@ describe('Project Template controller', function () {
                 disableEditor: true,
                 httpAdminRoot: '/foo',
                 dashboardUI: '/dashfoo',
+                dashboardClientIpHeader: 'x-real-ip',
                 codeEditor: 'monaco',
                 debugMaxLength: 999,
                 apiMaxLength: '9mb',
@@ -39,6 +40,7 @@ describe('Project Template controller', function () {
             result.should.have.property('disableEditor', true)
             result.should.have.property('httpAdminRoot', '/foo')
             result.should.have.property('dashboardUI', '/dashfoo')
+            result.should.have.property('dashboardClientIpHeader', 'x-real-ip')
             result.should.have.property('codeEditor', 'monaco')
             result.should.have.property('debugMaxLength', 999)
             result.should.have.property('apiMaxLength', '9mb')
@@ -191,6 +193,7 @@ describe('Project Template controller', function () {
                     disableEditor: true,
                     httpAdminRoot: false,
                     dashboardUI: false,
+                    dashboardClientIpHeader: false,
                     codeEditor: false,
                     palette: {
                         allowInstall: false,
@@ -206,6 +209,7 @@ describe('Project Template controller', function () {
                 disableEditor: true,
                 httpAdminRoot: '/foo',
                 dashboardUI: '/dashfoo',
+                dashboardClientIpHeader: 'x-real-ip',
                 codeEditor: 'monaco',
                 palette: {
                     allowInstall: true,
@@ -224,6 +228,7 @@ describe('Project Template controller', function () {
             result.should.have.property('disableEditor', true)
             result.should.not.have.property('httpAdminRoot', '/foo')
             result.should.not.have.property('dashboardUI')
+            result.should.not.have.property('dashboardClientIpHeader')
             result.should.not.have.property('codeEditor', 'monaco')
             result.should.have.property('palette')
             result.palette.should.not.have.property('allowInstall', true)
@@ -287,6 +292,33 @@ describe('Project Template controller', function () {
                         dashboardUI: '1 2 3'
                     })
                 }).throw()
+            })
+        })
+
+        describe('dashboardClientIpHeader', function () {
+            const validate = (dashboardClientIpHeader, importing) => app.db.controllers.ProjectTemplate.validateSettings({ dashboardClientIpHeader }, undefined, importing)
+
+            it('trims the header name', function () {
+                validate('  x-real-ip  ').should.have.property('dashboardClientIpHeader', 'x-real-ip')
+            })
+            it('accepts header names', function () {
+                validate('x-forwarded-for').should.have.property('dashboardClientIpHeader', 'x-forwarded-for')
+                validate('X-Real-IP').should.have.property('dashboardClientIpHeader', 'X-Real-IP')
+            })
+            it('accepts an empty value to turn it off', function () {
+                validate('').should.have.property('dashboardClientIpHeader', '')
+            })
+            it('rejects values that are not header names', function () {
+                ;['x forwarded', 'x_real_ip', 'a:b'].forEach(value => {
+                    should.throws(() => validate(value), /Invalid settings.dashboardClientIpHeader/)
+                })
+            })
+            it('drops an invalid value when importing', function () {
+                validate('a:b', true).should.not.have.property('dashboardClientIpHeader')
+            })
+            it('drops non-string values', function () {
+                validate(123).should.not.have.property('dashboardClientIpHeader')
+                validate(true).should.not.have.property('dashboardClientIpHeader')
             })
         })
 

@@ -89,6 +89,26 @@
         </div>
         <div class="flex flex-col sm:flex-row">
             <div class="w-full max-w-md sm:mr-8">
+                <FormRow v-model="editable.settings.dashboardClientIpHeader" :error="editable.errors.dashboardClientIpHeader" :disabled="!dashboardClientIpHeaderAvailable || (!editTemplate && !editable.policy.dashboardClientIpHeader)" type="text">
+                    Dashboard Client IP Header
+                    <template #description>
+                        <div>
+                            Lets Dashboard see each visitor's real IP address (msg._client.socketIp) when your instance is behind a reverse proxy.
+                            Enter the header your proxy puts the visitor's IP in, e.g. x-real-ip. Only use a header your proxy always sets, or visitors can fake their IP.
+                            Leave empty if you're not sure. Requires FlowFuse Dashboard 1.40.0+.
+                            <a href="https://dashboard.flowfuse.com/user/settings.html#clientipheader" class="ff-link" target="_blank" rel="noopener noreferrer">Learn more</a>
+                        </div>
+                        <div v-if="!dashboardClientIpHeaderAvailable">
+                            <router-link to="general" class="ff-link">Upgrade your stack</router-link> to set this.
+                        </div>
+                    </template>
+                    <template #append><ChangeIndicator :value="editable.changed.settings.dashboardClientIpHeader" /></template>
+                </FormRow>
+            </div>
+            <LockSetting v-model="editable.policy.dashboardClientIpHeader" class="flex justify-end flex-col" :editTemplate="editTemplate" :changed="editable.changed.policy.dashboardClientIpHeader" />
+        </div>
+        <div class="flex flex-col sm:flex-row">
+            <div class="w-full max-w-md sm:mr-8">
                 <FormRow v-model="editable.settings.codeEditor" :disabled="!editTemplate && !editable.policy.codeEditor" type="select" :options="[{label:'monaco', value:'monaco'},{label:'ace', value:'ace'}]">
                     Code Editor
                     <template #append><ChangeIndicator :value="editable.changed.settings.codeEditor" /></template>
@@ -287,6 +307,13 @@ export default {
                 return true
             }
             return SemVer.satisfies(SemVer.coerce(launcherVersion), '>=2.12.0')
+        },
+        dashboardClientIpHeaderAvailable () {
+            const launcherVersion = this.instance?.meta?.versions?.launcher
+            if (!launcherVersion) {
+                return true
+            }
+            return SemVer.satisfies(SemVer.coerce(launcherVersion), '>=3.4.0')
         },
         instanceOnNR5Plus () {
             return isInstanceOnNR5Plus(this.instance)
