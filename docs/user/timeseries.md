@@ -1,7 +1,7 @@
 ---
 navTitle: Time-Series Database
 meta:
-   description: Give a team its own QuestDB time-series database and read and write it from Node-RED instances and devices.
+   description: Give a team its own time-series database and read and write it from Node-RED instances and devices.
    tags:
       - timeseries
       - questdb
@@ -15,16 +15,11 @@ meta:
 This feature is in development. It is only available to Enterprise teams, and only when the platform administrator has enabled it.
 ::
 
-A team can have one time-series database. It is a [QuestDB](https://questdb.io/) server that stores timestamped data such as sensor readings and metrics, and answers SQL queries about it.
+A team can have one time-series database. It stores timestamped data such as sensor readings and metrics, and answers SQL queries about it. Queries use [QuestDB SQL](https://questdb.com/docs/query/overview/).
 
-FlowFuse needs QuestDB 10.0 or later. The FlowFuse Node-RED nodes use the QuestDB Wire Protocol (QWP), a WebSocket on QuestDB's HTTP port, so one endpoint per team serves both jobs:
+Writes and queries use one endpoint per team. The server also accepts QuestDB's REST and ILP over HTTP APIs, so other QuestDB clients work with the connection details a team owner can see.
 
-- **Writes** go to `/write/v4`.
-- **Queries** go to `/read/v1`, and run SQL.
-
-A managed server also answers REST `/exec` and ILP over HTTP `/write`, so you can use any ILP, REST or QWP client against it. A client or `nr-questdb` configuration that works with a QuestDB server you run works with the managed one, and the other way round, when you change only the URL and the credentials.
-
-FlowFuse runs a dedicated QuestDB server for the team and looks after it. The database is not shared with other teams.
+FlowFuse runs a dedicated server for the team and looks after it. The database is not shared with other teams.
 
 ## Before you start
 
@@ -34,7 +29,7 @@ A team owner manages the database. Other team members can see it.
 
 ## Creating a database
 
-A team owner creates the database for the team and can give it a name. The server is created in the background and its state is `provisioning` until it is ready, which usually takes from a few seconds to a few minutes, depending on whether the platform has to pull the QuestDB image. If creation fails, the state is `error` and `stateDetail` says why. Delete the database and create it again.
+A team owner creates the database for the team and can give it a name. The server is created in the background and its state is `provisioning` until it is ready, which usually takes from a few seconds to a few minutes, depending on whether the platform has to pull the server image. If creation fails, the state is `error` and `stateDetail` says why. Delete the database and create it again.
 
 The states a database goes through are `provisioning`, `ready`, `error`, `suspended` and `deleting`.
 
@@ -52,7 +47,7 @@ While the database is not `ready`, instances and devices are told it is unavaila
 
 ## Using it from Node-RED
 
-The QuestDB nodes, `@flowfuse/nr-questdb`, read the details from the platform with no configuration. Add a **questdb-config** node, which has no connection settings, and wire write and query nodes to it. The nodes are a private package while they are in development. See the package README for how to install them.
+The FlowFuse Time-Series nodes, `@flowfuse/nr-timeseries-nodes`, read the details from the platform with no configuration. Add a **timeseries-config** node, which has no connection settings, and wire write and query nodes to it. The nodes are a private package while they are in development. See the package README for how to install them.
 
 When time-series is not enabled for the team, the write and query nodes show `not enabled`.
 
@@ -62,7 +57,7 @@ A team owner can rotate the password of the database. The server restarts with a
 
 What clients see:
 
-Writes and queries that use the old password are rejected. The QuestDB nodes fetch the details again when the server rejects their password and retry once, so a running flow recovers on its own. Rows that were buffered but not yet sent when the old password was rejected are lost, so turn on **Flush after write** on the write node if you cannot accept that.
+Writes and queries that use the old password are rejected. The time-series nodes fetch the details again when the server rejects their password and retry once, so a running flow recovers on its own. Rows that were buffered but not yet sent when the old password was rejected are lost, so turn on **Flush after write** on the write node if you cannot accept that.
 
 ## Suspended databases
 
@@ -88,11 +83,11 @@ A team cannot be deleted while it has a database. Delete the database first.
 
 1. Every endpoint on the database's public host name needs the database's username and password. PGWire (the PostgreSQL protocol) and TCP ILP are turned off.
 2. A team has one database, and there is one size for all teams.
-3. QuestDB's open source edition has one user. Every instance and device in the team uses the same credentials, so the team is the boundary of access.
+3. The database has one user. Every instance and device in the team uses the same credentials, so the team is the boundary of access.
 
 ## Keeping the disk from filling
 
-Time-series data grows without limit unless you remove it. Give each table a time-to-live (TTL), and QuestDB drops partitions older than that on its own:
+Time-series data grows without limit unless you remove it. Give each table a time-to-live (TTL), and the database drops partitions older than that on its own:
 
 ```sql
 ALTER TABLE sensor_readings SET TTL 30 DAYS;
@@ -103,7 +98,7 @@ The table must be partitioned by time, for example `PARTITION BY DAY`, and TTL i
 When the disk of the server fills up:
 
 1. Writes fail with an error mentioning `No space left`. Queries keep working.
-2. QuestDB stays up and still reports itself healthy, so the database's state in FlowFuse remains `ready`.
-3. Data that was acknowledged before the disk filled is not lost, but QuestDB may stop making it visible to queries until space is freed and the table is resumed.
+2. The server stays up and still reports itself healthy, so the database's state in FlowFuse remains `ready`.
+3. Data that was acknowledged before the disk filled is not lost, but the database may stop making it visible to queries until space is freed and the table is resumed.
 
-To recover, free space first, then resume the tables. Connect with the web console, REST `/exec` or a QWP client using the connection details a team owner can see for the database, and drop old data with `ALTER TABLE ... DROP PARTITION` or `DROP TABLE`. Then run `ALTER TABLE <table> RESUME WAL` on every table that QuestDB suspended. Writes do not resume by themselves, and restarting the server does not help. Resuming needs free space of the same order as the largest partitions being merged, so a table that is nearly full may suspend again. The platform administrator can add disk space or help with recovery. The administrator's steps are in [Time-series databases](../install/timeseries.md#when-the-disk-is-full).
+To recover, free space first, then resume the tables. Connect with the web console, REST `/exec` or a QWP client using the connection details a team owner can see for the database, and drop old data with `ALTER TABLE ... DROP PARTITION` or `DROP TABLE`. Then run `ALTER TABLE <table> RESUME WAL` on every table that the database suspended. Writes do not resume by themselves, and restarting the server does not help. Resuming needs free space of the same order as the largest partitions being merged, so a table that is nearly full may suspend again. The platform administrator can add disk space or help with recovery. The administrator's steps are in [Time-series databases](../install/timeseries.md#when-the-disk-is-full).

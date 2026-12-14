@@ -18,7 +18,7 @@ Each team has at most one time-series database, stored in the `TimeseriesDatabas
 
 Every server is QuestDB 10.0 or later with its HTTP port reachable behind basic or bearer auth: REST `/exec`, ILP over HTTP `/write`, and the QuestDB Wire Protocol (QWP) at `/write/v4` for ingest and `/read/v1` for queries. The Node-RED nodes use QWP. PGWire and TCP ILP are disabled on managed servers.
 
-Node-RED instances and devices read the details from `GET /api/v1/timeseries/config`. The Node-RED nodes are in a separate package, `@flowfuse/nr-questdb`, which is private while it is in development.
+Node-RED instances and devices read the details from `GET /api/v1/timeseries/config`. The Node-RED nodes are in a separate package, `@flowfuse/nr-timeseries-nodes`, which is private while it is in development.
 
 ## Module layout
 
