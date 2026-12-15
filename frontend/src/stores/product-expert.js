@@ -925,19 +925,10 @@ export const useProductExpertStore = defineStore('product-expert', {
             this._clearStoppingTurns()
 
             agentStore.sessionId = uuidv4()
-            agentStore.messages = []
-            agentStore.activeTaskList = null
-            agentStore.activePlanId = null
+            this._clearConversation(agentStore)
             agentStore.recentlyCompletedTransactions.clear()
-            this.questionAnswers = {}
             this._relayedInstanceIds.clear()
             this._relayedFailedInstanceIds.clear()
-
-            // A new chat drops the per-session tool grants ("Always allow/deny for this chat")
-            // and the resolved-approval outcomes tied to the messages we just cleared.
-            const permStore = useProductAssistantStore()
-            permStore.clearSessionToolOverrides()
-            permStore.clearToolApprovalStatuses()
 
             if (this.shouldUseMqtt) {
                 await this._disconnectChat()
@@ -1281,17 +1272,22 @@ export const useProductExpertStore = defineStore('product-expert', {
 
             agentStores.forEach(agentStore => {
                 agentStore.sessionId = null
-                agentStore.messages = []
-                agentStore.activeTaskList = null
-                agentStore.activePlanId = null
                 agentStore.sessionStartTime = null
                 agentStore.sessionWarningShown = false
                 agentStore.sessionExpiredShown = false
+                this._clearConversation(agentStore)
             })
-            this.questionAnswers = {}
             this._approvalBatch = null
+        },
+        // What belongs to one conversation, dropped whenever a chat starts over
+        _clearConversation (agentStore) {
+            agentStore.messages = []
+            agentStore.activeTaskList = null
+            agentStore.activePlanId = null
+            this.questionAnswers = {}
 
-            // The per-chat tool grants and approval outcomes belong to the conversation left behind
+            // The per-chat tool grants ("Always allow/deny for this chat") and the
+            // resolved-approval outcomes are tied to the messages just cleared
             const permStore = useProductAssistantStore()
             permStore.clearSessionToolOverrides()
             permStore.clearToolApprovalStatuses()
