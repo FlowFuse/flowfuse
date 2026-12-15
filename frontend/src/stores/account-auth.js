@@ -63,6 +63,7 @@ export const useAccountAuthStore = defineStore('account-auth', {
             this.getSessionId()
             // Exposing a tab to MCP clients is a choice made per tab, so a copy does not inherit it
             useProductMcpStore().active = false
+            useProductExpertStore().startFreshInDuplicatedTab()
         },
         login (user) {
             this.user = user

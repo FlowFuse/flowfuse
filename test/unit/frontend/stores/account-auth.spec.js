@@ -29,6 +29,7 @@ vi.mock('@/services/app.orchestrator', () => ({
 // imported after mocks so vi.mock hoisting resolves correctly
 const { useAccountAuthStore } = await import('@/stores/account-auth.js')
 const { useProductMcpStore } = await import('@/stores/product-mcp.js')
+const { useProductExpertSupportAgentStore } = await import('@/stores/product-expert-support-agent.js')
 const userApi = (await import('@/api/user.js')).default
 
 // Stands in for the browser's Web Locks: a held name stays held, as it would for an open tab
@@ -117,6 +118,34 @@ describe('account-auth store', () => {
             await store.claimSession()
 
             expect(mcpStore.active).toBe(false)
+        })
+
+        it('starts a new Expert chat in a duplicated tab', async () => {
+            stubLocks(['ff-session:copied-id'])
+            const store = useAccountAuthStore()
+            const supportAgentStore = useProductExpertSupportAgentStore()
+            store.sessionId = 'copied-id'
+            supportAgentStore.sessionId = 'copied-chat'
+            supportAgentStore.messages = [{ _type: 'human', content: 'hello' }]
+
+            await store.claimSession()
+
+            expect(supportAgentStore.sessionId).toBeNull()
+            expect(supportAgentStore.messages).toEqual([])
+        })
+
+        it('keeps the Expert chat on a reload', async () => {
+            stubLocks()
+            const store = useAccountAuthStore()
+            const supportAgentStore = useProductExpertSupportAgentStore()
+            store.sessionId = 'restored-id'
+            supportAgentStore.sessionId = 'my-chat'
+            supportAgentStore.messages = [{ _type: 'human', content: 'hello' }]
+
+            await store.claimSession()
+
+            expect(supportAgentStore.sessionId).toBe('my-chat')
+            expect(supportAgentStore.messages).toHaveLength(1)
         })
 
         it('leaves MCP access alone on a reload', async () => {
