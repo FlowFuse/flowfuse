@@ -930,6 +930,14 @@ module.exports = async function (app) {
             } else if (Object.hasOwn(request.body, 'features')) {
                 // Team owners can update feature overrides (e.g. opt out of AI)
                 const allowedFeatures = ['ai', 'agentAutoDeploy', 'mcpThirdParty']
+                // What a team gets when nothing is stored for the feature. agentAutoDeploy
+                // only counts when set explicitly on the team, so it ignores the team type
+                const currentFeatureValue = (key) => {
+                    if (key === 'agentAutoDeploy') {
+                        return currentProperties.features.agentAutoDeploy === true
+                    }
+                    return !!request.team.getFeatureProperty(key, true)
+                }
                 const requestedFeatures = request.body.features || {}
                 const currentProperties = typeof request.team.properties === 'string' ? JSON.parse(request.team.properties) : (request.team.properties || {})
                 currentProperties.features = currentProperties.features || {}
@@ -939,7 +947,7 @@ module.exports = async function (app) {
                 const changedFeatures = []
                 for (const key of allowedFeatures) {
                     if (Object.hasOwn(requestedFeatures, key)) {
-                        if (!!currentProperties.features[key] !== !!requestedFeatures[key]) {
+                        if (currentFeatureValue(key) !== !!requestedFeatures[key]) {
                             changedFeatures.push(key)
                         }
                         currentProperties.features[key] = requestedFeatures[key]
