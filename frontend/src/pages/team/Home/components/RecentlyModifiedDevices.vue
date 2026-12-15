@@ -88,6 +88,7 @@ export default {
             validator: value => ['boxed', 'compact'].includes(value)
         }
     },
+    emits: ['loaded'],
     data () {
         return {
             devices: [],
@@ -121,6 +122,8 @@ export default {
     mounted () {
         this.getTeamDevices()
             .catch(e => e)
+            // tells the page the first fetch is over (success or not), so it can hold its loader until then
+            .finally(() => this.$emit('loaded'))
     },
     methods: {
         onDeviceAction ({ action, id }) {

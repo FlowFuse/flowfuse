@@ -1219,6 +1219,14 @@ li.ff-kebab-item {
       padding: $ff-funit-lg;
       overflow: auto;
       max-height: 75vh;
+      // while loading, the loader is all the body shows; its content stays mounted underneath
+      &--loading {
+        min-height: 10rem;
+        display: flex;
+        > :not(.ff-loader) {
+          display: none;
+        }
+      }
     }
     &-actions {
       display: flex;

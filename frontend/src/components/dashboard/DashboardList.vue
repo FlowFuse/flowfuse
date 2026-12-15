@@ -1,6 +1,6 @@
 <template>
     <div class="dashboards-list flex-1 flex flex-col overflow-auto" data-el="dashboards-list">
-        <ff-loading v-if="loading && instances.length === 0" message="Loading Dashboards..." />
+        <ff-loading v-if="firstLoad" message="Loading Dashboards..." />
         <ff-data-table
             v-else-if="instances.length"
             data-el="dashboards-table"
@@ -57,6 +57,13 @@ const route = useRoute()
 const { navigateTo } = useNavigationHelper()
 const { context, fetch, viewerRouteName } = useDashboardScope(props.scope)
 const { instances, loading, statusChannelLive, fetchData, instanceUpdated } = useDashboards(fetch)
+
+// Only a load with nothing to show yet counts; a refetch keeps the table on screen.
+// Reported to the parent so a page can hand it to the page loader (see pages/team/Dashboards);
+// a parent that does not listen (the application tab) still gets the loader above.
+const emit = defineEmits(['loading'])
+const firstLoad = computed(() => loading.value && instances.value.length === 0)
+watch(firstLoad, value => emit('loading', value), { immediate: true })
 
 const columns = computed(() => [
     { label: 'Name', class: ['grow'], key: 'name', sortable: true, component: { is: markRaw(DeploymentName), map: { url: 'url' }, extraProps: { copyable: true } } },

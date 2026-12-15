@@ -120,7 +120,7 @@ watch(() => team.value?.id, (teamId) => {
     if (!teamId || !featuresCheck.value.isJsonSchemasFeatureEnabled) return
     load()
 }, { immediate: true })
-watch([listHydrated, loadFailed], ([hydrated, failed]) => uxLoading.setPageLoader(!hydrated && !failed, 'Loading Schemas...'), { immediate: true })
+watch([listHydrated, loadFailed], ([hydrated, failed]) => uxLoading.setPageLoader(!hydrated && !failed, 'Loading Schemas'), { immediate: true })
 
 // A search that fails leaves the list as it was, so the box goes back to what the list shows
 let restoringSearch = false

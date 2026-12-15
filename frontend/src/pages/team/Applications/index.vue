@@ -115,6 +115,7 @@ import usePermissions from '../../../composables/Permissions.js'
 import ApplicationListItem from './components/Application.vue'
 
 import ExpertBuildButton from '@/components/expert/ExpertBuildButton.vue'
+import { LOADER_POSE } from '@/components/loader/gate.js'
 import { useDataFarmApplicationsStore } from '@/stores/data-farm-applications'
 import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
@@ -138,13 +139,17 @@ export default {
                 { label: 'Name', class: ['grow'], key: 'name', sortable: true }
             ],
             filterTerm: '',
-            isSearching: false
+            isSearching: false,
+            // true while the loader is being shown on purpose, see created(). It has to start out true
+            // here and not in created(): the watcher below runs before created(), so the page would
+            // first report "not loading" and be painted for a moment before the loader covered it
+            forcedLoader: useDataFarmApplicationsStore().applicationsListHydrated
         }
     },
     computed: {
         ...mapState(useDataFarmApplicationsStore, ['teamApplications', 'applicationsListHydrated']),
         shouldShowPageLoader () {
-            return !this.applicationsListHydrated
+            return !this.applicationsListHydrated || this.forcedLoader
         },
         filteredApplications () {
             if (this.filterTerm.length) {
@@ -169,15 +174,25 @@ export default {
         },
         shouldShowPageLoader: {
             handler (show) {
-                this.setPageLoader(show, 'Loading Applications...')
+                this.setPageLoader(show, 'Loading Applications')
             },
             immediate: true
+        }
+    },
+    created () {
+        // POC: the list is fetched once per team and kept, so a return visit has nothing to wait for
+        // and would show no loader at all. We force one for three poses so the page always opens the
+        // same way. Loading is held for two and a half poses; the loader gate (components/loader/gate.js)
+        // then lets the current pose finish, which lands on three.
+        if (this.forcedLoader) {
+            this.forcedLoaderTimer = setTimeout(() => { this.forcedLoader = false }, LOADER_POSE * 2.5)
         }
     },
     mounted () {
         this.setSearchQuery()
     },
     beforeUnmount () {
+        clearTimeout(this.forcedLoaderTimer)
         this.setPageLoader(false)
     },
     methods: {

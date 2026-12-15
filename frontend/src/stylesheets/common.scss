@@ -54,6 +54,14 @@ html, body, #app {
     height: 48px;
     border-radius: 8px;
 }
+.ff-app-loader {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    background-color: var(--ff-color-bg-app);
+}
+
 .ff-bg-dark {
     background-color: var(--ff-color-surface-dark);
     .ff-btn.ff-btn--primary {

@@ -78,7 +78,12 @@
                                     Hosted Instances
                                 </p>
                             </div>
-                            <RecentlyModifiedInstances variant="compact" :total-instances="totalInstances" @delete-instance="openDeleteInstanceForm" />
+                            <RecentlyModifiedInstances
+                                variant="compact"
+                                :total-instances="totalInstances"
+                                @delete-instance="openDeleteInstanceForm"
+                                @loaded="instancesLoaded = true"
+                            />
                         </div>
 
                         <div class="ff-expert-home__section">
@@ -92,6 +97,7 @@
                                 v-if="featuresCheck.isRemoteInstanceFeatureEnabledForPlatform"
                                 variant="compact"
                                 :total-devices="totalDevices"
+                                @loaded="devicesLoaded = true"
                             />
                             <p v-else class="ff-expert-home__empty" data-el="remote-unavailable">
                                 Remote Instances are not available to your team.
@@ -149,6 +155,7 @@ import { useContextStore } from '@/stores/context.js'
 import { SUPPORT_AGENT } from '@/stores/product-expert-agents.js'
 import { useProductExpertStore } from '@/stores/product-expert.js'
 import { useUxDrawersStore } from '@/stores/ux-drawers.js'
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
 import type { AuditLogEntry } from '@/types'
 import sumCounts from '@/utils/sumCounts'
@@ -173,6 +180,17 @@ const totalInstances = ref(0)
 const totalDevices = ref(0)
 const logEntries = ref<AuditLogEntry[] | null>(null)
 const activityLoading = ref(false)
+
+// The two recent lists fetch for themselves and start out empty, so without a loader the page
+// flashes their "looking a little empty" message. The page loader (layouts/Page.vue) stays up
+// until both have answered; the page stays mounted underneath, so the lists keep loading.
+const loadingStore = useUxLoadingStore()
+const instancesLoaded = ref(false)
+// the remote list is not rendered at all when the feature is off, so there is nothing to wait for
+const devicesLoaded = ref(!featuresCheck.value.isRemoteInstanceFeatureEnabledForPlatform)
+const pageLoading = computed<boolean>(() => !instancesLoaded.value || !devicesLoaded.value)
+
+watch(pageLoading, loading => loadingStore.setPageLoader(loading, 'Loading Home'), { immediate: true })
 
 const isDeleteInstanceDialogOpen = ref(false)
 const confirmInstanceDeleteDialog = ref<{ show: (instance: unknown) => void } | null>(null)
@@ -286,6 +304,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+    // the flag is shared by every page, so a page leaving mid-load must not leave it on
+    loadingStore.setPageLoader(false)
     drawersStore.releaseExpertDrawer()
     if (!contextStore.isImmersiveEditor && drawersStore.rightDrawer.expertState.open) {
         expertStore.openAssistantDrawer({ openPinned: drawersStore.rightDrawer.expertState.pinned })

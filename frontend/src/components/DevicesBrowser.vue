@@ -1,7 +1,7 @@
 <template>
     <div class="space-y-2 overflow-auto flex-1 flex flex-col" data-el="devices-section">
         <ff-loading
-            v-if="loadingStatuses || loadingDevices"
+            v-if="loading"
             message="Loading Remote Instances..."
             class="flex-1"
         />
@@ -465,7 +465,9 @@ export default {
             default: null
         }
     },
-    emits: ['instance-updated'],
+    // `loading` tells the parent when the first load starts and ends, so a page that shows this
+    // browser as its whole content can hand that to the page loader
+    emits: ['instance-updated', 'loading'],
     setup () {
         const { hasPermission } = usePermissions()
         const { statesMap } = useInstanceStates()
@@ -511,6 +513,9 @@ export default {
         }
     },
     computed: {
+        loading () {
+            return this.loadingStatuses || this.loadingDevices
+        },
         ...mapState(useContextStore, ['team']),
         ...mapState(useAccountSettingsStore, ['featuresCheck']),
         ...mapState(useLiveStatusStore, { liveDeviceMetadata: 'deviceMetadata', statusChannelLive: 'live' }),
@@ -653,6 +658,12 @@ export default {
         }
     },
     watch: {
+        loading: {
+            handler (loading) {
+                this.$emit('loading', loading)
+            },
+            immediate: true
+        },
         instance: 'fullReloadOfData',
         application: 'fullReloadOfData',
         team: 'fullReloadOfData',

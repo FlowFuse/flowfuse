@@ -1,67 +1,67 @@
 <template>
     <ff-layout-box class="ff-login">
         <div v-if="!appLoader" data-form="login">
-            <ff-loading v-if="loggingIn" message="Logging in..." />
-            <template v-else-if="!mfaRequired">
-                <label>Username / E-Mail</label>
-                <ff-text-input
-                    ref="login-username"
-                    v-model="input.username"
-                    autocomplete="username"
-                    label="username"
-                    :error="errors.username"
-                    data-el="login-username"
-                    @enter="login"
-                />
-                <span class="ff-error-inline" data-el="errors-username">{{ errors.username }}</span>
-                <div v-if="passwordRequired">
-                    <label>Password</label>
+            <!-- each step of the form, and the loader between them, fades into the next one.
+                 A transition needs one keyed element per state, hence the wrapping divs -->
+            <transition name="ff-area-swap" mode="out-in" @after-enter="focusCurrentStep">
+                <ff-loader v-if="loggingIn" key="loader" :message="passwordRequired || mfaRequired ? 'Logging in' : 'Checking your account'" />
+                <div v-else-if="!mfaRequired" :key="passwordRequired ? 'password' : 'username'">
+                    <label>Username / E-Mail</label>
                     <ff-text-input
-                        ref="login-password"
-                        v-model="input.password"
-                        label="password"
-                        :error="errors.password"
-                        type="password"
-                        data-el="login-password"
+                        ref="login-username"
+                        v-model="input.username"
+                        autocomplete="username"
+                        label="username"
+                        :error="errors.username"
+                        data-el="login-username"
                         @enter="login"
                     />
-                    <span class="ff-error-inline" data-el="errors-password">{{ errors.password }}</span>
+                    <span class="ff-error-inline" data-el="errors-username">{{ errors.username }}</span>
+                    <div v-if="passwordRequired">
+                        <label>Password</label>
+                        <ff-text-input
+                            ref="login-password"
+                            v-model="input.password"
+                            label="password"
+                            :error="errors.password"
+                            type="password"
+                            data-el="login-password"
+                            @enter="login"
+                        />
+                        <span class="ff-error-inline" data-el="errors-password">{{ errors.password }}</span>
+                    </div>
+                    <label class="ff-error-inline" data-el="errors-general">{{ errors.general }}</label>
+                    <div class="ff-actions">
+                        <ff-button data-action="login" :disabled="loggingIn || tooManyRequests" @click="login()">
+                            <span>Login</span>
+                            <ff-loader v-if="loggingIn || tooManyRequests" size="inline" class="ml-3" />
+                        </ff-button>
+                        <ff-button v-if="settings['user:signup']" kind="tertiary" to="/account/create" data-action="sign-up">Sign Up</ff-button>
+                        <ff-button v-if="passwordRequired && settings['user:reset-password']" kind="tertiary" :to="{'name': 'forgot-password'}" data-action="forgot-password">Forgot your password?</ff-button>
+                        <GoogleLoginButton :disabled="loggingIn" />
+                        <template v-if="directSSOEnabled">
+                            <hr class="mb-4">
+                            <ul>
+                                <li v-for="{name, id} in settings['platform:sso:direct:list']" :key="id">
+                                    <ff-button kind="secondary" :data-action="`direct-sso-${id}`" @click="directSSO(id)">
+                                        <span>SIGN IN WITH {{ name.toUpperCase() }}</span>
+                                    </ff-button>
+                                </li>
+                            </ul>
+                        </template>
+                    </div>
                 </div>
-                <label class="ff-error-inline" data-el="errors-general">{{ errors.general }}</label>
-                <div class="ff-actions">
-                    <ff-button data-action="login" :disabled="loggingIn || tooManyRequests" @click="login()">
-                        <span>Login</span>
-                        <span v-if="loggingIn || tooManyRequests" class="w-4">
-                            <SpinnerIcon class="ff-icon ml-3 w-3.5!" />
-                        </span>
-                    </ff-button>
-                    <ff-button v-if="settings['user:signup']" kind="tertiary" to="/account/create" data-action="sign-up">Sign Up</ff-button>
-                    <ff-button v-if="passwordRequired && settings['user:reset-password']" kind="tertiary" :to="{'name': 'forgot-password'}" data-action="forgot-password">Forgot your password?</ff-button>
-                    <GoogleLoginButton :disabled="loggingIn" />
-                    <template v-if="directSSOEnabled">
-                        <hr class="mb-4">
-                        <ul>
-                            <li v-for="{name, id} in settings['platform:sso:direct:list']" :key="id">
-                                <ff-button kind="secondary" :data-action="`direct-sso-${id}`" @click="directSSO(id)">
-                                    <span>SIGN IN WITH {{ name.toUpperCase() }}</span>
-                                </ff-button>
-                            </li>
-                        </ul>
-                    </template>
+                <div v-else key="token">
+                    <label>Enter the 6-digit security code from your authenticator app</label>
+                    <ff-text-input ref="login-mfa-token" v-model="input.token" maxlength="6" label="token" @enter="submitMFAToken" />
+                    <div class="ff-actions">
+                        <ff-button data-action="submit-token" :disabled="loggingIn || tokenInvalid" @click="submitMFAToken()">
+                            <span>Continue</span>
+                            <ff-loader v-if="loggingIn" size="inline" class="ml-3" />
+                        </ff-button>
+                    </div>
                 </div>
-            </template>
-            <template v-else>
-                <label>Enter the 6-digit security code from your authenticator app</label>
-                <ff-text-input ref="login-mfa-token" v-model="input.token" maxlength="6" label="token" @enter="submitMFAToken" />
-                <div class="ff-actions">
-                    <ff-button data-action="submit-token" :disabled="loggingIn || tokenInvalid" @click="submitMFAToken()">
-                        <span>Continue</span>
-                        <span class="w-4">
-                            <SpinnerIcon v-if="loggingIn" class="ff-icon ml-3 w-3.5!" />
-                        </span>
-                    </ff-button>
-                </div>
-            </template>
+            </transition>
         </div>
         <div v-else>
             <div class="flex justify-center">
@@ -76,7 +76,6 @@ import { mapState } from 'pinia'
 
 import GoogleLoginButton from '../components/GoogleLoginButton.vue'
 import Logo from '../components/Logo.vue'
-import SpinnerIcon from '../components/icons/Spinner.js'
 
 import FFLayoutBox from '../layouts/Box.vue'
 
@@ -84,17 +83,21 @@ import { useAccountAuthStore } from '@/stores/account-auth.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
+// how long the loader stays between the username and the password step, in ms
+const STEP_LOADER_MINIMUM = 2000
+
 export default {
     name: 'LoginPage',
     components: {
         GoogleLoginButton,
         Logo,
-        SpinnerIcon,
         'ff-layout-box': FFLayoutBox
     },
     data () {
         return {
             loggingIn: false,
+            // when the form was last submitted, for the minimum loader time between steps
+            submittedAt: 0,
             mfaRequired: false,
             passwordRequired: false,
             tooManyRequests: false,
@@ -130,6 +133,12 @@ export default {
             this.errors.password = ''
             this.input.password = ''
             if (newError.code === 'password_required') {
+                // POC: the username check comes back almost instantly, so the loader between the
+                // username and password steps is held for STEP_LOADER_MINIMUM or it would only flash
+                const remaining = STEP_LOADER_MINIMUM - (Date.now() - this.submittedAt)
+                if (remaining > 0) {
+                    await new Promise(resolve => setTimeout(resolve, remaining))
+                }
                 this.loggingIn = false
                 this.passwordRequired = true
                 await this.$nextTick()
@@ -206,6 +215,7 @@ export default {
             }
             if (valid) {
                 this.loggingIn = true
+                this.submittedAt = Date.now()
                 useAccountAuthStore().loginWithCredentials({
                     username: this.input.username,
                     password: this.input.password
@@ -218,14 +228,26 @@ export default {
                 token: this.input.token
             })
         },
+        // The step only exists once the loader has faded out, which is after the watcher that asked
+        // for focus has run, so the transition focuses the field of the step it just brought in
+        focusCurrentStep () {
+            if (this.loggingIn) return
+            if (this.mfaRequired) {
+                this.focusToken()
+            } else if (this.passwordRequired) {
+                this.focusPassword()
+            } else {
+                this.focusUsername()
+            }
+        },
         focusUsername () {
-            this.$refs['login-username'].focus()
+            this.$refs['login-username']?.focus()
         },
         focusPassword () {
-            this.$refs['login-password'].focus()
+            this.$refs['login-password']?.focus()
         },
         focusToken () {
-            this.$refs['login-mfa-token'].focus()
+            this.$refs['login-mfa-token']?.focus()
         },
         async directSSO (id) {
             const matched = this.redirectUrlAfterLogin?.match(/^\/account\/request\/([a-zA-Z0-9\-_]+)(\/editor)?$/)

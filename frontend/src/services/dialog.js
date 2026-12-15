@@ -1,5 +1,6 @@
 let dialog
 let onClose
+let beforeClose
 const subscriptions = []
 
 /**
@@ -17,12 +18,13 @@ export default {
     // bind this service to a ff-dialog element
     // this is used in Platform.vue in order to control the showing/hiding
     // of the app's main dialog
-    bind: function (el, fcn, closeFcn) {
+    bind: function (el, fcn, closeFcn, beforeCloseFcn) {
         if (!el) {
             throw new Error('No dialog element provided')
         } else {
             dialog = el
             onClose = closeFcn
+            beforeClose = beforeCloseFcn
             subscriptions.push(fcn)
         }
     },
@@ -31,7 +33,9 @@ export default {
      * Close the dialog and clear what it was showing.
      * For dialogs opened with `closeOnConfirm: false`, which stay open until their work is done.
      */
-    close: function () {
+    close: async function () {
+        // a loader that is on screen finishes its minimum time first
+        await beforeClose?.()
         dialog.close()
         onClose?.()
     },

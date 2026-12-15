@@ -14,13 +14,15 @@
                         <span v-if="subHeader" class="ff-dialog-subheader">{{ subHeader }}</span>
                     </slot>
                 </div>
-                <div ref="content" class="ff-dialog-content" :class="contentClass">
+                <div ref="content" class="ff-dialog-content" :class="[contentClass, { 'ff-dialog-content--loading': loading }]">
+                    <!-- the content stays mounted under the loader, so a form keeps what was typed -->
+                    <ff-loader v-if="loading" :message="loadingMessage" />
                     <slot></slot>
                 </div>
                 <div v-if="showActions" class="ff-dialog-actions">
                     <slot name="actions">
                         <ff-button v-if="canBeCanceled" kind="secondary" data-action="dialog-cancel" @click="cancel()">{{ cancelLabel }}</ff-button>
-                        <ff-button :kind="kind" data-action="dialog-confirm" :disabled="disablePrimary" @click="confirm()">{{ confirmLabel }}</ff-button>
+                        <ff-button :kind="kind" data-action="dialog-confirm" :disabled="disablePrimary || loading" @click="confirm()">{{ confirmLabel }}</ff-button>
                     </slot>
                 </div>
             </div>
@@ -52,6 +54,15 @@ export default {
         disablePrimary: {
             type: Boolean,
             default: false
+        },
+        // replaces the body with a loader while the dialog prepares or carries out its work
+        loading: {
+            type: Boolean,
+            default: false
+        },
+        loadingMessage: {
+            type: String,
+            default: null
         },
         kind: {
             type: String,
