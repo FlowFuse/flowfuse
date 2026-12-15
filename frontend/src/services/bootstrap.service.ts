@@ -56,6 +56,7 @@ class BootstrapService extends BaseService implements BootstrapServiceI {
                 useContextStore()
                 useAccountSettingsStore()
             })
+            .then(() => useAccountAuthStore().claimSession())
             .then(() => this.checkUser())
             .then(() => this.mountApp())
             .then(() => this.waitForRouterReady())
