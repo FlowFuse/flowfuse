@@ -1,6 +1,6 @@
 <template>
     <p class="duplicated-tab-hint" data-el="expert-home-duplicated-tab-notice">
-        This tab starts with a new chat. Chats can't be carried over to a new tab yet, your conversation is still open in the tab you came from.
+        This tab starts with a new chat. Chats can't be carried over to a new tab yet. Your conversation is still open in the tab you came from.
     </p>
 </template>
 
