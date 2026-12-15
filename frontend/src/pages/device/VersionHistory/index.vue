@@ -1,8 +1,8 @@
 <template>
     <div class="banner-wrapper">
         <FeatureUnavailable
-            v-if="isLiteAgent"
-            message="The Lite Remote Agent does not currently support this feature"
+            v-if="isLiteAgent && !isLiteAgentVersionSupported"
+            message="This feature requires Lite Remote Agent v4.1.0 or later"
             :only-custom-message="true"
         />
     </div>
@@ -102,6 +102,7 @@
 
 <script>
 import { ArrowUpTrayIcon, PlusSmallIcon } from '@heroicons/vue/24/outline'
+import semver from 'semver'
 
 import SectionTopMenu from '../../../components/SectionTopMenu.vue'
 import FeatureUnavailable from '../../../components/banners/FeatureUnavailable.vue'
@@ -168,6 +169,9 @@ export default {
     computed: {
         isLiteAgent () {
             return this.device?.agentType === 'lite'
+        },
+        isLiteAgentVersionSupported () {
+            return this.device.agentVersion && semver.gte(this.device.agentVersion, '4.1.0')
         },
         developerMode () {
             return this.device?.mode === 'developer'
