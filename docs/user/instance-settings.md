@@ -94,7 +94,7 @@ address instead.
 
 Enter the request header your proxy puts the visitor's IP in, for example
 `x-real-ip`. Leave it empty if you're not sure. Requires a stack with launcher
-3.4 or later, FlowFuse Dashboard 1.40.0 or later, and a restart of the
+3.4 or later, FlowFuse Dashboard 1.41.0 or later, and a restart of the
 instance. See the
 [Dashboard docs](https://dashboard.flowfuse.com/user/settings.html#clientipheader).
 

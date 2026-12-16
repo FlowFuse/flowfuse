@@ -95,7 +95,7 @@
                         <div>
                             Lets Dashboard see each visitor's real IP address (msg._client.socketIp) when your instance is behind a reverse proxy.
                             Enter the header your proxy puts the visitor's IP in, e.g. x-real-ip. Only use a header your proxy always sets, or visitors can fake their IP.
-                            Leave empty if you're not sure. Requires FlowFuse Dashboard 1.40.0+.
+                            Leave empty if you're not sure. Requires FlowFuse Dashboard 1.41.0+.
                             <a href="https://dashboard.flowfuse.com/user/settings.html#clientipheader" class="ff-link" target="_blank" rel="noopener noreferrer">Learn more</a>
                         </div>
                         <div v-if="!dashboardClientIpHeaderAvailable">
