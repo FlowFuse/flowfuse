@@ -99,7 +99,7 @@ jobs:
       postgres:
         credentials:
           username: flowfuse
-          password: ${{ secret.DOCKER_HUB_FLOWFUSE_PASSWORD }}
+          password: ${{ secrets.DOCKER_HUB_FLOWFUSE_PASSWORD }}
         image: postgres:14
         env:
           POSTGRES_PASSWORD: secret
@@ -168,7 +168,7 @@ jobs:
         image: axllent/mailpit
         credentials:
           username: flowfuse
-          password: ${{ secret.DOCKER_HUB_FLOWFUSE_PASSWORD }}
+          password: ${{ secrets.DOCKER_HUB_FLOWFUSE_PASSWORD }}
         ports:
           - 8025:8025
           - 1025:1025
@@ -222,7 +222,7 @@ jobs:
       email-service:
         credentials:
           username: flowfuse
-          password: ${{ secret.DOCKER_HUB_FLOWFUSE_PASSWORD }}
+          password: ${{ secrets.DOCKER_HUB_FLOWFUSE_PASSWORD }}
         image: axllent/mailpit
         ports:
           - 8025:8025
