@@ -97,6 +97,9 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
+        credential:
+          username: flowfuse
+          password: ${{ secret.DOCKER_FLOWFUSE_PASSWORD }}
         image: postgres:14
         env:
           POSTGRES_PASSWORD: secret
