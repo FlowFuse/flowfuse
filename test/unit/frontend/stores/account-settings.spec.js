@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/settings.js', () => ({
     default: {
@@ -16,7 +16,7 @@ vi.mock('@/stores/context.js', () => ({
 }))
 
 // Imported after mocks so vi.mock hoisting resolves correctly
-const { useAccountSettingsStore } = await import('@/stores/account-settings.js')
+const { POSTHOG_FLAGS_TIMEOUT_MS, useAccountSettingsStore } = await import('@/stores/account-settings.js')
 const settingsApi = (await import('@/api/settings.js')).default
 const { useAccountAuthStore } = await import('@/stores/account-auth.js')
 const { useContextStore } = await import('@/stores/context.js')
@@ -86,6 +86,59 @@ describe('account-settings store', () => {
         })
 
         describe('loadPosthogFlags', () => {
+            beforeEach(() => {
+                vi.useFakeTimers()
+            })
+
+            afterEach(() => {
+                vi.useRealTimers()
+                delete window.posthog
+            })
+
+            it('starts empty when PostHog is on the page', () => {
+                window.posthog = { onFeatureFlags: vi.fn() }
+                expect(useAccountSettingsStore().posthogFlags).toEqual({})
+            })
+
+            it('starts as null without PostHog', () => {
+                delete window.posthog
+                expect(useAccountSettingsStore().posthogFlags).toBeNull()
+            })
+
+            it('falls back to null when no flags arrive in time', () => {
+                window.posthog = { onFeatureFlags: vi.fn() }
+                const store = useAccountSettingsStore()
+                store.loadPosthogFlags()
+                vi.advanceTimersByTime(POSTHOG_FLAGS_TIMEOUT_MS)
+                expect(store.posthogFlags).toBeNull()
+            })
+
+            it('keeps flags that arrived before the timeout', () => {
+                window.posthog = { onFeatureFlags: vi.fn((onFlags) => onFlags([], { JSON_SCHEMAS: true })) }
+                const store = useAccountSettingsStore()
+                store.loadPosthogFlags()
+                vi.advanceTimersByTime(POSTHOG_FLAGS_TIMEOUT_MS)
+                expect(store.posthogFlags).toEqual({ JSON_SCHEMAS: true })
+            })
+
+            it('falls back to null when the flags request fails', () => {
+                window.posthog = { onFeatureFlags: vi.fn((onFlags) => onFlags([], {}, { errorsLoading: true })) }
+                const store = useAccountSettingsStore()
+                store.loadPosthogFlags()
+                vi.advanceTimersByTime(POSTHOG_FLAGS_TIMEOUT_MS)
+                expect(store.posthogFlags).toBeNull()
+            })
+
+            it('takes flags that arrive after the timeout', () => {
+                let deliver
+                window.posthog = { onFeatureFlags: vi.fn((onFlags) => { deliver = onFlags }) }
+                const store = useAccountSettingsStore()
+                store.loadPosthogFlags()
+                vi.advanceTimersByTime(POSTHOG_FLAGS_TIMEOUT_MS)
+                deliver([], { JSON_SCHEMAS: true })
+                expect(store.posthogFlags).toEqual({ JSON_SCHEMAS: true })
+            })
+
             it('stores the flag values PostHog reports', () => {
                 const onFeatureFlags = vi.fn((onFlags) => onFlags(['JSON_SCHEMAS'], { JSON_SCHEMAS: true }))
                 window.posthog = { onFeatureFlags }
@@ -101,7 +154,7 @@ describe('account-settings store', () => {
 
                 const store = useAccountSettingsStore()
                 expect(() => store.loadPosthogFlags()).not.toThrow()
-                expect(store.posthogFlags).toEqual({})
+                expect(store.posthogFlags).toBeNull()
             })
         })
     })
