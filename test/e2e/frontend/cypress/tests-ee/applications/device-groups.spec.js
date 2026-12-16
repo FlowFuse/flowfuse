@@ -54,30 +54,39 @@ describe('FlowFuse - Application - Device Groups', () => {
             cy.get('[data-el="device-groups-table"] tbody').find('tr').eq(0).find('td').eq(3).should('have.text', '1')
         })
 
-        it('displays device groups from subsequent pages', () => {
+        function stubPagedDeviceGroups () {
+            const firstPage = { id: 'first-group', name: 'First page group', deviceCount: 0 }
+            const secondPage = { id: 'second-group', name: 'Second page group', deviceCount: 0 }
             cy.intercept('GET', { pathname: `/api/v1/applications/${application.id}/device-groups` }, (req) => {
-                if (req.query.cursor) {
+                if (req.query.query) {
+                    const term = req.query.query.toLowerCase()
+                    const groups = [firstPage, secondPage].filter(group => group.name.toLowerCase().includes(term))
+                    req.reply({ count: groups.length, meta: {}, groups })
+                } else if (req.query.cursor) {
                     expect(req.query.cursor).to.equal('first-group')
-                    req.reply({
-                        count: 2,
-                        meta: {},
-                        groups: [{ id: 'second-group', name: 'Second page group', deviceCount: 0 }]
-                    })
+                    req.reply({ count: 2, meta: {}, groups: [secondPage] })
                 } else {
-                    req.reply({
-                        count: 2,
-                        meta: { next_cursor: 'first-group' },
-                        groups: [{ id: 'first-group', name: 'First page group', deviceCount: 0 }]
-                    })
+                    req.reply({ count: 2, meta: { next_cursor: 'first-group' }, groups: [firstPage] })
                 }
             })
-
             cy.visit(`/team/${team.slug}/applications/${application.id}/device-groups`)
+            cy.contains('[data-el="device-groups-table"] tbody td', 'First page group').should('be.visible')
+            cy.contains('[data-el="device-groups-table"] tbody td', 'Second page group').should('not.exist')
+        }
 
-            cy.get('[data-el="device-groups-table"] tbody').within(() => {
-                cy.contains('td', 'First page group').should('be.visible')
-                cy.contains('td', 'Second page group').should('be.visible')
-            })
+        it('displays device groups from subsequent pages after clicking Load More', () => {
+            stubPagedDeviceGroups()
+            cy.get('[data-el="device-groups-table"] [data-action="load-more"]').click()
+            cy.contains('[data-el="device-groups-table"] tbody td', 'Second page group').should('be.visible')
+            cy.contains('[data-el="device-groups-table"] tbody td', 'First page group').should('be.visible')
+            cy.get('[data-el="device-groups-table"] [data-action="load-more"]').should('not.exist')
+        })
+
+        it('finds device groups that are not on the first page when searching', () => {
+            stubPagedDeviceGroups()
+            cy.get('[data-el="device-groups-table"] [data-form="search"] input').type('Second')
+            cy.contains('[data-el="device-groups-table"] tbody td', 'Second page group').should('be.visible')
+            cy.contains('[data-el="device-groups-table"] tbody td', 'First page group').should('not.exist')
         })
 
         it.skip('can create device-group', () => {
