@@ -97,7 +97,7 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        credential:
+        credentials:
           username: flowfuse
           password: ${{ secret.DOCKER_HUB_FLOWFUSE_PASSWORD }}
         image: postgres:14
@@ -166,7 +166,7 @@ jobs:
     services:
       email-service:
         image: axllent/mailpit
-        credential:
+        credentials:
           username: flowfuse
           password: ${{ secret.DOCKER_HUB_FLOWFUSE_PASSWORD }}
         ports:
@@ -220,7 +220,7 @@ jobs:
         shard: [1, 2]
     services:
       email-service:
-        credential:
+        credentials:
           username: flowfuse
           password: ${{ secret.DOCKER_HUB_FLOWFUSE_PASSWORD }}
         image: axllent/mailpit
