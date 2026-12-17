@@ -129,6 +129,14 @@ describe('account-settings store', () => {
                 expect(store.posthogFlags).toBeNull()
             })
 
+            it('falls back to null when the flags request failed before the handler was added', () => {
+                window.posthog = { onFeatureFlags: vi.fn((onFlags) => onFlags([], {})) }
+                const store = useAccountSettingsStore()
+                store.loadPosthogFlags()
+                vi.advanceTimersByTime(POSTHOG_FLAGS_TIMEOUT_MS)
+                expect(store.posthogFlags).toBeNull()
+            })
+
             it('takes flags that arrive after the timeout', () => {
                 let deliver
                 window.posthog = { onFeatureFlags: vi.fn((onFlags) => { deliver = onFlags }) }

@@ -115,7 +115,7 @@ async function load () {
     }
 }
 
-// On a hard refresh the team and the PostHog flag can each arrive after mount, in either order
+// On a hard refresh the team and the feature check can each arrive after mount, in either order
 watch([() => team.value?.id, () => featuresCheck.value.isJsonSchemasFeatureEnabled], ([teamId, enabled]) => {
     if (!teamId || !enabled) return
     load()
