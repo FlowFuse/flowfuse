@@ -57,6 +57,8 @@ export const useProductExpertStore = defineStore('product-expert', {
         agentMode: SUPPORT_AGENT, // support-agent or insights-agent
         loadingVariant: SUPPORT_AGENT,
         shouldWakeUpAssistant: false,
+        // This tab was duplicated from one with a conversation, which was not carried over.
+        duplicatedTabNotice: false,
         questionCadence: 'all', // 'all' = ask every clarifying question at once, 'one' = one at a time
         planMode: false,
         inFlightUpdates: [],
@@ -923,19 +925,10 @@ export const useProductExpertStore = defineStore('product-expert', {
             this._clearStoppingTurns()
 
             agentStore.sessionId = uuidv4()
-            agentStore.messages = []
-            agentStore.activeTaskList = null
-            agentStore.activePlanId = null
+            this._clearConversation(agentStore)
             agentStore.recentlyCompletedTransactions.clear()
-            this.questionAnswers = {}
             this._relayedInstanceIds.clear()
             this._relayedFailedInstanceIds.clear()
-
-            // A new chat drops the per-session tool grants ("Always allow/deny for this chat")
-            // and the resolved-approval outcomes tied to the messages we just cleared.
-            const permStore = useProductAssistantStore()
-            permStore.clearSessionToolOverrides()
-            permStore.clearToolApprovalStatuses()
 
             if (this.shouldUseMqtt) {
                 await this._disconnectChat()
@@ -1268,7 +1261,43 @@ export const useProductExpertStore = defineStore('product-expert', {
                 })
             }
         },
+        /**
+         * A duplicated tab starts as a copy of the original, conversation included. Chats
+         * cannot be carried between tabs yet, so the copy drops both agents' conversations
+         * and says so once. Runs at boot, before anything has connected.
+         */
+        startFreshInDuplicatedTab () {
+            const agentStores = [useProductExpertSupportAgentStore(), useProductExpertInsightsAgentStore()]
+            this.duplicatedTabNotice = agentStores.some(agentStore => agentStore.messages.some(message => message._type === 'human'))
+
+            agentStores.forEach(agentStore => {
+                agentStore.sessionId = null
+                agentStore.sessionStartTime = null
+                agentStore.sessionWarningShown = false
+                agentStore.sessionExpiredShown = false
+                this._clearConversation(agentStore)
+            })
+            this._approvalBatch = null
+        },
+        // What belongs to one conversation, dropped whenever a chat starts over
+        _clearConversation (agentStore) {
+            agentStore.messages = []
+            agentStore.activeTaskList = null
+            agentStore.activePlanId = null
+            this.questionAnswers = {}
+
+            // The per-chat tool grants ("Always allow/deny for this chat") and the
+            // resolved-approval outcomes are tied to the messages just cleared
+            const permStore = useProductAssistantStore()
+            permStore.clearSessionToolOverrides()
+            permStore.clearToolApprovalStatuses()
+        },
+        dismissDuplicatedTabNotice () {
+            this.duplicatedTabNotice = false
+        },
         addUserMessage (message) {
+            // Sending a message is starting the new chat
+            this.duplicatedTabNotice = false
             this._agentStore.messages.push({
                 _type: 'human',
                 content: message,
@@ -1900,7 +1929,7 @@ export const useProductExpertStore = defineStore('product-expert', {
         }
     },
     persist: {
-        pick: ['shouldWakeUpAssistant', 'questionCadence', 'agentMode', 'questionAnswers', '_approvalBatch'],
+        pick: ['duplicatedTabNotice', 'shouldWakeUpAssistant', 'questionCadence', 'agentMode', 'questionAnswers', '_approvalBatch'],
         storage: sessionStorage
     }
 })

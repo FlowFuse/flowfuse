@@ -67,6 +67,22 @@ module.exports = {
                     await log('team.agent-auto-deploy.disabled', actionedBy, team?.id, generateBody({ error, team }))
                 }
             },
+            ai: {
+                async enabled (actionedBy, error, team) {
+                    await log('team.ai.enabled', actionedBy, team?.id, generateBody({ error, team }))
+                },
+                async disabled (actionedBy, error, team) {
+                    await log('team.ai.disabled', actionedBy, team?.id, generateBody({ error, team }))
+                }
+            },
+            mcpThirdParty: {
+                async enabled (actionedBy, error, team) {
+                    await log('team.mcp-third-party.enabled', actionedBy, team?.id, generateBody({ error, team }))
+                },
+                async disabled (actionedBy, error, team) {
+                    await log('team.mcp-third-party.disabled', actionedBy, team?.id, generateBody({ error, team }))
+                }
+            },
             device: {
                 async created (actionedBy, error, team, device) {
                     await log('team.device.created', actionedBy, team?.id, generateBody({ error, device }))
