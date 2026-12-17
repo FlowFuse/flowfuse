@@ -64,7 +64,7 @@ export const useAccountSettingsStore = defineStore('account-settings', {
             let received = false
             try {
                 window.posthog.onFeatureFlags((_flags, values, { errorsLoading } = {}) => {
-                    if (errorsLoading || !Object.keys(values || {}).length) return
+                    if (errorsLoading ?? !Object.keys(values || {}).length) return
                     received = true
                     this.posthogFlags = values || {}
                 })

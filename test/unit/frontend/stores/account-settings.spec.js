@@ -137,6 +137,14 @@ describe('account-settings store', () => {
                 expect(store.posthogFlags).toBeNull()
             })
 
+            it('keeps an empty result when flags loaded with none on', () => {
+                window.posthog = { onFeatureFlags: vi.fn((onFlags) => onFlags([], {}, { errorsLoading: false })) }
+                const store = useAccountSettingsStore()
+                store.loadPosthogFlags()
+                vi.advanceTimersByTime(POSTHOG_FLAGS_TIMEOUT_MS)
+                expect(store.posthogFlags).toEqual({})
+            })
+
             it('takes flags that arrive after the timeout', () => {
                 let deliver
                 window.posthog = { onFeatureFlags: vi.fn((onFlags) => { deliver = onFlags }) }
