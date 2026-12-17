@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
 import { FEATURE_CONFIGS, buildFeatureChecks } from '../../../../frontend/src/composables/FeatureChecks.ts'
 
-function platformState ({ features = {}, settingsFeatures = {}, posthogFlags = {} } = {}) {
+function platformState ({ features = {}, settingsFeatures = {}, posthogFlags = null } = {}) {
     return { features, settings: { features: settingsFeatures }, posthogFlags }
 }
 
@@ -299,8 +299,7 @@ describe('buildFeatureChecks', () => {
     describe('posthogKey', () => {
         // No feature uses a PostHog flag, so these tests add one for the duration of the test
         const config = { output: 'isExampleFeatureEnabled', platformKey: 'example', teamKey: 'example', posthogKey: 'EXAMPLE_FLAG' }
-        const fullyEnabledState = platformState({ features: { example: true } })
-        const fullyEnabledTeam = team({ features: { example: true } })
+        const enabledTeam = team({ features: { example: true } })
 
         beforeEach(() => {
             FEATURE_CONFIGS.push(config)
@@ -308,69 +307,60 @@ describe('buildFeatureChecks', () => {
 
         afterEach(() => {
             FEATURE_CONFIGS.splice(FEATURE_CONFIGS.indexOf(config), 1)
-            delete window.posthog
         })
 
-        describe('when PostHog is available', () => {
-            beforeEach(() => {
-                window.posthog = {}
-            })
-
+        describe('once flags have loaded', () => {
             test('the flag value overrides a false platform/team result', () => {
-                const checks = buildFeatureChecks(
-                    platformState({ posthogFlags: { EXAMPLE_FLAG: true } }),
-                    team()
-                )
+                const checks = buildFeatureChecks(platformState({ posthogFlags: { EXAMPLE_FLAG: true } }), team())
                 expect(checks.isExampleFeatureEnabled).toBe(true)
             })
 
             test('a false flag overrides an otherwise-enabled platform/team result', () => {
                 const checks = buildFeatureChecks(
                     platformState({ features: { example: true }, posthogFlags: { EXAMPLE_FLAG: false } }),
-                    fullyEnabledTeam
+                    enabledTeam
                 )
-                expect(checks.isExampleFeatureEnabled).toBe(false)
-            })
-
-            test('a missing flag resolves to false', () => {
-                const checks = buildFeatureChecks(fullyEnabledState, fullyEnabledTeam)
                 expect(checks.isExampleFeatureEnabled).toBe(false)
             })
         })
 
-        describe('when PostHog is unavailable', () => {
-            test('falls back to the enabled platform/team result, ignoring the flag', () => {
-                const checks = buildFeatureChecks(
-                    platformState({ features: { example: true }, posthogFlags: { EXAMPLE_FLAG: false } }),
-                    fullyEnabledTeam
-                )
+        test('hides the feature while flags are loading', () => {
+            const checks = buildFeatureChecks(platformState({ features: { example: true }, posthogFlags: {} }), enabledTeam)
+            expect(checks.isExampleFeatureEnabled).toBe(false)
+        })
+
+        describe('without PostHog flags', () => {
+            test('falls back to the enabled platform/team result', () => {
+                const checks = buildFeatureChecks(platformState({ features: { example: true } }), enabledTeam)
                 expect(checks.isExampleFeatureEnabled).toBe(true)
             })
 
             test('falls back to the disabled platform/team result', () => {
-                const checks = buildFeatureChecks(
-                    platformState({ posthogFlags: { EXAMPLE_FLAG: true } }),
-                    fullyEnabledTeam
-                )
+                const checks = buildFeatureChecks(platformState(), enabledTeam)
                 expect(checks.isExampleFeatureEnabled).toBe(false)
             })
+
+            test('uses settings when posthogFlags is not passed', () => {
+                const checks = buildFeatureChecks({ features: { example: true }, settings: { features: {} } }, enabledTeam)
+                expect(checks.isExampleFeatureEnabled).toBe(true)
+            })
+        })
+
+        test('ignores window.posthog', () => {
+            window.posthog = {}
+            const checks = buildFeatureChecks(platformState({ features: { example: true } }), enabledTeam)
+            delete window.posthog
+            expect(checks.isExampleFeatureEnabled).toBe(true)
         })
     })
 
     describe('isMcpThirdPartyFeatureEnabled', () => {
-        const enabledState = platformState({ features: { mcpThirdParty: true, ai: true } })
-
-        afterEach(() => {
-            delete window.posthog
-        })
-
         test('ignores PostHog and follows the platform/team result', () => {
-            window.posthog = {}
-            expect(buildFeatureChecks(enabledState, team()).isMcpThirdPartyFeatureEnabled).toBe(true)
+            const checks = buildFeatureChecks(platformState({ features: { mcpThirdParty: true, ai: true }, posthogFlags: {} }), team())
+            expect(checks.isMcpThirdPartyFeatureEnabled).toBe(true)
         })
 
-        test('stays off when the team opts out, even with PostHog available', () => {
-            window.posthog = {}
+        test('stays off when the team opts out, even with the PostHog flag on', () => {
             const checks = buildFeatureChecks(
                 platformState({ features: { mcpThirdParty: true, ai: true }, posthogFlags: { MCP_THIRD_PARTY: true } }),
                 team({ teamFeatures: { mcpThirdParty: false } })
@@ -380,12 +370,7 @@ describe('buildFeatureChecks', () => {
     })
 
     describe('isJsonSchemasFeatureEnabled', () => {
-        afterEach(() => {
-            delete window.posthog
-        })
-
         test('ignores PostHog and follows the schemas platform and team type features', () => {
-            window.posthog = {}
             const checks = buildFeatureChecks(
                 platformState({ features: { schemas: true }, posthogFlags: { JSON_SCHEMAS: false } }),
                 team({ features: { schemas: true } })
@@ -394,7 +379,6 @@ describe('buildFeatureChecks', () => {
         })
 
         test('stays off when the team type does not have schemas, even with the PostHog flag on', () => {
-            window.posthog = {}
             const checks = buildFeatureChecks(
                 platformState({ features: { schemas: true }, posthogFlags: { JSON_SCHEMAS: true } }),
                 team()
