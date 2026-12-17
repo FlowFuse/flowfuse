@@ -80,6 +80,15 @@ describe('assistant.js', function () {
             app.tables.query.callCount.should.equal(5)
         })
 
+        it('should read each primary key from its own table, in the order its columns were declared', async function () {
+            app.tables.query.resolves({ rows: [] })
+            await assistant.getTablesHints(app, team, databaseId)
+            const pksQuery = app.tables.query.getCall(1).args[2].replace(/\s+/g, ' ')
+            // two tables of the same name in different schemas have primary keys of the same name
+            pksQuery.should.containEql('ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema AND tc.table_name = kcu.table_name')
+            pksQuery.should.containEql('ORDER BY tc.table_schema, kcu.table_name, kcu.ordinal_position')
+        })
+
         it('should throw if driver type is not supported', async function () {
             app.config.tables.driver.type = 'sqlite'
             app.tables.query.resolves({ rows: [] })

@@ -92,6 +92,11 @@ const templateValidators = {
             return 'Must contain only 0-9 a-z _ - /'
         }
     },
+    dashboardClientIpHeader: (v) => {
+        if (!/^[A-Za-z0-9-]*$/.test(v.trim())) {
+            return 'Must contain only a-z 0-9 -'
+        }
+    },
     palette_nodesExcludes: (v) => {
         if (v.trim() === '') {
             return

@@ -62,10 +62,8 @@ export default {
                     const content = this.$refs.content
                     return (2 * content.scrollHeight) + 'px'
                 })
-                this.$emit('state-changed', value)
-            } else {
-                return null
             }
+            this.$emit('state-changed', value)
         }
     },
     mounted () {
