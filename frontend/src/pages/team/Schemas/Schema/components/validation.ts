@@ -36,26 +36,54 @@ function extraMessage (objectSchema: Schema, name: string): string {
     return DEFAULT_MESSAGES.extra
 }
 
-// The fields an object's `allOf`, `anyOf`, `oneOf`, `then` and `else` branches list, the first listing winning
-function branchFields (objectSchema: Schema, context: Context): Map<string, Schema> {
-    const fields = new Map<string, Schema>()
-    const branches = [
-        ...COMBINATORS.flatMap(keyword => Array.isArray(objectSchema[keyword]) ? objectSchema[keyword] as Schema[] : []),
-        objectSchema.then,
-        objectSchema.else
-    ]
+// The fields an object always has a schema for: its own, then those its `allOf` parts list
+function listedFields (objectSchema: Schema, context: Context): Map<string, Schema> {
+    const fields = new Map(Object.entries(isObject(objectSchema.properties) ? objectSchema.properties : {}))
+    for (const [name, declarations] of fieldsOf(Array.isArray(objectSchema.allOf) ? objectSchema.allOf as Schema[] : [], context)) {
+        if (!fields.has(name)) {
+            fields.set(name, declarations[0])
+        }
+    }
+    return fields
+}
+
+// The fields only some of an object's `anyOf`, `oneOf`, `then` and `else` branches list, with each branch's schema for them
+function branchFields (objectSchema: Schema, context: Context): Map<string, Schema[]> {
+    return fieldsOf([
+        ...['anyOf', 'oneOf'].flatMap(keyword => Array.isArray(objectSchema[keyword]) ? objectSchema[keyword] as Schema[] : []),
+        objectSchema.then as Schema,
+        objectSchema.else as Schema
+    ], context)
+}
+
+function fieldsOf (branches: Schema[], context: Context): Map<string, Schema[]> {
+    const fields = new Map<string, Schema[]>()
     for (const branch of branches) {
         if (!isObject(branch)) {
             continue
         }
-        const resolved = withReferences(branch as Schema, context)
+        const resolved = withReferences(branch, context)
         for (const [name, child] of Object.entries(isObject(resolved.properties) ? resolved.properties : {})) {
-            if (!fields.has(name)) {
-                fields.set(name, child)
-            }
+            fields.set(name, [...(fields.get(name) ?? []), child])
         }
     }
     return fields
+}
+
+// Of the branches that declare a field, the first whose type fits the value, as no other can be the one it passes
+function declarationFor (declarations: Schema[], value: unknown, context: Context): Schema | undefined {
+    const type = jsonType(value)
+    return declarations.find(declaration => {
+        const types = typesOf(withReferences(declaration, context))
+        return !types.length || types.includes(type) || (type === 'integer' && types.includes('number'))
+    }) ?? declarations[0]
+}
+
+function jsonType (value: unknown): string {
+    if (value === null) return 'null'
+    if (Array.isArray(value)) return 'array'
+    if (Number.isInteger(value)) return 'integer'
+    return typeof value
 }
 
 function matches (pattern: string, text: string): boolean {
@@ -88,20 +116,24 @@ export function validationRows (schema: Schema, payload: unknown, errors: Valida
     function visit (fieldSchema: Schema, value: unknown, path: string) {
         const present = value !== MISSING
         rows.push({ path: path || '/', type: typeLabel(fieldSchema), value: present ? valueLabel(value) : 'missing', present, result: present ? 'pass' : 'optional', message: '' })
-        const objectSchema = withReferences(fieldSchema, context)
-        if (!present || !isObject(value) || !isObject(objectSchema.properties)) {
+        if (!present || !isObject(value)) {
             return
         }
-        for (const [name, child] of Object.entries(objectSchema.properties)) {
+        const objectSchema = withReferences(fieldSchema, context)
+        const listed = listedFields(objectSchema, context)
+        const branches = branchFields(objectSchema, context)
+        if (!isObject(objectSchema.properties) && !listed.size && !branches.size) {
+            return
+        }
+        for (const [name, child] of listed) {
             visit(child, Object.hasOwn(value, name) ? value[name] : MISSING, `${path}/${escapePointer(name)}`)
         }
-        const branches = branchFields(objectSchema, context)
         for (const name of Object.keys(value)) {
-            if (Object.hasOwn(objectSchema.properties, name)) {
+            if (listed.has(name)) {
                 continue
             }
             const fieldPath = `${path}/${escapePointer(name)}`
-            const declared = branches.get(name)
+            const declared = declarationFor(branches.get(name) ?? [], value[name], context)
             if (declared) {
                 visit(declared, value[name], fieldPath)
                 continue
@@ -163,6 +195,7 @@ const SAMPLE_FORMATS: Record<string, string> = {
     ipv6: '2001:db8::1',
     regex: '.*',
     'json-pointer': '/field',
+    'json-pointer-uri-fragment': '#/field',
     'relative-json-pointer': '0',
     byte: 'dGV4dA=='
 }
@@ -227,15 +260,28 @@ function sampleNumber (schema: Schema, integer: boolean): number {
     let value = minimum ?? Math.min(0, maximum ?? 0)
     if (integer) value = Math.ceil(value)
     if (typeof schema.multipleOf === 'number' && schema.multipleOf > 0) {
-        value = roundToStep(Math.ceil(value / schema.multipleOf - 1e-9) * schema.multipleOf, schema.multipleOf)
+        const step = schema.multipleOf
+        let steps = Math.ceil(value / step - 1e-9)
+        // Rounding up passes a maximum below the minimum's default of 0, so the value rounds down to it instead
+        if (typeof maximum === 'number' && steps * step > maximum) {
+            steps = Math.floor(maximum / step + 1e-9)
+        }
+        value = withoutFloatError(steps * step, step)
     }
     return value
 }
 
-// Without the binary rounding errors of decimal steps, such as 0.30000000000000004 for 3 × 0.1
-function roundToStep (value: number, step: number): number {
-    const decimals = Math.max(0, -Math.floor(Math.log10(step)) + 1)
+// Without the binary rounding errors of decimal steps, such as 0.30000000000000004 for 3 × 0.1:
+// a sum or product keeps no more decimals than the numbers it comes from
+function withoutFloatError (value: number, ...sources: number[]): number {
+    const decimals = Math.max(...sources.map(decimalsOf))
     return Number(value.toFixed(Math.min(decimals, 20)))
+}
+
+// 0.375 has 3, 12.5 has 1, and 1e-7 has 7
+function decimalsOf (number: number): number {
+    const [mantissa, exponent = '0'] = String(number).split('e')
+    return Math.max(0, (mantissa.split('.')[1] ?? '').length - Number(exponent))
 }
 
 /**
@@ -347,8 +393,18 @@ function sampleSchema (schema: Schema, context: Context): unknown {
         const branches = schema[keyword]
         if (Array.isArray(branches) && branches.length) parts.push(branches[0])
     }
-    const value = parts.reduce((merged: unknown, part) => combine(merged, sample(part, context)), sampleOwnType(schema, context))
+    const value = parts.reduce((merged: unknown, part) => combine(merged, sample(overListed(schema, part), context)), sampleOwnType(schema, context))
     return withConditional(schema, value, context)
+}
+
+// A branch's field often only narrows one the schema lists, such as a `minLength` for a string, so it is filled in over it
+function overListed (schema: Schema, branch: Schema): Schema {
+    const listed = schema.properties
+    if (!isObject(listed) || !isObject(branch) || !isObject(branch.properties)) {
+        return branch
+    }
+    const properties = Object.fromEntries(Object.entries(branch.properties).map(([name, child]) => [name, isObject(listed[name]) ? mergeOver(listed[name], child) : child]))
+    return { ...branch, properties }
 }
 
 /**
@@ -364,7 +420,7 @@ function withConditional (schema: Schema, value: unknown, context: Context): unk
     if (!isObject(branch)) {
         return value
     }
-    const result = combine(value, sample(branch as Schema, context)) as Record<string, unknown>
+    const result = combine(value, sample(overListed(schema, branch as Schema), context)) as Record<string, unknown>
     const forbidden = isObject(branch.not) && hasOnlyKeywords(branch.not, ['required']) && Array.isArray(branch.not.required) ? branch.not.required : []
     return Object.fromEntries(Object.entries(result).filter(([name]) => !forbidden.includes(name)))
 }
@@ -472,7 +528,9 @@ function sampleArray (schema: Schema, context: Context): unknown[] {
     const copies = Math.max(0, Math.min(count - value.length - 1, Math.floor(context.sizeLeft / perItem)))
     context.sizeLeft -= copies * perItem
     if (schema.uniqueItems) {
-        return [...value, ...distinctItems(withReferences(rest, context), item, 1 + copies)]
+        // The items already there, such as the one matching `contains`, can't come again
+        const candidates = distinctItems(withReferences(rest, context), item, value.length + 1 + copies)
+        return [...value, ...candidates.filter(candidate => !value.some(taken => sameJson(taken, candidate))).slice(0, 1 + copies)]
     }
     return [...value, ...Array(1 + copies).fill(item)]
 }
@@ -494,7 +552,7 @@ function distinctItems (schema: Schema, first: unknown, count: number): unknown[
     }
     if (typeof first === 'number') {
         const step = typeof schema.multipleOf === 'number' ? schema.multipleOf : 1
-        return Array.from({ length: count }, (_, index) => roundToStep(first + index * step, step))
+        return Array.from({ length: count }, (_, index) => withoutFloatError(first + index * step, first, step))
     }
     return [first]
 }

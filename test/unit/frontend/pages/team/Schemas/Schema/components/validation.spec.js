@@ -145,6 +145,20 @@ describe('validation rows', () => {
             ['/code', 'fail', 'must be >= 1']
         ])
     })
+
+    test('lists the fields of an object that only has them in allOf, missing ones too', () => {
+        const schema = { type: 'object', allOf: [{ properties: { id: { type: 'string' } } }, { properties: { count: { type: 'integer' } } }] }
+        expect(rowsFor(schema, { id: 'a' }).map(row => [row.path, row.type, row.result])).toEqual([
+            ['/id', 'string', 'pass'],
+            ['/count', 'integer', 'optional']
+        ])
+    })
+
+    test('gives a field that branches declare differently the type of the branch its value fits', () => {
+        const schema = { type: 'object', oneOf: [{ properties: { value: { type: 'number' } } }, { properties: { value: { type: 'string' } } }] }
+        expect(rowsFor(schema, { value: 'x' }).map(row => [row.path, row.type])).toEqual([['/value', 'string']])
+        expect(rowsFor(schema, { value: 2 }).map(row => [row.path, row.type])).toEqual([['/value', 'number']])
+    })
 })
 
 describe('example from the schema', () => {
@@ -210,12 +224,13 @@ describe('example from the schema', () => {
         'fields next to oneOf branches': { properties: { id: { type: 'string' } }, required: ['id'], oneOf: [{ properties: { kind: { const: 'a' } }, required: ['kind'] }, { properties: { kind: { const: 'b' } } }] },
         'more formats': {
             type: 'object',
-            properties: Object.fromEntries(['duration', 'ipv6', 'uri-reference', 'url', 'iso-date-time', 'iso-time', 'regex', 'json-pointer', 'relative-json-pointer', 'byte'].map(format => [format, { type: 'string', format }]))
+            properties: Object.fromEntries(['duration', 'ipv6', 'uri-reference', 'url', 'iso-date-time', 'iso-time', 'regex', 'json-pointer', 'json-pointer-uri-fragment', 'relative-json-pointer', 'byte'].map(format => [format, { type: 'string', format }]))
         },
         'tuples with prefixItems': { type: 'object', properties: { zones: { type: 'array', prefixItems: [{ type: 'number', minimum: 150 }, { type: 'string' }], items: false, minItems: 2 }, trace: { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: { type: 'number' }, minItems: 3 } } },
         contains: { type: 'array', items: { type: 'string' }, contains: { pattern: '^ALARM' }, minContains: 1, maxContains: 2 },
         patternProperties: { type: 'object', patternProperties: { '^c_[a-z]+$': { type: 'integer' } }, additionalProperties: false, minProperties: 1 },
         'steps with multipleOf': { type: 'object', properties: { whole: { type: 'integer', minimum: 1, multipleOf: 5 }, decimal: { type: 'number', minimum: 0.3, multipleOf: 0.25 }, tenths: { type: 'number', exclusiveMinimum: 0, multipleOf: 0.1 } } },
+        'steps with more decimals': { type: 'object', properties: { large: { type: 'number', minimum: 12.5, multipleOf: 12.5 }, small: { type: 'number', minimum: 0.375, multipleOf: 0.375 }, below: { type: 'integer', maximum: -7, multipleOf: 5 } } },
         'close exclusive bounds': { type: 'object', properties: { both: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 0.5 }, mixed: { type: 'number', exclusiveMinimum: 2, maximum: 2.5 } } },
         'unique items': {
             type: 'object',
@@ -224,6 +239,15 @@ describe('example from the schema', () => {
                 options: { type: 'array', items: { enum: ['a', 'b', 'c'] }, uniqueItems: true, minItems: 2 },
                 steps: { type: 'array', items: { type: 'integer', minimum: 1, multipleOf: 2 }, uniqueItems: true, minItems: 3 }
             }
+        },
+        'unique items with contains': { type: 'array', items: { type: 'string' }, contains: { pattern: '^ALARM' }, uniqueItems: true, minItems: 2 },
+        'branches narrowing listed fields': {
+            type: 'object',
+            properties: { status: { enum: ['fault', 'idle'] }, reason: { type: 'string' }, code: { type: 'integer' } },
+            if: { properties: { status: { const: 'fault' } }, required: ['status'] },
+            then: { properties: { reason: { minLength: 1 } }, required: ['reason'] },
+            else: { properties: { code: { minimum: 10 } } },
+            allOf: [{ properties: { code: { maximum: 99 } } }]
         },
         'if, then and else': {
             type: 'object',
@@ -258,16 +282,24 @@ describe('example from the schema', () => {
     test('keeps numbers to multipleOf and between close exclusive bounds', () => {
         expect(exampleFromSchema(FIXTURES['steps with multipleOf'])).toEqual({ whole: 5, decimal: 0.5, tenths: 1 })
         expect(exampleFromSchema(FIXTURES['close exclusive bounds'])).toEqual({ both: 0.25, mixed: 2.25 })
+        expect(exampleFromSchema(FIXTURES['steps with more decimals'])).toEqual({ large: 12.5, small: 0.375, below: -10 })
     })
 
     test('makes unique items different from each other', () => {
         expect(exampleFromSchema(FIXTURES['unique items'])).toEqual({ words: ['text', 'text2', 'text3'], options: ['a', 'b'], steps: [2, 4, 6] })
+        expect(exampleFromSchema(FIXTURES['unique items with contains'])).toEqual(['ALARM', 'text'])
     })
 
     test('fills the branch of a simple if that applies, and leaves out the fields it forbids', () => {
         expect(exampleFromSchema(FIXTURES['if, then and else'])).toEqual({ status: 'idle' })
         const fault = { ...FIXTURES['if, then and else'], properties: { status: { const: 'fault' } } }
         expect(exampleFromSchema(fault)).toEqual({ status: 'fault', code: 1 })
+    })
+
+    test('fills a field a branch narrows over the one the schema lists', () => {
+        expect(exampleFromSchema(FIXTURES['branches narrowing listed fields'])).toEqual({ status: 'fault', reason: 'text', code: 0 })
+        const idle = { ...FIXTURES['branches narrowing listed fields'], properties: { ...FIXTURES['branches narrowing listed fields'].properties, status: { const: 'idle' } } }
+        expect(exampleFromSchema(idle)).toEqual({ status: 'idle', reason: 'text', code: 10 })
     })
 
     test('fills a $ref with an example of what it points to', () => {
