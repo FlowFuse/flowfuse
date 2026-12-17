@@ -123,6 +123,27 @@ describe('validation rows', () => {
         expect(typeLabel({ type: ['string', 'null'] })).toBe('string | null')
         expect(typeLabel({ type: 'array', items: { type: 'string' } })).toBe('array of string')
         expect(typeLabel({ anyOf: [{}, {}, {}] })).toBe('anyOf (3)')
+        expect(typeLabel({ enum: ['idle', 'fault'] })).toBe('enum')
+    })
+
+    test('lists a field that an allOf, anyOf, oneOf, then or else branch declares as a field, not as one outside the schema', () => {
+        const schema = {
+            type: 'object',
+            properties: { status: { enum: ['idle', 'fault'] } },
+            allOf: [{ properties: { code: { type: 'integer', minimum: 1 } } }],
+            if: { required: ['status'] },
+            then: { properties: { reason: { type: 'string' } } },
+            unevaluatedProperties: false
+        }
+        expect(rowsFor(schema, { status: 'idle', code: 3, reason: 'x' }).map(row => [row.path, row.type, row.result, row.message])).toEqual([
+            ['/status', 'enum', 'pass', 'Passes'],
+            ['/code', 'integer', 'pass', 'Passes'],
+            ['/reason', 'string', 'pass', 'Passes']
+        ])
+        expect(summary(rowsFor(schema, { status: 'idle', code: 0 }))).toEqual([
+            ['/status', 'pass', 'Passes'],
+            ['/code', 'fail', 'must be >= 1']
+        ])
     })
 })
 
@@ -186,7 +207,24 @@ describe('example from the schema', () => {
             type: 'object',
             properties: Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`p${index}`, { $ref: `#/$defs/d${index}` }]))
         },
-        'fields next to oneOf branches': { properties: { id: { type: 'string' } }, required: ['id'], oneOf: [{ properties: { kind: { const: 'a' } }, required: ['kind'] }, { properties: { kind: { const: 'b' } } }] }
+        'fields next to oneOf branches': { properties: { id: { type: 'string' } }, required: ['id'], oneOf: [{ properties: { kind: { const: 'a' } }, required: ['kind'] }, { properties: { kind: { const: 'b' } } }] },
+        'more formats': {
+            type: 'object',
+            properties: Object.fromEntries(['duration', 'ipv6', 'uri-reference', 'url', 'iso-date-time', 'iso-time', 'regex', 'json-pointer', 'relative-json-pointer', 'byte'].map(format => [format, { type: 'string', format }]))
+        },
+        'tuples with prefixItems': { type: 'object', properties: { zones: { type: 'array', prefixItems: [{ type: 'number', minimum: 150 }, { type: 'string' }], items: false, minItems: 2 }, trace: { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: { type: 'number' }, minItems: 3 } } },
+        contains: { type: 'array', items: { type: 'string' }, contains: { pattern: '^ALARM' }, minContains: 1, maxContains: 2 },
+        patternProperties: { type: 'object', patternProperties: { '^c_[a-z]+$': { type: 'integer' } }, additionalProperties: false, minProperties: 1 },
+        'if, then and else': {
+            type: 'object',
+            properties: { status: { enum: ['idle', 'fault'] } },
+            required: ['status'],
+            allOf: [{ properties: { code: { type: 'integer', minimum: 1 } } }],
+            if: { properties: { status: { const: 'fault' } }, required: ['status'] },
+            then: { required: ['code'] },
+            else: { not: { required: ['code'] } },
+            unevaluatedProperties: false
+        }
     }
 
     for (const [name, schema] of Object.entries(FIXTURES)) {
@@ -199,6 +237,18 @@ describe('example from the schema', () => {
     test('fills the fields listed next to a oneOf or anyOf, and the first branch', () => {
         expect(exampleFromSchema(FIXTURES['fields next to anyOf'])).toEqual({ id: 'text', kind: 'text' })
         expect(exampleFromSchema(FIXTURES['fields next to oneOf branches'])).toEqual({ id: 'text', kind: 'a' })
+    })
+
+    test('fills tuples, contains and patternProperties', () => {
+        expect(exampleFromSchema(FIXTURES['tuples with prefixItems'])).toEqual({ zones: [150, 'text'], trace: ['text', 0, 0] })
+        expect(exampleFromSchema(FIXTURES.contains)).toEqual(['ALARM'])
+        expect(exampleFromSchema(FIXTURES.patternProperties)).toEqual({ c_a: 0 })
+    })
+
+    test('fills the branch of a simple if that applies, and leaves out the fields it forbids', () => {
+        expect(exampleFromSchema(FIXTURES['if, then and else'])).toEqual({ status: 'idle' })
+        const fault = { ...FIXTURES['if, then and else'], properties: { status: { const: 'fault' } } }
+        expect(exampleFromSchema(fault)).toEqual({ status: 'fault', code: 1 })
     })
 
     test('fills a $ref with an example of what it points to', () => {

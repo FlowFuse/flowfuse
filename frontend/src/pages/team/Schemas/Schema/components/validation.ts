@@ -36,6 +36,28 @@ function extraMessage (objectSchema: Schema, name: string): string {
     return DEFAULT_MESSAGES.extra
 }
 
+// The fields an object's `allOf`, `anyOf`, `oneOf`, `then` and `else` branches list, the first listing winning
+function branchFields (objectSchema: Schema, context: Context): Map<string, Schema> {
+    const fields = new Map<string, Schema>()
+    const branches = [
+        ...COMBINATORS.flatMap(keyword => Array.isArray(objectSchema[keyword]) ? objectSchema[keyword] as Schema[] : []),
+        objectSchema.then,
+        objectSchema.else
+    ]
+    for (const branch of branches) {
+        if (!isObject(branch)) {
+            continue
+        }
+        const resolved = withReferences(branch as Schema, context)
+        for (const [name, child] of Object.entries(isObject(resolved.properties) ? resolved.properties : {})) {
+            if (!fields.has(name)) {
+                fields.set(name, child)
+            }
+        }
+    }
+    return fields
+}
+
 function matches (pattern: string, text: string): boolean {
     try {
         return new RegExp(pattern, 'u').test(text)
@@ -73,11 +95,18 @@ export function validationRows (schema: Schema, payload: unknown, errors: Valida
         for (const [name, child] of Object.entries(objectSchema.properties)) {
             visit(child, Object.hasOwn(value, name) ? value[name] : MISSING, `${path}/${escapePointer(name)}`)
         }
+        const branches = branchFields(objectSchema, context)
         for (const name of Object.keys(value)) {
             if (Object.hasOwn(objectSchema.properties, name)) {
                 continue
             }
-            rows.push({ path: `${path}/${escapePointer(name)}`, type: 'not in schema', value: valueLabel(value[name]), present: true, result: 'extra', message: extraMessage(objectSchema, name) })
+            const fieldPath = `${path}/${escapePointer(name)}`
+            const declared = branches.get(name)
+            if (declared) {
+                visit(declared, value[name], fieldPath)
+                continue
+            }
+            rows.push({ path: fieldPath, type: 'not in schema', value: valueLabel(value[name]), present: true, result: 'extra', message: extraMessage(objectSchema, name) })
         }
     }
     visit(schema, payload, '')
@@ -120,11 +149,22 @@ const SAMPLE_FORMATS: Record<string, string> = {
     'date-time': '2026-01-01T00:00:00Z',
     date: '2026-01-01',
     time: '00:00:00Z',
+    'iso-date-time': '2026-01-01T00:00:00Z',
+    'iso-time': '00:00:00Z',
+    duration: 'P1D',
     email: 'name@example.com',
     uri: 'https://example.com',
+    'uri-reference': 'https://example.com',
+    'uri-template': 'https://example.com',
+    url: 'https://example.com',
     uuid: '00000000-0000-4000-8000-000000000000',
     hostname: 'example.com',
-    ipv4: '192.0.2.1'
+    ipv4: '192.0.2.1',
+    ipv6: '2001:db8::1',
+    regex: '.*',
+    'json-pointer': '/field',
+    'relative-json-pointer': '0',
+    byte: 'dGV4dA=='
 }
 
 /**
@@ -293,7 +333,60 @@ function sampleSchema (schema: Schema, context: Context): unknown {
         const branches = schema[keyword]
         if (Array.isArray(branches) && branches.length) parts.push(branches[0])
     }
-    return parts.reduce((merged: unknown, part) => combine(merged, sample(part, context)), sampleOwnType(schema, context))
+    const value = parts.reduce((merged: unknown, part) => combine(merged, sample(part, context)), sampleOwnType(schema, context))
+    return withConditional(schema, value, context)
+}
+
+/**
+ * The value with the `then` or `else` branch that applies to it filled in, when the `if` only compares fields
+ * with `const` or `enum` and lists required ones. A branch's `not: { required }` drops those fields.
+ */
+function withConditional (schema: Schema, value: unknown, context: Context): unknown {
+    if (!isObject(schema.if) || !isObject(value)) {
+        return value
+    }
+    const holds = simpleCondition(schema.if as Schema, value)
+    const branch = holds === undefined ? undefined : holds ? schema.then : schema.else
+    if (!isObject(branch)) {
+        return value
+    }
+    const result = combine(value, sample(branch as Schema, context)) as Record<string, unknown>
+    const forbidden = isObject(branch.not) && hasOnlyKeywords(branch.not, ['required']) && Array.isArray(branch.not.required) ? branch.not.required : []
+    return Object.fromEntries(Object.entries(result).filter(([name]) => !forbidden.includes(name)))
+}
+
+// Whether a simple `if` holds for the value, or undefined when the `if` is beyond this
+function simpleCondition (condition: Schema, value: Record<string, unknown>): boolean | undefined {
+    if (!hasOnlyKeywords(condition, ['properties', 'required'])) {
+        return undefined
+    }
+    const checks = Object.entries(isObject(condition.properties) ? condition.properties : {})
+    if (!checks.every(([, check]) => isObject(check) && hasOnlyKeywords(check, ['const', 'enum']))) {
+        return undefined
+    }
+    const required = Array.isArray(condition.required) ? condition.required : []
+    return required.every(name => Object.hasOwn(value, name)) &&
+        checks.every(([name, check]) => !Object.hasOwn(value, name) || allowedValues(check).every(options => options.some(option => sameJson(option, value[name]))))
+}
+
+function hasOnlyKeywords (schema: object, keywords: string[]): boolean {
+    return Object.keys(schema).every(keyword => keywords.includes(keyword))
+}
+
+// The lists of values a schema allows, one per `const` and `enum`, each of which the value has to be in
+function allowedValues (schema: Schema): unknown[][] {
+    const lists: unknown[][] = []
+    if (Object.hasOwn(schema, 'const')) {
+        lists.push([schema.const])
+    }
+    if (Array.isArray(schema.enum)) {
+        lists.push(schema.enum)
+    }
+    return lists
+}
+
+function sameJson (a: unknown, b: unknown): boolean {
+    return JSON.stringify(a) === JSON.stringify(b)
 }
 
 // A value the schema gives can be of any size, so it is counted as it is
@@ -326,24 +419,67 @@ function sampleReference (schema: Schema, target: Schema, context: Context): unk
     return value
 }
 
+// Every listed field, and one field per `patternProperties` pattern simple enough to follow
+function sampleObject (schema: Schema, context: Context): Record<string, unknown> {
+    const value: Record<string, unknown> = Object.fromEntries(Object.entries(schema.properties ?? {}).map(([name, child]) => [name, sample(child, context) ?? null]))
+    for (const [pattern, child] of Object.entries(isObject(schema.patternProperties) ? schema.patternProperties : {})) {
+        const name = sampleForPattern(pattern)
+        if (name && !Object.hasOwn(value, name)) {
+            value[name] = sample(child as Schema, context) ?? null
+        }
+    }
+    return value
+}
+
+/**
+ * One item per `prefixItems` entry, one matching `contains`, then items up to `minItems`.
+ * With unique items, a fixed value per item would repeat, so no more than one item comes from `items`.
+ */
+function sampleArray (schema: Schema, context: Context): unknown[] {
+    const value: unknown[] = Array.isArray(schema.prefixItems) ? schema.prefixItems.map(entry => sample(entry, context) ?? null) : []
+    const rest = itemsAfterPrefix(schema)
+    if (isObject(schema.contains)) {
+        // `contains` often only narrows the items, such as a pattern for strings, so it is filled in over them
+        const matching = sample(rest ? mergeOver(rest, schema.contains as Schema) : schema.contains as Schema, context)
+        if (matching !== undefined) {
+            value.push(matching)
+        }
+    }
+    if (!rest) {
+        return value
+    }
+    const count = Math.max(1, typeof schema.minItems === 'number' ? schema.minItems : 1)
+    if (value.length >= count) {
+        return value
+    }
+    const before = context.sizeLeft
+    const item = sample(rest, context) ?? null
+    const perItem = Math.max(1, before - context.sizeLeft)
+    const copies = schema.uniqueItems ? 0 : Math.max(0, Math.min(count - value.length - 1, Math.floor(context.sizeLeft / perItem)))
+    context.sizeLeft -= copies * perItem
+    return [...value, ...Array(1 + copies).fill(item)]
+}
+
+// Past the prefix, items follow `items`, or `unevaluatedItems` when there is no `items`. `items: false` allows none
+function itemsAfterPrefix (schema: Schema): Schema | undefined {
+    if (isObject(schema.items)) {
+        return schema.items
+    }
+    if (schema.items === undefined && isObject(schema.unevaluatedItems)) {
+        return schema.unevaluatedItems as Schema
+    }
+    return undefined
+}
+
 function sampleOwnType (schema: Schema, context: Context): unknown {
     const types = typesOf(schema)
-    const type = types.find(candidate => candidate !== 'null') ?? types[0] ?? (isObject(schema.properties) ? 'object' : undefined)
+    const type = types.find(candidate => candidate !== 'null') ?? types[0] ??
+        (isObject(schema.properties) || isObject(schema.patternProperties) ? 'object' : Array.isArray(schema.prefixItems) ? 'array' : undefined)
     switch (type) {
     case 'object':
-        return nested(context, () => Object.fromEntries(Object.entries(schema.properties ?? {}).map(([name, child]) => [name, sample(child, context) ?? null])))
-    case 'array': {
-        const count = Math.max(1, typeof schema.minItems === 'number' ? schema.minItems : 1)
-        const items = schema.items
-        if (!isObject(items)) return []
-        // with unique items, a fixed value per item would repeat, so one item is all that is given
-        const before = context.sizeLeft
-        const item = nested(context, () => sample(items, context) ?? null)
-        const perItem = Math.max(1, before - context.sizeLeft)
-        const copies = schema.uniqueItems ? 0 : Math.max(0, Math.min(count - 1, Math.floor(context.sizeLeft / perItem)))
-        context.sizeLeft -= copies * perItem
-        return Array(1 + copies).fill(item)
-    }
+        return nested(context, () => sampleObject(schema, context))
+    case 'array':
+        return nested(context, () => sampleArray(schema, context))
     case 'string': {
         if (typeof schema.format === 'string' && SAMPLE_FORMATS[schema.format]) return SAMPLE_FORMATS[schema.format]
         const matching = typeof schema.pattern === 'string' ? sampleForPattern(schema.pattern) : undefined
