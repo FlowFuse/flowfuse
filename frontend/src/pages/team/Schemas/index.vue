@@ -115,9 +115,9 @@ async function load () {
     }
 }
 
-// The team is not known yet on a hard refresh, and the list is the team's
-watch(() => team.value?.id, (teamId) => {
-    if (!teamId || !featuresCheck.value.isJsonSchemasFeatureEnabled) return
+// On a hard refresh the team and the feature check can each arrive after mount, in either order
+watch([() => team.value?.id, () => featuresCheck.value.isJsonSchemasFeatureEnabled], ([teamId, enabled]) => {
+    if (!teamId || !enabled) return
     load()
 }, { immediate: true })
 watch([listHydrated, loadFailed], ([hydrated, failed]) => uxLoading.setPageLoader(!hydrated && !failed, 'Loading Schemas...'), { immediate: true })

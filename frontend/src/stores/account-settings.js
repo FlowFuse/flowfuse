@@ -5,11 +5,13 @@ import { buildFeatureChecks } from '@/composables/FeatureChecks'
 import { useAccountAuthStore } from '@/stores/account-auth.js'
 import { useContextStore } from '@/stores/context.js'
 
+export const POSTHOG_FLAGS_TIMEOUT_MS = 3000
+
 export const useAccountSettingsStore = defineStore('account-settings', {
     state: () => ({
         settings: null,
         features: {},
-        posthogFlags: {}
+        posthogFlags: window.posthog ? {} : null
     }),
     getters: {
         isBillingEnabled: state => !!state.features.billing,
@@ -58,10 +60,17 @@ export const useAccountSettingsStore = defineStore('account-settings', {
             this.setSettings(settings)
         },
         loadPosthogFlags () {
+            if (!window.posthog) return
+            let received = false
             try {
-                window.posthog?.onFeatureFlags((_flags, values) => {
+                window.posthog.onFeatureFlags((_flags, values, { errorsLoading } = {}) => {
+                    if (errorsLoading ?? !Object.keys(values || {}).length) return
+                    received = true
                     this.posthogFlags = values || {}
                 })
+                setTimeout(() => {
+                    if (!received) this.posthogFlags = null
+                }, POSTHOG_FLAGS_TIMEOUT_MS)
             } catch (err) {
                 console.error('Error loading PostHog feature flags', err)
             }
