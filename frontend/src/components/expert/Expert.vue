@@ -24,6 +24,8 @@
         <task-list v-if="showTaskList" :items="activeTaskList.items" :title="activeTaskList.title" />
 
         <expert-chat-input ref="chatInput" @stop="handleStopGeneration" />
+
+        <duplicated-tab-notice v-if="showDuplicatedTabNotice" />
     </div>
 </template>
 
@@ -31,6 +33,7 @@
 import { mapActions, mapState } from 'pinia'
 import { unref } from 'vue'
 
+import DuplicatedTabNotice from './components/DuplicatedTabNotice.vue'
 import ExpertChatInput from './components/ExpertChatInput.vue'
 import ExpertMessages from './components/ExpertMessages.vue'
 import ExpertModeSwitcher from './components/ExpertModeSwitcher.vue'
@@ -48,6 +51,7 @@ import { useUxDrawersStore } from '@/stores/ux-drawers.js'
 export default {
     name: 'ExpertPanel',
     components: {
+        DuplicatedTabNotice,
         ExpertModeSwitcher,
         InfoBanner,
         ExpertMessages,
@@ -88,11 +92,16 @@ export default {
         }
     },
     computed: {
+        showDuplicatedTabNotice () {
+            // A collapsed chat (the Home page before the first message) has no panel to cover
+            return this.duplicatedTabNotice && unref(this.expertChatOpen)
+        },
         showTaskList () {
             return !!this.activeTaskList && unref(this.expertChatOpen)
         },
         ...mapState(useProductExpertStore, [
             'abortController',
+            'duplicatedTabNotice',
             'agentMode',
             'messages',
             'isInsightsAgent',

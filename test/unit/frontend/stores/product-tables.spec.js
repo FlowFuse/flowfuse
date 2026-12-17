@@ -188,6 +188,32 @@ describe('product-tables store', () => {
         })
     })
 
+    describe('getTables and the hidden columns kept in the browser', () => {
+        it('forgets the hidden columns of tables the database no longer has, and keeps the rest', async () => {
+            const store = useProductTablesStore()
+            store.hiddenColumns = {
+                'db-1/public.shifts': ['notes'],
+                'db-1/public.dropped': ['id'],
+                'db-1/archive.shifts': ['id'],
+                'db-2/public.dropped': ['id']
+            }
+            tablesApi.getTables.mockResolvedValue([{ name: 'shifts', schema: 'public' }])
+            await store.getTables('db-1')
+            expect(store.hiddenColumns).toEqual({
+                'db-1/public.shifts': ['notes'],
+                'db-2/public.dropped': ['id']
+            })
+        })
+
+        it('keeps them all when the tables cannot be listed', async () => {
+            const store = useProductTablesStore()
+            store.hiddenColumns = { 'db-1/public.shifts': ['notes'] }
+            tablesApi.getTables.mockRejectedValue(new Error('nope'))
+            await expect(store.getTables('db-1')).rejects.toThrow('nope')
+            expect(store.hiddenColumns).toEqual({ 'db-1/public.shifts': ['notes'] })
+        })
+    })
+
     describe('clearState', () => {
         it('resets all state to initial values', () => {
             const store = useProductTablesStore()
@@ -232,6 +258,19 @@ describe('product-tables store', () => {
             expect(tablesApi.getTableSchema).toHaveBeenCalledWith('team-1', 'db-1', 'users', 'reports')
             expect(store.tables['db-1'][0].schema).toBeUndefined()
             expect(store.tables['db-1'][1].schema[0].safeName).toBe('safe_id')
+        })
+
+        it('shares a read of the same table that is already on its way', async () => {
+            const store = useProductTablesStore()
+            store.tables = { 'db-1': [{ name: 'users', dbSchema: 'public' }] }
+            tablesApi.getTableSchema.mockResolvedValue([{ name: 'id', type: 'int' }])
+            const args = { databaseId: 'db-1', tableName: 'users', teamId: 'team-1', schemaName: 'public' }
+
+            await Promise.all([store.getTableSchema(args), store.getTableSchema(args)])
+            expect(tablesApi.getTableSchema).toHaveBeenCalledTimes(1)
+
+            await store.getTableSchema(args)
+            expect(tablesApi.getTableSchema).toHaveBeenCalledTimes(2)
         })
     })
 
@@ -513,6 +552,76 @@ describe('product-tables store', () => {
             respond({ count: 1, rows: [{ id: 1 }] })
             await loading
             expect(store.tables['db-1'][0].payload).toBeUndefined()
+        })
+    })
+
+    describe('visible columns', () => {
+        const schema = [{ name: 'id' }, { name: 'name' }, { name: 'notes' }]
+        const names = store => store.visibleColumns.map(column => column.name)
+
+        function storeWithTable () {
+            const store = useProductTablesStore()
+            store.databaseSelection = 'db-1'
+            store.tables = { 'db-1': [{ name: 'users', dbSchema: 'public', schema }, { name: 'users', dbSchema: 'reports', schema }] }
+            store.updateTableSelection({ name: 'users', dbSchema: 'public' })
+            return store
+        }
+
+        it('shows every column to begin with', () => {
+            expect(names(storeWithTable())).toEqual(['id', 'name', 'notes'])
+        })
+
+        it('hides a column and brings it back', () => {
+            const store = storeWithTable()
+            store.setColumnVisible('name', false)
+            expect(names(store)).toEqual(['id', 'notes'])
+
+            store.setColumnVisible('name', true)
+            expect(names(store)).toEqual(['id', 'name', 'notes'])
+        })
+
+        it('always keeps one column showing', () => {
+            const store = storeWithTable()
+            store.setColumnVisible('id', false)
+            store.setColumnVisible('name', false)
+            store.setColumnVisible('notes', false)
+            expect(names(store)).toEqual(['notes'])
+        })
+
+        it('shows every column again in one go', () => {
+            const store = storeWithTable()
+            store.setColumnVisible('id', false)
+            store.setColumnVisible('name', false)
+            store.showAllColumns()
+            expect(names(store)).toEqual(['id', 'name', 'notes'])
+        })
+
+        it('remembers the hidden columns of each table apart, also for tables sharing a name across schemas', () => {
+            const store = storeWithTable()
+            store.setColumnVisible('name', false)
+
+            store.updateTableSelection({ name: 'users', dbSchema: 'reports' })
+            expect(names(store)).toEqual(['id', 'name', 'notes'])
+
+            store.updateTableSelection({ name: 'users', dbSchema: 'public' })
+            expect(names(store)).toEqual(['id', 'notes'])
+        })
+
+        it('keeps nothing for a table with every column showing', () => {
+            const store = storeWithTable()
+            store.setColumnVisible('name', false)
+            store.setColumnVisible('name', true)
+            expect(store.hiddenColumns).toEqual({})
+        })
+
+        it('ignores a hidden column the table no longer has', () => {
+            const store = storeWithTable()
+            store.hiddenColumns = { 'db-1/public.users': ['dropped', 'name'] }
+            expect(names(store)).toEqual(['id', 'notes'])
+        })
+
+        it('has no columns to show before a table is selected', () => {
+            expect(useProductTablesStore().visibleColumns).toEqual([])
         })
     })
 

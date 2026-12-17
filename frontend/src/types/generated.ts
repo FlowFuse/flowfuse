@@ -8959,7 +8959,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/teams/{teamId}/databases/{databaseId}/tables/{tableName}/{schemaName}?": {
+    "/api/v1/teams/{teamId}/databases/{databaseId}/tables/{tableName}/{schemaName}": {
         parameters: {
             query?: never;
             header?: never;
@@ -9057,7 +9057,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/teams/{teamId}/databases/{databaseId}/tables/{tableName}/data/{schemaName}?": {
+    "/api/v1/teams/{teamId}/databases/{databaseId}/tables/{tableName}/data/{schemaName}": {
         parameters: {
             query?: never;
             header?: never;
