@@ -1816,7 +1816,7 @@ describe('Team API', function () {
                 should.not.exist(team.properties?.features?.mcpThirdParty)
             })
 
-            describe('agentAutoDeploy audit log', function () {
+            describe('feature toggle audit log', function () {
                 async function updateFeatures (team, features) {
                     const response = await app.inject({
                         method: 'PUT',
@@ -1838,42 +1838,68 @@ describe('Team API', function () {
                     return team
                 }
 
-                it('logs a dedicated entry when enabled and disabled', async function () {
-                    const team = await createTeam(generateName('auto-deploy-audit'))
+                // defaultOn features are enabled for a team that has nothing stored
+                const featureEvents = {
+                    agentAutoDeploy: { event: 'team.agent-auto-deploy', defaultOn: false },
+                    ai: { event: 'team.ai', defaultOn: true },
+                    mcpThirdParty: { event: 'team.mcp-third-party', defaultOn: true }
+                }
+                for (const [feature, { event, defaultOn }] of Object.entries(featureEvents)) {
+                    it(`logs a dedicated entry when ${feature} is toggled from its default`, async function () {
+                        const team = await createTeam(generateName('feature-audit'))
 
-                    await updateFeatures(team, { agentAutoDeploy: true })
-                    await updateFeatures(team, { agentAutoDeploy: false })
+                        await updateFeatures(team, { [feature]: !defaultOn })
+                        await updateFeatures(team, { [feature]: defaultOn })
+
+                        const entries = await getTeamAuditEntries(team)
+                        entries.map(e => e.event).should.eql(defaultOn
+                            ? [`${event}.disabled`, `${event}.enabled`]
+                            : [`${event}.enabled`, `${event}.disabled`])
+                        entries.forEach(e => e.UserId.should.equal(TestObjects.bob.id))
+                    })
+
+                    it(`logs nothing when ${feature} is set to its default value`, async function () {
+                        const team = await createTeam(generateName('feature-audit'))
+
+                        await updateFeatures(team, { [feature]: defaultOn })
+
+                        const entries = await getTeamAuditEntries(team)
+                        entries.should.have.length(0)
+                    })
+
+                    it(`logs nothing when ${feature} is set to the stored value again`, async function () {
+                        const team = await createTeam(generateName('feature-audit'))
+
+                        await updateFeatures(team, { [feature]: !defaultOn })
+                        await updateFeatures(team, { [feature]: !defaultOn })
+
+                        const entries = await getTeamAuditEntries(team)
+                        entries.should.have.length(1)
+                    })
+                }
+
+                it('logs one entry per changed feature and no settings entry', async function () {
+                    const team = await createTeam(generateName('feature-audit'))
+
+                    await updateFeatures(team, { agentAutoDeploy: true, ai: false, mcpThirdParty: false })
 
                     const entries = await getTeamAuditEntries(team)
                     entries.map(e => e.event).should.eql([
+                        'team.ai.disabled',
                         'team.agent-auto-deploy.enabled',
-                        'team.agent-auto-deploy.disabled'
+                        'team.mcp-third-party.disabled'
                     ])
-                    entries.forEach(e => e.UserId.should.equal(TestObjects.bob.id))
                 })
 
-                it('logs nothing when the value does not change', async function () {
-                    const team = await createTeam(generateName('auto-deploy-audit'))
-
-                    await updateFeatures(team, { agentAutoDeploy: false })
-
-                    const entries = await getTeamAuditEntries(team)
-                    entries.should.have.length(0)
-                })
-
-                it('keeps other feature changes in the generic settings entry', async function () {
-                    const team = await createTeam(generateName('auto-deploy-audit'))
-
-                    await updateFeatures(team, { agentAutoDeploy: true, mcpThirdParty: false })
-
-                    const entries = await getTeamAuditEntries(team)
-                    entries.map(e => e.event).sort().should.eql([
-                        'team.agent-auto-deploy.enabled',
-                        'team.settings.updated'
-                    ])
-                    const settingsEntry = entries.find(e => e.event === 'team.settings.updated')
-                    const updates = JSON.parse(settingsEntry.body).updates
-                    updates.map(u => u.key).should.eql(['features.mcpThirdParty'])
+                it('notifies the team when a default-on feature is turned off for the first time', async function () {
+                    const team = await createTeam(generateName('feature-audit'))
+                    const notify = sinon.stub(app.comms.team, 'notify')
+                    try {
+                        await updateFeatures(team, { ai: false })
+                        notify.calledWith(team.hashid, 'updated').should.be.true()
+                    } finally {
+                        notify.restore()
+                    }
                 })
             })
         })

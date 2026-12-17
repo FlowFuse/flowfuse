@@ -173,6 +173,18 @@ module.exports = {
                 result.dashboardUI = dashboardUI
             }
         }
+        if (result.dashboardClientIpHeader !== undefined) {
+            const dashboardClientIpHeader = result.dashboardClientIpHeader
+            delete result.dashboardClientIpHeader
+            if (typeof dashboardClientIpHeader === 'string') {
+                const header = dashboardClientIpHeader.trim()
+                if (/^[A-Za-z0-9-]*$/.test(header)) {
+                    result.dashboardClientIpHeader = header
+                } else if (!importing) {
+                    throw new Error('Invalid settings.dashboardClientIpHeader')
+                }
+            }
+        }
         if (result.palette?.nodesExcludes !== undefined) {
             const paletteNodeExcludes = result.palette.nodesExcludes
             delete result.palette.nodesExcludes

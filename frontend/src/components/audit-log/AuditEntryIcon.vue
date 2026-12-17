@@ -128,6 +128,10 @@ const iconMap = {
         'team.settings.updated',
         'team.agent-auto-deploy.enabled',
         'team.agent-auto-deploy.disabled',
+        'team.ai.enabled',
+        'team.ai.disabled',
+        'team.mcp-third-party.enabled',
+        'team.mcp-third-party.disabled',
         'project.settings.updated',
         'device.settings.updated',
         'team.type.changed'

@@ -360,6 +360,80 @@ describe('product-expert store', () => {
         })
     })
 
+    describe('startFreshInDuplicatedTab', () => {
+        function seedConversation (agentStore) {
+            agentStore.sessionId = 'copied-chat'
+            agentStore.messages = [{ _type: 'ai', content: 'welcome' }, { _type: 'human', content: 'hello' }]
+            agentStore.activeTaskList = { title: 'tasks', items: [] }
+            agentStore.sessionStartTime = 1
+            agentStore.sessionWarningShown = true
+        }
+
+        it('drops the copied conversation of both agents', () => {
+            const store = useProductExpertStore()
+            const agentStores = [useProductExpertSupportAgentStore(), useProductExpertInsightsAgentStore()]
+            agentStores.forEach(seedConversation)
+
+            store.startFreshInDuplicatedTab()
+
+            agentStores.forEach(agentStore => {
+                expect(agentStore.sessionId).toBeNull()
+                expect(agentStore.messages).toEqual([])
+                expect(agentStore.activeTaskList).toBeNull()
+                expect(agentStore.sessionStartTime).toBeNull()
+                expect(agentStore.sessionWarningShown).toBe(false)
+            })
+        })
+
+        it('keeps what is not part of the conversation', () => {
+            const store = useProductExpertStore()
+            const insightsAgentStore = useProductExpertInsightsAgentStore()
+            store.agentMode = INSIGHTS_AGENT
+            insightsAgentStore.selectedCapabilities = ['a-capability']
+
+            store.startFreshInDuplicatedTab()
+
+            expect(store.agentMode).toBe(INSIGHTS_AGENT)
+            expect(insightsAgentStore.selectedCapabilities).toEqual(['a-capability'])
+        })
+
+        it('raises the notice when there was a conversation to lose', () => {
+            const store = useProductExpertStore()
+            seedConversation(useProductExpertInsightsAgentStore())
+
+            store.startFreshInDuplicatedTab()
+
+            expect(store.duplicatedTabNotice).toBe(true)
+        })
+
+        it('stays quiet when the copied chat only had the welcome message', () => {
+            const store = useProductExpertStore()
+            useProductExpertSupportAgentStore().messages = [{ _type: 'ai', content: 'welcome' }]
+
+            store.startFreshInDuplicatedTab()
+
+            expect(store.duplicatedTabNotice).toBe(false)
+        })
+
+        it('clears the notice when dismissed', () => {
+            const store = useProductExpertStore()
+            store.duplicatedTabNotice = true
+
+            store.dismissDuplicatedTabNotice()
+
+            expect(store.duplicatedTabNotice).toBe(false)
+        })
+
+        it('clears the notice when the first message is sent', () => {
+            const store = useProductExpertStore()
+            store.duplicatedTabNotice = true
+
+            store.addUserMessage('hello')
+
+            expect(store.duplicatedTabNotice).toBe(false)
+        })
+    })
+
     describe('addUserMessage', () => {
         it('pushes a human message with correct format', () => {
             const store = useProductExpertStore()

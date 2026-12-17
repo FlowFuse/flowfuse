@@ -97,6 +97,9 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
+        credentials:
+          username: flowfuse
+          password: ${{ secrets.DOCKER_HUB_FLOWFUSE_PASSWORD }}
         image: postgres:14
         env:
           POSTGRES_PASSWORD: secret
@@ -163,6 +166,9 @@ jobs:
     services:
       email-service:
         image: axllent/mailpit
+        credentials:
+          username: flowfuse
+          password: ${{ secrets.DOCKER_HUB_FLOWFUSE_PASSWORD }}
         ports:
           - 8025:8025
           - 1025:1025
@@ -183,7 +189,7 @@ jobs:
         id: specs
         run: echo "list=$(find test/e2e/frontend/cypress/tests -name '*.js' | sort | awk -v total=${{ strategy.job-total }} -v shard=${{ strategy.job-index }} 'NR % total == shard' | paste -sd, -)" >> "$GITHUB_OUTPUT"
       - name: Run UI E2E (Cypress) Tests - OS
-        uses: cypress-io/github-action@0ed14f5d30c4ad6e5e8ffb6f57dbb69150137a3f # v7.4.10
+        uses: cypress-io/github-action@0e7f4b3b230a150d0d6fc4ab044a593e2c497601 # v7.4.11
         with:
           install: false
           config-file: config/cypress-os.config.js
@@ -214,6 +220,9 @@ jobs:
         shard: [1, 2]
     services:
       email-service:
+        credentials:
+          username: flowfuse
+          password: ${{ secrets.DOCKER_HUB_FLOWFUSE_PASSWORD }}
         image: axllent/mailpit
         ports:
           - 8025:8025
@@ -235,7 +244,7 @@ jobs:
         id: specs
         run: echo "list=$(find test/e2e/frontend/cypress/tests-ee -name '*.js' | sort | awk -v total=${{ strategy.job-total }} -v shard=${{ strategy.job-index }} 'NR % total == shard' | paste -sd, -)" >> "$GITHUB_OUTPUT"
       - name: Run UI E2E (Cypress) Tests - EE
-        uses: cypress-io/github-action@0ed14f5d30c4ad6e5e8ffb6f57dbb69150137a3f # v7.4.10
+        uses: cypress-io/github-action@0e7f4b3b230a150d0d6fc4ab044a593e2c497601 # v7.4.11
         with:
             install: false
             config-file: config/cypress-ee.config.js
