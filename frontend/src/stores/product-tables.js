@@ -11,11 +11,15 @@ const emptyColumn = {
     nullable: false,
     default: '',
     hasDefault: false,
-    unsigned: false
+    unsigned: false,
+    primaryKey: false
 }
 
 // the request for a table's rows that is still loading, if any. There is only ever one
 let tableDataRequest = null
+
+// the reads of a table's columns that are still loading, by database, schema and table
+const tableSchemaRequests = new Map()
 
 const compareNames = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
 
@@ -29,6 +33,9 @@ const compareTables = (a, b) => {
     return compareNames(a.name, b.name)
 }
 
+// tables are told apart by database, schema and name, as two schemas can hold a table of the same name
+const hiddenColumnsKey = (databaseId, table) => `${databaseId}/${table.dbSchema}.${table.name}`
+
 export const useProductTablesStore = defineStore('product-tables', {
     state: () => ({
         databases: {},
@@ -40,6 +47,9 @@ export const useProductTablesStore = defineStore('product-tables', {
         // the column the selected table is sorted by and the direction ('asc' or 'desc'), null for its own order
         sort: null,
         showOriginalValues: false,
+        // the names of the columns hidden from the data grid, for each table that has any (see hiddenColumnsKey).
+        // Kept in the browser, so it is one person's view of a table and nobody else's
+        hiddenColumns: {},
         newTable: { name: '', schema: 'public', columns: [{ ...emptyColumn }] },
         isLoading: false
     }),
@@ -61,6 +71,14 @@ export const useProductTablesStore = defineStore('product-tables', {
                 return state.tables[state.databaseSelection]?.find(t => t.name === state.tableSelection?.name && t.dbSchema === state.tableSelection?.dbSchema)
             }
             return null
+        },
+        hiddenColumnsKey: (state) => {
+            return state.tableSelection ? hiddenColumnsKey(state.databaseSelection, state.tableSelection) : null
+        },
+        // the columns of the selected table that the data grid shows
+        visibleColumns () {
+            const hidden = this.hiddenColumns[this.hiddenColumnsKey] ?? []
+            return (this.selectedTable?.schema ?? []).filter(column => !hidden.includes(column.name))
         }
     },
     actions: {
@@ -83,6 +101,7 @@ export const useProductTablesStore = defineStore('product-tables', {
             tables = tables.map(({ schema, ...table }) => ({ ...table, dbSchema: schema }))
             tables = [...tables].sort(compareTables)
             this.tables[databaseId] = tables
+            this.forgetHiddenColumnsOfMissingTables(databaseId)
             if (tables.length > 0) this.updateTableSelection({ name: tables[0].name, dbSchema: tables[0].dbSchema })
             return tables
         },
@@ -99,6 +118,35 @@ export const useProductTablesStore = defineStore('product-tables', {
         setShowOriginalValues (showOriginalValues) {
             this.showOriginalValues = showOriginalValues
         },
+        setColumnVisible (name, visible) {
+            const key = this.hiddenColumnsKey
+            const hidden = (this.hiddenColumns[key] ?? []).filter(column => column !== name)
+            if (!visible) {
+                // a grid with no columns at all would look like a broken table
+                if (this.visibleColumns.length <= 1) return
+                hidden.push(name)
+            }
+            this.setHiddenColumns(key, hidden)
+        },
+        showAllColumns () {
+            this.setHiddenColumns(this.hiddenColumnsKey, [])
+        },
+        // a table that was dropped would otherwise keep its hidden columns in the browser for good
+        forgetHiddenColumnsOfMissingTables (databaseId) {
+            const keys = new Set(this.tables[databaseId].map(table => hiddenColumnsKey(databaseId, table)))
+            for (const key of Object.keys(this.hiddenColumns)) {
+                if (key.startsWith(`${databaseId}/`) && !keys.has(key)) {
+                    delete this.hiddenColumns[key]
+                }
+            }
+        },
+        setHiddenColumns (key, hidden) {
+            if (hidden.length > 0) {
+                this.hiddenColumns[key] = hidden
+            } else {
+                delete this.hiddenColumns[key]
+            }
+        },
         setPage (page) {
             this.page = page
         },
@@ -107,8 +155,16 @@ export const useProductTablesStore = defineStore('product-tables', {
             this.page = 1
         },
         updateDatabaseSelection (databaseId) { this.databaseSelection = databaseId },
+        // a read of the same table already on its way is shared, as the side panel and the rows both ask for it
         async getTableSchema ({ databaseId, tableName, teamId, schemaName }) {
-            const schema = await tablesApi.getTableSchema(teamId, databaseId, tableName, schemaName)
+            const key = `${databaseId}/${schemaName}/${tableName}`
+            let request = tableSchemaRequests.get(key)
+            if (!request) {
+                request = tablesApi.getTableSchema(teamId, databaseId, tableName, schemaName)
+                    .finally(() => tableSchemaRequests.delete(key))
+                tableSchemaRequests.set(key, request)
+            }
+            const schema = await request
             schema.forEach(col => { col.safeName = hashString(col.name) })
             Object.keys(this.tables[databaseId]).forEach(key => {
                 const table = this.tables[databaseId][key]
@@ -181,6 +237,7 @@ export const useProductTablesStore = defineStore('product-tables', {
                 const c = { ...col }
                 if (!c.hasDefault) delete c.default
                 if (!c.unsigned) delete c.unsigned
+                if (!c.primaryKey) delete c.primaryKey
                 return c
             })
             const result = await tablesApi.createTable(team.id, databaseId, { name: this.newTable.name, schema: this.newTable.schema || 'public', columns: sanitizedColumns })
@@ -195,13 +252,19 @@ export const useProductTablesStore = defineStore('product-tables', {
         },
         addNewTableColumn () { this.newTable.columns.push({ ...emptyColumn }) },
         removeNewTableColumn (columnKey) { this.newTable.columns.splice(columnKey, 1) },
+        // a table has one primary key column, so picking one takes it away from any other
+        setNewTablePrimaryKey (columnKey) {
+            this.newTable.columns.forEach((column, key) => {
+                column.primaryKey = key === columnKey
+            })
+        },
         setTableLoadingState (isLoading) {
             // rows that are still loading keep the state on: a request dropped for a newer one must not turn it off
             this.isLoading = isLoading || tableDataRequest !== null
         }
     },
     persist: {
-        pick: ['databases', 'newTable'],
+        pick: ['databases', 'newTable', 'hiddenColumns'],
         storage: localStorage
     }
 })

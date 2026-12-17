@@ -36,4 +36,21 @@ describe('TableSchema', () => {
         mocks.contextStore.teamMembership = { role: 30 }
         expect(visibleActions()).toEqual(['Close'])
     })
+
+    test('shows which column is the primary key', () => {
+        const wrapper = mount(TableSchema, {
+            props: {
+                table: {
+                    name: 'readings',
+                    dbSchema: 'public',
+                    schema: [
+                        { name: 'id', type: 'int8', nullable: false, default: null, generated: false, primaryKey: true },
+                        { name: 'label', type: 'text', nullable: true, default: null, generated: false, primaryKey: false }
+                    ]
+                }
+            },
+            global: { mocks: { $route: { params: { id: 'db1' } } } }
+        })
+        expect(wrapper.findAll('[data-el="primary-key"]').map(cell => cell.text())).toEqual(['true', 'false'])
+    })
 })

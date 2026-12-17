@@ -135,6 +135,75 @@ describe('Data Schemas API', function () {
         })
     })
 
+    describe('instance and device tokens', function () {
+        const tokens = {}
+
+        function requestWithToken (method, token, path = '', payload, team = TestObjects.team) {
+            return app.inject({
+                method,
+                url: `/api/v1/teams/${team.hashid}/schemas${path}`,
+                headers: { Authorization: `Bearer ${token}` },
+                payload
+            })
+        }
+
+        before(async function () {
+            const ownDevice = await app.factory.createDevice({ name: 'schema-device' }, app.team, app.instance)
+            const otherDevice = await app.factory.createDevice({ name: 'other-schema-device' }, TestObjects.otherTeam)
+            const otherApplication = await app.factory.createApplication({ name: 'other-schema-application' }, TestObjects.otherTeam)
+            const otherInstance = await app.factory.createInstance(
+                { name: 'other-schema-instance' },
+                otherApplication,
+                app.stack,
+                app.template,
+                app.projectType,
+                { start: false }
+            )
+            tokens.ownInstance = (await app.instance.refreshAuthTokens()).token
+            tokens.otherInstance = (await otherInstance.refreshAuthTokens()).token
+            tokens.ownDevice = (await app.db.controllers.AccessToken.createTokenForDevice(ownDevice)).token
+            tokens.otherDevice = (await app.db.controllers.AccessToken.createTokenForDevice(otherDevice)).token
+        })
+
+        for (const type of ['Instance', 'Device']) {
+            describe(`${type} token`, function () {
+                const own = `own${type}`
+                const other = `other${type}`
+
+                it('can list and read the schemas of its own team', async function () {
+                    const schema = await createSchema()
+                    const list = await requestWithToken('GET', tokens[own])
+                    list.statusCode.should.equal(200)
+                    list.json().schemas.map(s => s.id).should.containEql(schema.id)
+                    const single = await requestWithToken('GET', tokens[own], `/${schema.id}`)
+                    single.statusCode.should.equal(200)
+                    single.json().should.have.property('id', schema.id)
+                    const groups = await requestWithToken('GET', tokens[own], '/groups')
+                    groups.statusCode.should.equal(200)
+                })
+
+                it('gets 404 for the schemas of another team', async function () {
+                    const otherSchema = await app.db.models.DataSchema.create({ name: uniqueName('other'), TeamId: TestObjects.otherTeam.id })
+                    ;(await requestWithToken('GET', tokens[other], '', undefined, TestObjects.otherTeam)).statusCode.should.equal(200)
+                    ;(await requestWithToken('GET', tokens[own], '', undefined, TestObjects.otherTeam)).statusCode.should.equal(404)
+                    ;(await requestWithToken('GET', tokens[own], `/${otherSchema.hashid}`, undefined, TestObjects.otherTeam)).statusCode.should.equal(404)
+                    ;(await requestWithToken('GET', tokens[other])).statusCode.should.equal(404)
+                })
+
+                it('cannot use the write routes', async function () {
+                    const schema = await createSchema()
+                    const group = await createGroup()
+                    ;(await requestWithToken('POST', tokens[own], '', { name: uniqueName('schema') })).statusCode.should.equal(403)
+                    ;(await requestWithToken('PUT', tokens[own], `/${schema.id}`, { name: 'x' })).statusCode.should.equal(403)
+                    ;(await requestWithToken('DELETE', tokens[own], `/${schema.id}`)).statusCode.should.equal(403)
+                    ;(await requestWithToken('POST', tokens[own], '/groups', { name: 'x' })).statusCode.should.equal(403)
+                    ;(await requestWithToken('PUT', tokens[own], `/groups/${group.id}`, { name: 'x' })).statusCode.should.equal(403)
+                    ;(await requestWithToken('DELETE', tokens[own], `/groups/${group.id}`)).statusCode.should.equal(403)
+                })
+            })
+        }
+    })
+
     describe('schemas', function () {
         it('creates a schema with its draft', async function () {
             const schema = await createSchema({ description: 'A reading', notes: 'First draft' })

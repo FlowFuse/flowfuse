@@ -19,7 +19,7 @@ module.exports = {
             validate: {
                 notEmpty: nameValidator,
                 notNull: nameValidator,
-                len: { args: [1, 255], msg: 'Schema group name must be at most 255 characters' }
+                len: { args: [0, 255], msg: 'Schema group name must be at most 255 characters' }
             }
         }
     },

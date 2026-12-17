@@ -116,7 +116,7 @@ module.exports = [
         name: 'platform_get_database_table',
         title: 'Get Database Table',
         description: `FlowFuse platform automation tool:
-            Gets the schema definition of a single table in a FlowFuse Tables database (column names, types, and constraints).
+            Gets the schema definition of a single table in a FlowFuse Tables database (column names, types, and constraints). primaryKey is true on each column that is part of the table's primary key.
             schemaName is required, since the same table name can exist in more than one schema; get it from platform_list_database_tables.
             Use platform_query_database_table_data to read row data instead.`,
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -200,6 +200,7 @@ module.exports = [
         title: 'Create Database Table',
         description: `FlowFuse platform automation tool:
             Creates a new table in a FlowFuse Tables database.
+            Set primaryKey on one column to make it the table's primary key. A table has no primary key otherwise, not even with a bigserial column.
             Fails with 409 if a table of that name already exists in the same schema.`,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         inputSchema: {
@@ -211,7 +212,8 @@ module.exports = [
                 name: z.string().min(1).describe('Column name'),
                 type: z.enum(['bigint', 'bigserial', 'boolean', 'date', 'timestamptz', 'real', 'double precision', 'text']).describe('Column data type'),
                 nullable: z.boolean().optional().describe('Whether the column allows NULL. Defaults to NOT NULL when omitted'),
-                default: z.string().nullable().optional().describe('Default value, or null for none. For a date column, a date such as 2026-01-01, or CURRENT_DATE to default to the day each row is inserted')
+                default: z.string().nullable().optional().describe('Default value, or null for none. For a date column, a date such as 2026-01-01, or CURRENT_DATE to default to the day each row is inserted'),
+                primaryKey: z.boolean().optional().describe('Makes this column the primary key of the table. Only one column can be, and it cannot allow null')
             })).min(1).describe('Column definitions for the new table')
         },
         outputSchema: {

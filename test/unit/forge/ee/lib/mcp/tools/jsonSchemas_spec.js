@@ -29,10 +29,17 @@ describe('MCP JSON Schema Tools', function () {
         inject = sinon.stub()
     })
 
-    it('marks every tool read only and says these are not FlowFuse Tables schemas', function () {
+    it('says every tool is about JSON schemas, not FlowFuse Tables schemas', function () {
         for (const tool of tools) {
-            tool.annotations.readOnlyHint.should.be.true()
             tool.description.should.match(/not FlowFuse Tables database schemas/)
+        }
+    })
+
+    it('marks the read tools read only, and only the delete tool destructive', function () {
+        const readTools = ['platform_list_json_schemas', 'platform_get_json_schema', 'platform_validate_json_schema_payload']
+        for (const tool of tools) {
+            tool.annotations.readOnlyHint.should.equal(readTools.includes(tool.name))
+            tool.annotations.destructiveHint.should.equal(tool.name === 'platform_delete_json_schema')
         }
     })
 
@@ -234,6 +241,360 @@ describe('MCP JSON Schema Tools', function () {
             inject.resolves(notEnabled)
             const response = await tool.handler({ teamId: 'team1', schemaId: 's1', version: 'latest', payload: {} }, { inject })
             response.should.equal(notEnabled)
+        })
+    })
+
+    describe('platform_save_json_schema', function () {
+        const tool = getTool('platform_save_json_schema')
+        const document = { type: 'object', properties: { t: { type: 'number' } } }
+        const draft = { ...draftSummary, schema: document, problems: [] }
+        const created = { ...schemaSummary, versions: [draftSummary] }
+        const noDraft = { ...schemaSummary, hasDraft: false, versions: [publishedSummary] }
+
+        it('creates a schema with its draft and returns both', async function () {
+            inject.onCall(0).resolves(reply(200, created))
+            inject.onCall(1).resolves(reply(200, created))
+            inject.onCall(2).resolves(reply(200, draft))
+            const response = await tool.handler({ teamId: 'team1', name: 'temperature', description: 'd', schema: document, notes: 'n' }, { inject })
+            inject.getCall(0).args[0].should.eql({
+                method: 'POST',
+                url: '/api/v1/teams/team1/schemas',
+                payload: { name: 'temperature', description: 'd', schema: document, notes: 'n' }
+            })
+            inject.getCall(1).args[0].should.eql({ method: 'GET', url: '/api/v1/teams/team1/schemas/s1' })
+            inject.getCall(2).args[0].should.eql({ method: 'GET', url: '/api/v1/teams/team1/schemas/s1/draft' })
+            response.json().should.eql({ schema: created, draft })
+            z.object(tool.outputSchema).safeParse(response.json()).success.should.be.true()
+        })
+
+        it('needs a name to create a schema', async function () {
+            const response = formatResponse(await tool.handler({ teamId: 'team1', description: 'd' }, { inject }))
+            inject.called.should.be.false()
+            response.code.should.equal(400)
+            response.content.error.should.match(/name is required/)
+        })
+
+        it('creates the schema in the group with the given id', async function () {
+            inject.onCall(0).resolves(reply(200, created))
+            inject.resolves(reply(200, created))
+            await tool.handler({ teamId: 'team1', name: 'temperature', groupId: 'g1' }, { inject })
+            inject.getCall(0).args[0].should.eql({ method: 'POST', url: '/api/v1/teams/team1/schemas', payload: { name: 'temperature', groupId: 'g1' } })
+            inject.getCalls().some(c => c.args[0].url.includes('/groups')).should.be.false()
+        })
+
+        it('takes a group id, not a group name', function () {
+            should.not.exist(tool.inputSchema.group)
+            tool.inputSchema.groupId.safeParse('Sensor lines').success.should.be.false()
+            tool.inputSchema.groupId.safeParse(null).success.should.be.true()
+        })
+
+        it('returns the API error for a group that is not in the team', async function () {
+            const invalid = reply(400, { code: 'invalid_group', error: 'The schema group does not exist in this team' })
+            inject.onCall(0).resolves(invalid)
+            const response = await tool.handler({ teamId: 'team1', name: 'temperature', groupId: 'g9' }, { inject })
+            inject.calledOnce.should.be.true()
+            response.should.equal(invalid)
+        })
+
+        it('returns the error for a document with an external $ref', async function () {
+            const refused = reply(400, { code: 'external_references_not_supported', error: '$ref can only point inside this schema', path: '/properties/a/$ref' })
+            inject.onCall(0).resolves(refused)
+            const response = await tool.handler({ teamId: 'team1', name: 'temperature', schema: { properties: { a: { $ref: 'https://example.com/a.json' } } } }, { inject })
+            response.should.equal(refused)
+        })
+
+        it('updates the details and puts the schema in no group for null', async function () {
+            inject.onCall(0).resolves(reply(200, schema))
+            inject.onCall(1).resolves(reply(200, schema))
+            inject.resolves(reply(200, schema))
+            await tool.handler({ teamId: 'team1', schemaId: 's1', name: 'renamed', groupId: null }, { inject })
+            inject.getCall(1).args[0].should.eql({ method: 'PUT', url: '/api/v1/teams/team1/schemas/s1', payload: { name: 'renamed', groupId: null } })
+            inject.getCalls().some(c => c.args[0].url.endsWith('/draft') && c.args[0].method !== 'GET').should.be.false()
+        })
+
+        it('saves the existing draft', async function () {
+            inject.onCall(0).resolves(reply(200, schema))
+            inject.onCall(1).resolves(reply(200, draft))
+            inject.onCall(2).resolves(reply(200, schema))
+            inject.onCall(3).resolves(reply(200, draft))
+            const response = await tool.handler({ teamId: 'team1', schemaId: 's1', schema: document }, { inject })
+            inject.getCall(1).args[0].should.eql({ method: 'PUT', url: '/api/v1/teams/team1/schemas/s1/draft', payload: { schema: document } })
+            response.json().should.eql({ schema, draft })
+        })
+
+        it('saves the draft before the details', async function () {
+            inject.onCall(0).resolves(reply(200, schema))
+            inject.onCall(1).resolves(reply(200, draft))
+            inject.onCall(2).resolves(reply(200, schema))
+            inject.onCall(3).resolves(reply(200, schema))
+            inject.onCall(4).resolves(reply(200, draft))
+            await tool.handler({ teamId: 'team1', schemaId: 's1', name: 'renamed', schema: document }, { inject })
+            inject.getCall(1).args[0].should.eql({ method: 'PUT', url: '/api/v1/teams/team1/schemas/s1/draft', payload: { schema: document } })
+            inject.getCall(2).args[0].should.eql({ method: 'PUT', url: '/api/v1/teams/team1/schemas/s1', payload: { name: 'renamed' } })
+        })
+
+        it('leaves the details as they were when the document is refused', async function () {
+            const refused = reply(400, { code: 'external_references_not_supported', error: '$ref can only point inside this schema', path: '/properties/a/$ref' })
+            inject.onCall(0).resolves(reply(200, schema))
+            inject.onCall(1).resolves(refused)
+            const response = await tool.handler({ teamId: 'team1', schemaId: 's1', name: 'renamed', groupId: null, schema: { properties: { a: { $ref: 'https://example.com/a.json' } } } }, { inject })
+            inject.calledTwice.should.be.true()
+            response.should.equal(refused)
+        })
+
+        it('says the draft was saved when the details are refused after it', async function () {
+            inject.onCall(0).resolves(reply(200, schema))
+            inject.onCall(1).resolves(reply(200, draft))
+            inject.onCall(2).resolves(reply(409, { code: 'name_taken', error: 'A schema with this name already exists in the team' }))
+            const response = formatResponse(await tool.handler({ teamId: 'team1', schemaId: 's1', name: 'taken', schema: document }, { inject }))
+            response.code.should.equal(409)
+            response.content.code.should.equal('name_taken')
+            response.content.error.should.equal('The draft was saved, but the name, description and group were not: A schema with this name already exists in the team')
+        })
+
+        it('refuses from when the schema already has a draft', async function () {
+            inject.onCall(0).resolves(reply(200, schema))
+            const response = formatResponse(await tool.handler({ teamId: 'team1', schemaId: 's1', from: '1.0.0', notes: 'n' }, { inject }))
+            inject.calledOnce.should.be.true()
+            response.code.should.equal(409)
+            response.content.error.should.match(/already has a draft.*Discard the draft first/)
+        })
+
+        it('starts a draft from a version with from alone', async function () {
+            inject.onCall(0).resolves(reply(200, noDraft))
+            inject.onCall(1).resolves(reply(200, draft))
+            inject.onCall(2).resolves(reply(200, schema))
+            inject.onCall(3).resolves(reply(200, draft))
+            await tool.handler({ teamId: 'team1', schemaId: 's1', from: '1.0.0' }, { inject })
+            inject.getCall(1).args[0].should.eql({ method: 'POST', url: '/api/v1/teams/team1/schemas/s1/draft', payload: { from: '1.0.0' } })
+        })
+
+        it('refuses from together with schema', async function () {
+            const response = formatResponse(await tool.handler({ teamId: 'team1', schemaId: 's1', from: '1.0.0', schema: document }, { inject }))
+            inject.called.should.be.false()
+            response.code.should.equal(400)
+        })
+
+        it('refuses from when creating a schema', async function () {
+            const response = formatResponse(await tool.handler({ teamId: 'team1', name: 'temperature', from: '1.0.0' }, { inject }))
+            inject.called.should.be.false()
+            response.code.should.equal(400)
+        })
+
+        it('starts a draft from the given version when there is none', async function () {
+            inject.onCall(0).resolves(reply(200, noDraft))
+            inject.onCall(1).resolves(reply(200, draft))
+            inject.onCall(2).resolves(reply(200, schema))
+            inject.onCall(3).resolves(reply(200, draft))
+            await tool.handler({ teamId: 'team1', schemaId: 's1', notes: 'next', from: '1.0.0' }, { inject })
+            inject.getCall(1).args[0].should.eql({ method: 'POST', url: '/api/v1/teams/team1/schemas/s1/draft', payload: { from: '1.0.0', notes: 'next' } })
+        })
+
+        it('returns the error when another draft was started first', async function () {
+            const exists = reply(409, { code: 'draft_exists', error: 'This schema already has a draft' })
+            inject.onCall(0).resolves(reply(200, noDraft))
+            inject.onCall(1).resolves(exists)
+            const response = await tool.handler({ teamId: 'team1', schemaId: 's1', schema: document }, { inject })
+            response.should.equal(exists)
+        })
+
+        it('returns a draft with problems', async function () {
+            const withProblems = { ...draft, problems: [{ path: '/properties/t/type', message: 'must be equal to one of the allowed values' }] }
+            inject.onCall(0).resolves(reply(200, schema))
+            inject.onCall(1).resolves(reply(200, withProblems))
+            inject.onCall(2).resolves(reply(200, schema))
+            inject.onCall(3).resolves(reply(200, withProblems))
+            const response = await tool.handler({ teamId: 'team1', schemaId: 's1', schema: { properties: { t: { type: 'bogus' } } } }, { inject })
+            response.json().draft.problems.should.have.length(1)
+        })
+
+        it('returns an error when there is nothing to save', async function () {
+            const response = formatResponse(await tool.handler({ teamId: 'team1', schemaId: 's1' }, { inject }))
+            inject.called.should.be.false()
+            response.code.should.equal(400)
+        })
+
+        it('returns the 404 for a schema that does not exist', async function () {
+            const notFound = reply(404, { code: 'not_found', error: 'Not Found' })
+            inject.resolves(notFound)
+            const response = await tool.handler({ teamId: 'team1', schemaId: 's9', notes: 'n' }, { inject })
+            inject.calledOnce.should.be.true()
+            response.should.equal(notFound)
+        })
+
+        it('takes the document as an object, not a string', function () {
+            tool.inputSchema.schema.safeParse('{"type":"object"}').success.should.be.false()
+            tool.inputSchema.schema.safeParse({ type: 'object' }).success.should.be.true()
+        })
+    })
+
+    describe('platform_save_json_schema_group', function () {
+        const tool = getTool('platform_save_json_schema_group')
+        const group = { id: 'g1', name: 'Sensors', schemaCount: 0 }
+
+        it('creates a group', async function () {
+            inject.resolves(reply(200, group))
+            const response = await tool.handler({ teamId: 'team1', name: 'Sensors' }, { inject })
+            inject.firstCall.args[0].should.eql({ method: 'POST', url: '/api/v1/teams/team1/schemas/groups', payload: { name: 'Sensors' } })
+            response.json().should.eql({ group })
+            z.object(tool.outputSchema).safeParse(response.json()).success.should.be.true()
+        })
+
+        it('renames a group', async function () {
+            inject.resolves(reply(200, group))
+            await tool.handler({ teamId: 'team1', groupId: 'g1', name: 'Sensors' }, { inject })
+            inject.firstCall.args[0].should.eql({ method: 'PUT', url: '/api/v1/teams/team1/schemas/groups/g1', payload: { name: 'Sensors' } })
+        })
+
+        it('returns the error for a name already used in the team', async function () {
+            const conflict = reply(409, { code: 'name_conflict', error: 'The name is already in use in this team' })
+            inject.resolves(conflict)
+            const response = await tool.handler({ teamId: 'team1', name: 'Sensors' }, { inject })
+            response.should.equal(conflict)
+        })
+    })
+
+    describe('platform_publish_json_schema', function () {
+        const tool = getTool('platform_publish_json_schema')
+
+        it('publishes the draft with the given version and notes', async function () {
+            const version = { ...publishedSummary, schema: { type: 'object' } }
+            inject.resolves(reply(200, version))
+            const response = await tool.handler({ teamId: 'team1', schemaId: 's1', version: '1.0.0', notes: 'first' }, { inject })
+            inject.firstCall.args[0].should.eql({
+                method: 'POST',
+                url: '/api/v1/teams/team1/schemas/s1/draft/publish',
+                payload: { version: '1.0.0', notes: 'first' }
+            })
+            response.json().should.eql({ version })
+            z.object(tool.outputSchema).safeParse(response.json()).success.should.be.true()
+        })
+
+        it('leaves the notes out when not given, so the draft notes are kept', async function () {
+            inject.resolves(reply(200, { ...publishedSummary, schema: {} }))
+            await tool.handler({ teamId: 'team1', schemaId: 's1', version: '1.0.0' }, { inject })
+            inject.firstCall.args[0].payload.should.eql({ version: '1.0.0' })
+        })
+
+        for (const [code, statusCode, error] of [
+            ['invalid_version', 400, 'The version must be a plain major.minor.patch version such as 1.2.0'],
+            ['version_exists', 409, 'Version 1.0.0 already exists'],
+            ['version_not_higher', 409, 'The version must be higher than 1.0.0'],
+            ['schema_has_problems', 400, 'The draft has problems and cannot be published']
+        ]) {
+            it(`returns the ${code} error with the API message`, async function () {
+                inject.resolves(reply(statusCode, { code, error }))
+                const response = formatResponse(await tool.handler({ teamId: 'team1', schemaId: 's1', version: '1.0.0' }, { inject }))
+                response.code.should.equal(statusCode)
+                response.content.should.eql({ code, error })
+            })
+        }
+
+        it('asks for the version in the argument, and never suggests one', function () {
+            tool.inputSchema.version.description.should.match(/x\.y\.z/)
+            tool.inputSchema.version.description.should.match(/ask the user/)
+        })
+    })
+
+    describe('platform_restore_json_schema_version', function () {
+        const tool = getTool('platform_restore_json_schema_version')
+
+        it('restores a deprecated version', async function () {
+            const version = { ...deprecatedSummary, status: 'published', schema: { type: 'object' } }
+            inject.resolves(reply(200, version))
+            const response = await tool.handler({ teamId: 'team1', schemaId: 's1', version: '0.9.0' }, { inject })
+            inject.firstCall.args[0].should.eql({ method: 'POST', url: '/api/v1/teams/team1/schemas/s1/versions/0.9.0/undeprecate' })
+            response.json().should.eql({ version })
+            z.object(tool.outputSchema).safeParse(response.json()).success.should.be.true()
+        })
+
+        it('refuses to restore latest', async function () {
+            const response = formatResponse(await tool.handler({ teamId: 'team1', schemaId: 's1', version: 'latest' }, { inject }))
+            inject.called.should.be.false()
+            response.code.should.equal(400)
+        })
+
+        for (const [code, statusCode, error] of [
+            ['not_deprecated', 409, 'Version 1.0.0 is not deprecated'],
+            ['not_found', 404, 'Version 1.0.0 not found']
+        ]) {
+            it(`returns the ${code} error with the API message`, async function () {
+                inject.resolves(reply(statusCode, { code, error }))
+                const response = formatResponse(await tool.handler({ teamId: 'team1', schemaId: 's1', version: '1.0.0' }, { inject }))
+                response.code.should.equal(statusCode)
+                response.content.should.eql({ code, error })
+            })
+        }
+    })
+
+    describe('platform_delete_json_schema', function () {
+        const tool = getTool('platform_delete_json_schema')
+        const okay = reply(200, { status: 'okay' })
+
+        it('discards the draft', async function () {
+            inject.resolves(okay)
+            const response = await tool.handler({ teamId: 'team1', target: 'draft', schemaId: 's1' }, { inject })
+            inject.firstCall.args[0].should.eql({ method: 'DELETE', url: '/api/v1/teams/team1/schemas/s1/draft' })
+            response.should.equal(okay)
+        })
+
+        it('deprecates a version', async function () {
+            inject.resolves(reply(200, { ...publishedSummary, status: 'deprecated', schema: {} }))
+            await tool.handler({ teamId: 'team1', target: 'version', schemaId: 's1', version: '1.0.0' }, { inject })
+            inject.firstCall.args[0].should.eql({ method: 'POST', url: '/api/v1/teams/team1/schemas/s1/versions/1.0.0/deprecate' })
+        })
+
+        it('refuses to deprecate latest', async function () {
+            const response = formatResponse(await tool.handler({ teamId: 'team1', target: 'version', schemaId: 's1', version: 'latest' }, { inject }))
+            inject.called.should.be.false()
+            response.code.should.equal(400)
+        })
+
+        it('deletes a schema', async function () {
+            inject.resolves(okay)
+            await tool.handler({ teamId: 'team1', target: 'schema', schemaId: 's1' }, { inject })
+            inject.firstCall.args[0].should.eql({ method: 'DELETE', url: '/api/v1/teams/team1/schemas/s1' })
+        })
+
+        it('deletes a group', async function () {
+            inject.resolves(okay)
+            await tool.handler({ teamId: 'team1', target: 'group', groupId: 'g1' }, { inject })
+            inject.firstCall.args[0].should.eql({ method: 'DELETE', url: '/api/v1/teams/team1/schemas/groups/g1' })
+        })
+
+        for (const [args, missing] of [
+            [{ target: 'draft' }, 'schemaId'],
+            [{ target: 'version', version: '1.0.0' }, 'schemaId'],
+            [{ target: 'version', schemaId: 's1' }, 'version'],
+            [{ target: 'schema' }, 'schemaId'],
+            [{ target: 'group', schemaId: 's1' }, 'groupId']
+        ]) {
+            it(`names ${missing} when it is missing for target ${args.target}`, async function () {
+                const response = formatResponse(await tool.handler({ teamId: 'team1', ...args }, { inject }))
+                inject.called.should.be.false()
+                response.code.should.equal(400)
+                response.content.error.should.equal(`${missing} is required when target is ${args.target}`)
+            })
+        }
+
+        for (const [args, extra] of [
+            [{ target: 'schema', schemaId: 's1', version: '1.0.0' }, 'version'],
+            [{ target: 'schema', schemaId: 's1', groupId: 'g1' }, 'groupId'],
+            [{ target: 'draft', schemaId: 's1', version: '1.0.0' }, 'version'],
+            [{ target: 'version', schemaId: 's1', version: '1.0.0', groupId: 'g1' }, 'groupId'],
+            [{ target: 'group', groupId: 'g1', schemaId: 's1' }, 'schemaId']
+        ]) {
+            it(`refuses ${extra} for target ${args.target} rather than ignore it`, async function () {
+                const response = formatResponse(await tool.handler({ teamId: 'team1', ...args }, { inject }))
+                inject.called.should.be.false()
+                response.code.should.equal(400)
+                response.content.error.should.equal(`${extra} does not apply when target is ${args.target}`)
+            })
+        }
+
+        it('says which targets cannot be restored', function () {
+            tool.description.should.match(/can be restored/)
+            tool.description.should.match(/A discarded draft and a deleted schema or group cannot be restored/)
         })
     })
 })

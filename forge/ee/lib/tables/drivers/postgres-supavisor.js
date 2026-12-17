@@ -250,30 +250,7 @@ module.exports = {
                     const schemaRes = await teamClient.query('SELECT "schemaname" FROM "pg_catalog"."pg_tables" WHERE "tablename" = $1 AND "schemaname" != \'pg_catalog\' AND "schemaname" != \'information_schema\' LIMIT 1', [tableName])
                     resolvedSchema = schemaRes.rows[0]?.schemaname
                 }
-                let query = 'SELECT column_name, udt_name, is_nullable, column_default, character_maximum_length, is_generated FROM information_schema.columns WHERE table_name = $1'
-                const params = [tableName]
-                if (resolvedSchema) {
-                    query += ' AND table_schema = $2'
-                    params.push(resolvedSchema)
-                }
-                const res = await teamClient.query(query, params)
-                if (res.rows && res.rows.length > 0) {
-                    return res.rows.map(row => {
-                        const col = {
-                            name: row.column_name,
-                            type: row.udt_name,
-                            nullable: row.is_nullable === 'YES',
-                            default: row.column_default,
-                            generated: row.is_generated === 'ALWAYS'
-                        }
-                        if (row.character_maximum_length) {
-                            col.maxLength = row.character_maximum_length
-                        }
-                        return col
-                    })
-                } else {
-                    return null
-                }
+                return await libPg.getTableColumns(teamClient, { schema: resolvedSchema, tableName })
             } finally {
                 teamClient.end()
             }
@@ -309,7 +286,7 @@ module.exports = {
                 throw err
             }
             // a mistake in the request, which the route reports as it is
-            if (err.statusCode === 400) {
+            if (err.statusCode === 400 || err.statusCode === 404) {
                 throw err
             }
             console.error('Error retrieving table:', err)
