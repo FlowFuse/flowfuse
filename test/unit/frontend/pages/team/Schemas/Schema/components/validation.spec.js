@@ -123,6 +123,41 @@ describe('validation rows', () => {
         expect(typeLabel({ type: ['string', 'null'] })).toBe('string | null')
         expect(typeLabel({ type: 'array', items: { type: 'string' } })).toBe('array of string')
         expect(typeLabel({ anyOf: [{}, {}, {}] })).toBe('anyOf (3)')
+        expect(typeLabel({ enum: ['idle', 'fault'] })).toBe('enum')
+    })
+
+    test('lists a field that an allOf, anyOf, oneOf, then or else branch declares as a field, not as one outside the schema', () => {
+        const schema = {
+            type: 'object',
+            properties: { status: { enum: ['idle', 'fault'] } },
+            allOf: [{ properties: { code: { type: 'integer', minimum: 1 } } }],
+            if: { required: ['status'] },
+            then: { properties: { reason: { type: 'string' } } },
+            unevaluatedProperties: false
+        }
+        expect(rowsFor(schema, { status: 'idle', code: 3, reason: 'x' }).map(row => [row.path, row.type, row.result, row.message])).toEqual([
+            ['/status', 'enum', 'pass', 'Passes'],
+            ['/code', 'integer', 'pass', 'Passes'],
+            ['/reason', 'string', 'pass', 'Passes']
+        ])
+        expect(summary(rowsFor(schema, { status: 'idle', code: 0 }))).toEqual([
+            ['/status', 'pass', 'Passes'],
+            ['/code', 'fail', 'must be >= 1']
+        ])
+    })
+
+    test('lists the fields of an object that only has them in allOf, missing ones too', () => {
+        const schema = { type: 'object', allOf: [{ properties: { id: { type: 'string' } } }, { properties: { count: { type: 'integer' } } }] }
+        expect(rowsFor(schema, { id: 'a' }).map(row => [row.path, row.type, row.result])).toEqual([
+            ['/id', 'string', 'pass'],
+            ['/count', 'integer', 'optional']
+        ])
+    })
+
+    test('gives a field that branches declare differently the type of the branch its value fits', () => {
+        const schema = { type: 'object', oneOf: [{ properties: { value: { type: 'number' } } }, { properties: { value: { type: 'string' } } }] }
+        expect(rowsFor(schema, { value: 'x' }).map(row => [row.path, row.type])).toEqual([['/value', 'string']])
+        expect(rowsFor(schema, { value: 2 }).map(row => [row.path, row.type])).toEqual([['/value', 'number']])
     })
 })
 
@@ -186,7 +221,49 @@ describe('example from the schema', () => {
             type: 'object',
             properties: Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`p${index}`, { $ref: `#/$defs/d${index}` }]))
         },
-        'fields next to oneOf branches': { properties: { id: { type: 'string' } }, required: ['id'], oneOf: [{ properties: { kind: { const: 'a' } }, required: ['kind'] }, { properties: { kind: { const: 'b' } } }] }
+        'fields next to oneOf branches': { properties: { id: { type: 'string' } }, required: ['id'], oneOf: [{ properties: { kind: { const: 'a' } }, required: ['kind'] }, { properties: { kind: { const: 'b' } } }] },
+        'more formats': {
+            type: 'object',
+            properties: Object.fromEntries(['duration', 'ipv6', 'uri-reference', 'url', 'iso-date-time', 'iso-time', 'regex', 'json-pointer', 'json-pointer-uri-fragment', 'relative-json-pointer', 'byte'].map(format => [format, { type: 'string', format }]))
+        },
+        'tuples with prefixItems': { type: 'object', properties: { zones: { type: 'array', prefixItems: [{ type: 'number', minimum: 150 }, { type: 'string' }], items: false, minItems: 2 }, trace: { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: { type: 'number' }, minItems: 3 } } },
+        contains: { type: 'array', items: { type: 'string' }, contains: { pattern: '^ALARM' }, minContains: 1, maxContains: 2 },
+        patternProperties: { type: 'object', patternProperties: { '^c_[a-z]+$': { type: 'integer' } }, additionalProperties: false, minProperties: 1 },
+        'steps with multipleOf': { type: 'object', properties: { whole: { type: 'integer', minimum: 1, multipleOf: 5 }, decimal: { type: 'number', minimum: 0.3, multipleOf: 0.25 }, tenths: { type: 'number', exclusiveMinimum: 0, multipleOf: 0.1 } } },
+        'steps with more decimals': { type: 'object', properties: { large: { type: 'number', minimum: 12.5, multipleOf: 12.5 }, small: { type: 'number', minimum: 0.375, multipleOf: 0.375 }, below: { type: 'integer', maximum: -7, multipleOf: 5 } } },
+        'steps under an exclusive maximum': { type: 'object', properties: { tenths: { type: 'number', minimum: 0.5, exclusiveMaximum: 1, multipleOf: 0.1 }, fifths: { type: 'number', minimum: 0.2, exclusiveMaximum: 1, multipleOf: 0.2 }, between: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 0.5, multipleOf: 0.1 } } },
+        'contains looser than items': { type: 'array', items: { type: 'integer', minimum: 12.5 }, contains: { minimum: 1 }, uniqueItems: true },
+        'formats with lengths': { type: 'object', properties: { pattern: { type: 'string', format: 'regex', minLength: 6 }, short: { type: 'string', format: 'date', maxLength: 10 } } },
+        'a branch const over listed examples': { type: 'object', properties: { unit: { type: 'string', examples: ['degF'] }, level: { type: 'integer', default: 1 } }, allOf: [{ properties: { unit: { const: 'Cel' }, level: { minimum: 5 } } }] },
+        'close exclusive bounds': { type: 'object', properties: { both: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 0.5 }, mixed: { type: 'number', exclusiveMinimum: 2, maximum: 2.5 } } },
+        'unique items': {
+            type: 'object',
+            properties: {
+                words: { type: 'array', items: { type: 'string' }, uniqueItems: true, minItems: 3 },
+                options: { type: 'array', items: { enum: ['a', 'b', 'c'] }, uniqueItems: true, minItems: 2 },
+                steps: { type: 'array', items: { type: 'integer', minimum: 1, multipleOf: 2 }, uniqueItems: true, minItems: 3 },
+                tenths: { type: 'array', items: { type: 'number', minimum: 0.1, multipleOf: 0.1 }, uniqueItems: true, minItems: 3 }
+            }
+        },
+        'unique items with contains': { type: 'array', items: { type: 'string' }, contains: { pattern: '^ALARM' }, uniqueItems: true, minItems: 2 },
+        'branches narrowing listed fields': {
+            type: 'object',
+            properties: { status: { enum: ['fault', 'idle'] }, reason: { type: 'string' }, code: { type: 'integer' } },
+            if: { properties: { status: { const: 'fault' } }, required: ['status'] },
+            then: { properties: { reason: { minLength: 1 } }, required: ['reason'] },
+            else: { properties: { code: { minimum: 10 } } },
+            allOf: [{ properties: { code: { maximum: 99 } } }]
+        },
+        'if, then and else': {
+            type: 'object',
+            properties: { status: { enum: ['idle', 'fault'] } },
+            required: ['status'],
+            allOf: [{ properties: { code: { type: 'integer', minimum: 1 } } }],
+            if: { properties: { status: { const: 'fault' } }, required: ['status'] },
+            then: { required: ['code'] },
+            else: { not: { required: ['code'] } },
+            unevaluatedProperties: false
+        }
     }
 
     for (const [name, schema] of Object.entries(FIXTURES)) {
@@ -199,6 +276,38 @@ describe('example from the schema', () => {
     test('fills the fields listed next to a oneOf or anyOf, and the first branch', () => {
         expect(exampleFromSchema(FIXTURES['fields next to anyOf'])).toEqual({ id: 'text', kind: 'text' })
         expect(exampleFromSchema(FIXTURES['fields next to oneOf branches'])).toEqual({ id: 'text', kind: 'a' })
+    })
+
+    test('fills tuples, contains and patternProperties', () => {
+        expect(exampleFromSchema(FIXTURES['tuples with prefixItems'])).toEqual({ zones: [150, 'text'], trace: ['text', 0, 0] })
+        expect(exampleFromSchema(FIXTURES.contains)).toEqual(['ALARM'])
+        expect(exampleFromSchema(FIXTURES.patternProperties)).toEqual({ c_a: 0 })
+    })
+
+    test('keeps numbers to multipleOf and between close exclusive bounds', () => {
+        expect(exampleFromSchema(FIXTURES['steps with multipleOf'])).toEqual({ whole: 5, decimal: 0.5, tenths: 1 })
+        expect(exampleFromSchema(FIXTURES['close exclusive bounds'])).toEqual({ both: 0.25, mixed: 2.25 })
+        expect(exampleFromSchema(FIXTURES['steps with more decimals'])).toEqual({ large: 12.5, small: 0.375, below: -10 })
+        expect(exampleFromSchema(FIXTURES['steps under an exclusive maximum'])).toEqual({ tenths: 0.5, fifths: 0.2, between: 0.4 })
+    })
+
+    test('makes unique items different from each other', () => {
+        expect(exampleFromSchema(FIXTURES['unique items'])).toEqual({ words: ['text', 'text2', 'text3'], options: ['a', 'b'], steps: [2, 4, 6], tenths: [0.1, 0.2, 0.4] })
+        expect(exampleFromSchema(FIXTURES['unique items with contains'])).toEqual(['ALARM', 'text'])
+        expect(exampleFromSchema(FIXTURES['contains looser than items'])).toEqual([13])
+    })
+
+    test('fills the branch of a simple if that applies, and leaves out the fields it forbids', () => {
+        expect(exampleFromSchema(FIXTURES['if, then and else'])).toEqual({ status: 'idle' })
+        const fault = { ...FIXTURES['if, then and else'], properties: { status: { const: 'fault' } } }
+        expect(exampleFromSchema(fault)).toEqual({ status: 'fault', code: 1 })
+    })
+
+    test('fills a field a branch narrows over the one the schema lists', () => {
+        expect(exampleFromSchema(FIXTURES['branches narrowing listed fields'])).toEqual({ status: 'fault', reason: 'text', code: 0 })
+        const idle = { ...FIXTURES['branches narrowing listed fields'], properties: { ...FIXTURES['branches narrowing listed fields'].properties, status: { const: 'idle' } } }
+        expect(exampleFromSchema(idle)).toEqual({ status: 'idle', reason: 'text', code: 10 })
+        expect(exampleFromSchema(FIXTURES['a branch const over listed examples'])).toEqual({ unit: 'Cel', level: 5 })
     })
 
     test('fills a $ref with an example of what it points to', () => {
