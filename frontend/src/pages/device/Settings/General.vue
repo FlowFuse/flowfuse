@@ -230,11 +230,8 @@ export default {
                 nodeRedVersion: ''
             },
             availableNrVersions: [
-                '3.1.15',
-                '4.0.9',
-                '4.1.10',
-                '4.1.11'
-
+                '4.1.19',
+                '5.0.11'
             ]
         }
     },
