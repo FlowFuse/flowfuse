@@ -65,6 +65,22 @@
         <label>{{ AuditEvents[entry.event] }}</label>
         <span v-if="!error">AI agents can no longer deploy flow changes on this team.</span>
     </template>
+    <template v-else-if="entry.event === 'team.ai.enabled'">
+        <label>{{ AuditEvents[entry.event] }}</label>
+        <span v-if="!error">FlowFuse Expert, inline code completions and snapshot description generation are now available on this team.</span>
+    </template>
+    <template v-else-if="entry.event === 'team.ai.disabled'">
+        <label>{{ AuditEvents[entry.event] }}</label>
+        <span v-if="!error">FlowFuse Expert, inline code completions and snapshot description generation are no longer available on this team.</span>
+    </template>
+    <template v-else-if="entry.event === 'team.mcp-third-party.enabled'">
+        <label>{{ AuditEvents[entry.event] }}</label>
+        <span v-if="!error">Third-party AI agents can now connect to this team over MCP.</span>
+    </template>
+    <template v-else-if="entry.event === 'team.mcp-third-party.disabled'">
+        <label>{{ AuditEvents[entry.event] }}</label>
+        <span v-if="!error">Third-party AI agents can no longer connect to this team over MCP.</span>
+    </template>
 
     <!-- Team Type Events -->
     <template v-else-if="entry.event === 'team.type.changed'">
