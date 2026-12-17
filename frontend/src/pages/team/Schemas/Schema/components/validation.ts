@@ -261,14 +261,27 @@ function sampleNumber (schema: Schema, integer: boolean): number {
     if (integer) value = Math.ceil(value)
     if (typeof schema.multipleOf === 'number' && schema.multipleOf > 0) {
         const step = schema.multipleOf
-        let steps = Math.ceil(value / step - 1e-9)
-        // Rounding up passes a maximum below the minimum's default of 0, so the value rounds down to it instead
-        if (typeof maximum === 'number' && steps * step > maximum) {
-            steps = Math.floor(maximum / step + 1e-9)
-        }
-        value = withoutFloatError(steps * step, step)
+        // The first multiple at or above the value, or the next one for an exclusive minimum. When neither fits under
+        // the upper bound, such as a negative maximum below the default of 0, the last multiple at or below it
+        const above = Math.ceil(value / step - 1e-9)
+        const below = typeof upper === 'number' ? Math.floor(upper / step + 1e-9) : above
+        const tries = Array.from({ length: 10 }, (_, index) => index)
+        const multiples = [...tries.map(index => above + index), ...tries.map(index => below - index)].map(steps => withoutFloatError(steps * step, step))
+        value = multiples.find(candidate => withinBounds(schema, candidate) && isMultipleOf(candidate, step)) ?? multiples[0]
     }
     return value
+}
+
+// As the backend checks it: the quotient has to be a whole number, which some decimal multiples miss, such as 0.3 / 0.1
+function isMultipleOf (value: number, step: number): boolean {
+    return Number.isInteger(value / step)
+}
+
+function withinBounds (schema: Schema, value: number): boolean {
+    return !(typeof schema.minimum === 'number' && value < schema.minimum) &&
+        !(typeof schema.exclusiveMinimum === 'number' && value <= schema.exclusiveMinimum) &&
+        !(typeof schema.maximum === 'number' && value > schema.maximum) &&
+        !(typeof schema.exclusiveMaximum === 'number' && value >= schema.exclusiveMaximum)
 }
 
 // Without the binary rounding errors of decimal steps, such as 0.30000000000000004 for 3 × 0.1:
@@ -312,6 +325,23 @@ function withReferences (schema: Schema, context: Context): Schema {
 function mergeOver (target: Schema, own: Schema): Schema {
     const properties = isObject(target.properties) || isObject(own.properties) ? { properties: { ...target.properties, ...own.properties } } : {}
     return { ...target, ...own, ...properties }
+}
+
+const LOWER_BOUNDS = ['minimum', 'exclusiveMinimum', 'minLength', 'minItems']
+const UPPER_BOUNDS = ['maximum', 'exclusiveMaximum', 'maxLength', 'maxItems']
+
+// A schema the value has to match as well as the base, such as `contains` over `items`: the narrower one wins, and of
+// two bounds the stricter one
+function narrowedBy (base: Schema, narrower: Schema): Schema {
+    const merged = mergeOver(base, narrower)
+    for (const [keywords, stricter] of [[LOWER_BOUNDS, Math.max], [UPPER_BOUNDS, Math.min]] as const) {
+        for (const keyword of keywords) {
+            if (typeof base[keyword] === 'number' && typeof narrower[keyword] === 'number') {
+                merged[keyword] = stricter(base[keyword], narrower[keyword])
+            }
+        }
+    }
+    return merged
 }
 
 interface Context {
@@ -397,13 +427,25 @@ function sampleSchema (schema: Schema, context: Context): unknown {
     return withConditional(schema, value, context)
 }
 
-// A branch's field often only narrows one the schema lists, such as a `minLength` for a string, so it is filled in over it
+// A branch's field often only narrows one the schema lists, such as a `minLength` for a string, so it is filled in
+// over it. The listed field's `examples` and `default` are left out, as the branch may not allow them
 function overListed (schema: Schema, branch: Schema): Schema {
     const listed = schema.properties
     if (!isObject(listed) || !isObject(branch) || !isObject(branch.properties)) {
         return branch
     }
-    const properties = Object.fromEntries(Object.entries(branch.properties).map(([name, child]) => [name, isObject(listed[name]) ? mergeOver(listed[name], child) : child]))
+    const properties = Object.fromEntries(Object.entries(branch.properties).map(([name, child]) => {
+        if (!isObject(listed[name])) {
+            return [name, child]
+        }
+        const narrowed = narrowedBy(listed[name], child)
+        for (const keyword of ['examples', 'default']) {
+            if (!Object.hasOwn(child, keyword)) {
+                delete narrowed[keyword]
+            }
+        }
+        return [name, narrowed]
+    }))
     return { ...branch, properties }
 }
 
@@ -510,7 +552,7 @@ function sampleArray (schema: Schema, context: Context): unknown[] {
     const rest = itemsAfterPrefix(schema)
     if (isObject(schema.contains)) {
         // `contains` often only narrows the items, such as a pattern for strings, so it is filled in over them
-        const matching = sample(rest ? mergeOver(rest, schema.contains as Schema) : schema.contains as Schema, context)
+        const matching = sample(rest ? narrowedBy(rest, schema.contains as Schema) : schema.contains as Schema, context)
         if (matching !== undefined) {
             value.push(matching)
         }
@@ -552,7 +594,8 @@ function distinctItems (schema: Schema, first: unknown, count: number): unknown[
     }
     if (typeof first === 'number') {
         const step = typeof schema.multipleOf === 'number' ? schema.multipleOf : 1
-        return Array.from({ length: count }, (_, index) => withoutFloatError(first + index * step, first, step))
+        const values = Array.from({ length: count * 10 }, (_, index) => withoutFloatError(first + index * step, first, step))
+        return values.filter(value => typeof schema.multipleOf !== 'number' || isMultipleOf(value, step)).slice(0, count)
     }
     return [first]
 }
@@ -578,11 +621,13 @@ function sampleOwnType (schema: Schema, context: Context): unknown {
     case 'array':
         return nested(context, () => sampleArray(schema, context))
     case 'string': {
-        if (typeof schema.format === 'string' && SAMPLE_FORMATS[schema.format]) return SAMPLE_FORMATS[schema.format]
+        const minLength = typeof schema.minLength === 'number' ? Math.max(0, schema.minLength) : 0
+        const formatted = typeof schema.format === 'string' ? SAMPLE_FORMATS[schema.format] : undefined
+        // A format's sample of the wrong length can't be padded, so the plain text below is the closer guess
+        if (formatted && formatted.length >= minLength && !(typeof schema.maxLength === 'number' && formatted.length > schema.maxLength)) return formatted
         const matching = typeof schema.pattern === 'string' ? sampleForPattern(schema.pattern) : undefined
         if (matching !== undefined) return given(matching, context)
         const text = 'text'
-        const minLength = typeof schema.minLength === 'number' ? Math.max(0, schema.minLength) : 0
         if (minLength > context.sizeLeft) return undefined
         context.sizeLeft -= minLength
         return text.padEnd(minLength, 'x').slice(0, typeof schema.maxLength === 'number' ? Math.max(schema.maxLength, minLength) : undefined)

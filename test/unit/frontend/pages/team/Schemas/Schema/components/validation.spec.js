@@ -231,13 +231,18 @@ describe('example from the schema', () => {
         patternProperties: { type: 'object', patternProperties: { '^c_[a-z]+$': { type: 'integer' } }, additionalProperties: false, minProperties: 1 },
         'steps with multipleOf': { type: 'object', properties: { whole: { type: 'integer', minimum: 1, multipleOf: 5 }, decimal: { type: 'number', minimum: 0.3, multipleOf: 0.25 }, tenths: { type: 'number', exclusiveMinimum: 0, multipleOf: 0.1 } } },
         'steps with more decimals': { type: 'object', properties: { large: { type: 'number', minimum: 12.5, multipleOf: 12.5 }, small: { type: 'number', minimum: 0.375, multipleOf: 0.375 }, below: { type: 'integer', maximum: -7, multipleOf: 5 } } },
+        'steps under an exclusive maximum': { type: 'object', properties: { tenths: { type: 'number', minimum: 0.5, exclusiveMaximum: 1, multipleOf: 0.1 }, fifths: { type: 'number', minimum: 0.2, exclusiveMaximum: 1, multipleOf: 0.2 }, between: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 0.5, multipleOf: 0.1 } } },
+        'contains looser than items': { type: 'array', items: { type: 'integer', minimum: 12.5 }, contains: { minimum: 1 }, uniqueItems: true },
+        'formats with lengths': { type: 'object', properties: { pattern: { type: 'string', format: 'regex', minLength: 6 }, short: { type: 'string', format: 'date', maxLength: 10 } } },
+        'a branch const over listed examples': { type: 'object', properties: { unit: { type: 'string', examples: ['degF'] }, level: { type: 'integer', default: 1 } }, allOf: [{ properties: { unit: { const: 'Cel' }, level: { minimum: 5 } } }] },
         'close exclusive bounds': { type: 'object', properties: { both: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 0.5 }, mixed: { type: 'number', exclusiveMinimum: 2, maximum: 2.5 } } },
         'unique items': {
             type: 'object',
             properties: {
                 words: { type: 'array', items: { type: 'string' }, uniqueItems: true, minItems: 3 },
                 options: { type: 'array', items: { enum: ['a', 'b', 'c'] }, uniqueItems: true, minItems: 2 },
-                steps: { type: 'array', items: { type: 'integer', minimum: 1, multipleOf: 2 }, uniqueItems: true, minItems: 3 }
+                steps: { type: 'array', items: { type: 'integer', minimum: 1, multipleOf: 2 }, uniqueItems: true, minItems: 3 },
+                tenths: { type: 'array', items: { type: 'number', minimum: 0.1, multipleOf: 0.1 }, uniqueItems: true, minItems: 3 }
             }
         },
         'unique items with contains': { type: 'array', items: { type: 'string' }, contains: { pattern: '^ALARM' }, uniqueItems: true, minItems: 2 },
@@ -283,11 +288,13 @@ describe('example from the schema', () => {
         expect(exampleFromSchema(FIXTURES['steps with multipleOf'])).toEqual({ whole: 5, decimal: 0.5, tenths: 1 })
         expect(exampleFromSchema(FIXTURES['close exclusive bounds'])).toEqual({ both: 0.25, mixed: 2.25 })
         expect(exampleFromSchema(FIXTURES['steps with more decimals'])).toEqual({ large: 12.5, small: 0.375, below: -10 })
+        expect(exampleFromSchema(FIXTURES['steps under an exclusive maximum'])).toEqual({ tenths: 0.5, fifths: 0.2, between: 0.4 })
     })
 
     test('makes unique items different from each other', () => {
-        expect(exampleFromSchema(FIXTURES['unique items'])).toEqual({ words: ['text', 'text2', 'text3'], options: ['a', 'b'], steps: [2, 4, 6] })
+        expect(exampleFromSchema(FIXTURES['unique items'])).toEqual({ words: ['text', 'text2', 'text3'], options: ['a', 'b'], steps: [2, 4, 6], tenths: [0.1, 0.2, 0.4] })
         expect(exampleFromSchema(FIXTURES['unique items with contains'])).toEqual(['ALARM', 'text'])
+        expect(exampleFromSchema(FIXTURES['contains looser than items'])).toEqual([13])
     })
 
     test('fills the branch of a simple if that applies, and leaves out the fields it forbids', () => {
@@ -300,6 +307,7 @@ describe('example from the schema', () => {
         expect(exampleFromSchema(FIXTURES['branches narrowing listed fields'])).toEqual({ status: 'fault', reason: 'text', code: 0 })
         const idle = { ...FIXTURES['branches narrowing listed fields'], properties: { ...FIXTURES['branches narrowing listed fields'].properties, status: { const: 'idle' } } }
         expect(exampleFromSchema(idle)).toEqual({ status: 'idle', reason: 'text', code: 10 })
+        expect(exampleFromSchema(FIXTURES['a branch const over listed examples'])).toEqual({ unit: 'Cel', level: 5 })
     })
 
     test('fills a $ref with an example of what it points to', () => {
