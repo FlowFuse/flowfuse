@@ -79,11 +79,30 @@ This covers many options to customize the Node-RED editor. This includes:
 
  - Disabling the editor entirely
  - Modifying the paths the editor and dashboard are served on
+ - Setting the header the dashboard reads the client IP from
  - Choosing which code editor to use in your Node-RED nodes
  - Setting a custom title for the editor
  - Choosing a light or dark theme for the editor
  - Controlling the runtime timezone
  - Controlling the use of node modules in function nodes
+
+### Dashboard Client IP Header
+
+Lets Dashboard see each visitor's real IP address (`msg._client.socketIp`) when
+your instance is behind a reverse proxy. Without it, Dashboard sees the proxy's
+address instead.
+
+Enter the request header your proxy puts the visitor's IP in, for example
+`x-real-ip`. Leave it empty if you're not sure. Requires a stack with launcher
+3.4 or later, FlowFuse Dashboard 1.41.0 or later, and a restart of the
+instance. See the
+[Dashboard docs](https://dashboard.flowfuse.com/user/settings.html#clientipheader).
+
+Use the header your front-most proxy sets, and only one it always sets itself,
+otherwise visitors can fake their IP by sending it. With more than one proxy,
+`x-real-ip` from an inner proxy holds the outer proxy's address, not the
+visitor's. Dashboard reads the first entry of `x-forwarded-for`, so only use it
+if your front-most proxy replaces that header rather than appending to it.
 
 ## Security
 

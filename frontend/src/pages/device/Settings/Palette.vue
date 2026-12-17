@@ -1,7 +1,7 @@
 <template>
     <FeatureUnavailable
-        v-if="device?.agentType === 'lite'"
-        message="The Lite Remote Agent does not currently support this feature"
+        v-if="isLiteAgent && !isLiteAgentVersionSupported"
+        message="This feature requires Lite Remote Agent v4.1.0 or later"
         :only-custom-message="true"
     />
     <div v-else-if="device.ownerType == 'application'" data-el="device-palette">
@@ -63,7 +63,9 @@
 </template>
 
 <script>
+
 import { PlusSmallIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import semver from 'semver'
 
 import deviceApi from '../../../api/devices.js'
 import FormHeading from '../../../components/FormHeading.vue'
@@ -110,6 +112,12 @@ export default {
         }
     },
     computed: {
+        isLiteAgent () {
+            return this.device?.agentType === 'lite'
+        },
+        isLiteAgentVersionSupported () {
+            return this.device.agentVersion && semver.gte(this.device.agentVersion, '4.1.0')
+        },
         defaultEnabled () {
             return this.urls.includes(this.defaultCatalogue)
         },

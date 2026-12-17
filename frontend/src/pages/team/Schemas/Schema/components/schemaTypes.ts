@@ -48,7 +48,10 @@ export function typeLabel (schema: Schema): string {
             return 'object'
         }
         const combinator = COMBINATORS.find(keyword => Array.isArray(schema[keyword]))
-        return combinator ? `${combinator} (${(schema[combinator] as unknown[]).length})` : 'any'
+        if (combinator) {
+            return `${combinator} (${(schema[combinator] as unknown[]).length})`
+        }
+        return Array.isArray(schema.enum) ? 'enum' : 'any'
     }
     return types.map(type => {
         if (type === 'array' && isObject(schema.items) && (schema.items.type || typeof schema.items.$ref === 'string')) {

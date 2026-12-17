@@ -759,8 +759,9 @@ module.exports = async function (app) {
                     reply.code(400).send({ code: 'invalid_snapshot', error: 'A device that is not assigned to an application can only target a snapshot of its own instance' })
                     return
                 }
-                if (device.agentType === 'lite') {
-                    reply.code(400).send({ code: 'invalid_request', error: 'The Lite Remote Agent does not support deploying snapshots' })
+                // Lite Remote Agent v4.1.0 added support for snapshots, so we need to check the agent version before allowing a snapshot to be deployed.
+                if (device.agentType === 'lite' && !(device.agentVersion && SemVer.gte(device.agentVersion, '4.1.0'))) {
+                    reply.code(400).send({ code: 'invalid_request', error: 'Deploying snapshots to the Lite Remote Agent requires v4.1.0 or later' })
                     return
                 }
                 // Older agents ignore the forced update sent to a device in developer
