@@ -292,6 +292,14 @@ describe('Team Schemas page', () => {
             expect(mountPage({ teamId: 'team-1', enabled: false }).schemas.loadList).not.toHaveBeenCalled()
         })
 
+        test('loads the list when the feature turns on after the team is known', async () => {
+            const { schemas } = mountPage({ teamId: 'team-1', enabled: false })
+            expect(schemas.loadList).not.toHaveBeenCalled()
+            useAccountSettingsStore().featuresCheck = { isJsonSchemasFeatureEnabled: true }
+            await flushPromises()
+            expect(schemas.loadList).toHaveBeenCalledTimes(1)
+        })
+
         test('shows nothing but the header while the list is loading', () => {
             const { page } = mountPage({ teamId: 'team-1' })
             expect(page.find('[data-el="schemas-table"]').exists()).toBe(false)
