@@ -2168,6 +2168,7 @@ describe('Project API', function () {
                 {
                     httpAdminRoot: '/test-red',
                     dashboardUI: '/test-dash',
+                    dashboardClientIpHeader: 'x-real-ip',
                     env: [
                         { name: 'src_only', value: 'src value' }, // this should be copied to target
                         { name: 'in_both', value: 'src common' } // this should be superseded by existing env var in target
@@ -2250,6 +2251,7 @@ describe('Project API', function () {
             runtimeSettings.should.not.have.property('_credentialSecret')
             runtimeSettings.settings.should.have.property('httpAdminRoot', '/test-red')
             runtimeSettings.settings.should.have.property('dashboardUI', '/test-dash')
+            runtimeSettings.settings.should.have.property('dashboardClientIpHeader', 'x-real-ip')
             runtimeSettings.should.have.property('env')
             runtimeSettings.env.should.have.property('src_only', 'src value') // key only copied
             runtimeSettings.env.should.have.property('trg_only', 'trg value') // original value kept

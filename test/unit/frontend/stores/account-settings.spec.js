@@ -87,13 +87,13 @@ describe('account-settings store', () => {
 
         describe('loadPosthogFlags', () => {
             it('stores the flag values PostHog reports', () => {
-                const onFeatureFlags = vi.fn((onFlags) => onFlags(['JSON_SCHEMAS'], { JSON_SCHEMAS: true }))
+                const onFeatureFlags = vi.fn((onFlags) => onFlags(['EXAMPLE_FLAG'], { EXAMPLE_FLAG: true }))
                 window.posthog = { onFeatureFlags }
 
                 const store = useAccountSettingsStore()
                 store.loadPosthogFlags()
 
-                expect(store.posthogFlags).toEqual({ JSON_SCHEMAS: true })
+                expect(store.posthogFlags).toEqual({ EXAMPLE_FLAG: true })
             })
 
             it('does not throw when PostHog is unavailable', () => {

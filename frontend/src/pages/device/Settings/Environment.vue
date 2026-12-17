@@ -1,7 +1,7 @@
 <template>
     <FeatureUnavailable
-        v-if="device?.agentType === 'lite'"
-        message="The Lite Remote Agent does not currently support this feature"
+        v-if="isLiteAgent"
+        message="This Lite Remote Agent does not currently support this feature"
         :only-custom-message="true"
     />
     <form v-else class="space-y-6 overflow-auto flex flex-col flex-1">
@@ -126,6 +126,9 @@ export default {
         },
         applicationContext () {
             return this.device.application ? { application: this.device.application } : {}
+        },
+        isLiteAgent () {
+            return this.device.agentType === 'lite'
         }
     },
     mounted () {

@@ -1,6 +1,6 @@
 import { expect } from 'vitest'
 
-import { parseDotEnv } from '../../../../../../frontend/src/pages/admin/Template/utils.js'
+import { parseDotEnv, templateValidators } from '../../../../../../frontend/src/pages/admin/Template/utils.js'
 
 describe('dotenv', () => {
     test('skips comments', () => {
@@ -89,5 +89,24 @@ WHEN IT IS QUOTED"`
                 '# a line starting with a hash\n' +
                 'WHEN IT IS QUOTED'
         })
+    })
+})
+
+describe('templateValidators.dashboardClientIpHeader', () => {
+    const validate = templateValidators.dashboardClientIpHeader
+    test('accepts header names', () => {
+        expect(validate('x-real-ip')).toBeUndefined()
+        expect(validate('X-Forwarded-For')).toBeUndefined()
+    })
+    test('accepts an empty value', () => {
+        expect(validate('')).toBeUndefined()
+    })
+    test('accepts surrounding spaces, which the backend trims', () => {
+        expect(validate('  x-real-ip  ')).toBeUndefined()
+    })
+    test('rejects values that are not header names', () => {
+        expect(validate('x forwarded')).toBeTypeOf('string')
+        expect(validate('x_real_ip')).toBeTypeOf('string')
+        expect(validate('a:b')).toBeTypeOf('string')
     })
 })

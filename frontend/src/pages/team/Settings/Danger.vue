@@ -50,7 +50,7 @@
             <FormHeading>AI Features</FormHeading>
             <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
                 <div class="grow">
-                    <div class="max-w-sm pr-2">Enable or disable all AI features for this team. When disabled, AI functionality such as the Expert Assistant, inline code completions, and snapshot description generation will be unavailable.</div>
+                    <div class="max-w-sm pr-2">Enable or disable all AI features for this team. When disabled, AI functionality such as FlowFuse Expert, inline code completions, and snapshot description generation will be unavailable.</div>
                 </div>
                 <div class="min-w-fit shrink-0">
                     <ff-toggle-switch v-model="aiEnabled" data-el="team-ai-toggle" @change="showConfirmAiToggleDialog" />
@@ -206,8 +206,8 @@ export default {
                 header: enabling ? 'Enable AI Features' : 'Disable AI Features',
                 kind: enabling ? 'primary' : 'danger',
                 text: enabling
-                    ? 'Are you sure you want to enable AI features for this team? This will make AI functionality such as the Expert Assistant, inline code completions, and snapshot description generation available to team members.'
-                    : 'Are you sure you want to disable AI features for this team? This will make AI functionality such as the Expert Assistant, inline code completions, and snapshot description generation unavailable to team members. Running instances will need to be restarted for changes to take full effect.',
+                    ? 'Are you sure you want to enable AI features for this team? This will make AI functionality such as FlowFuse Expert, inline code completions, and snapshot description generation available to team members.'
+                    : 'Are you sure you want to disable AI features for this team? This will make AI functionality such as FlowFuse Expert, inline code completions, and snapshot description generation unavailable to team members. Running instances will need to be restarted for changes to take full effect.',
                 confirmLabel: enabling ? 'Enable' : 'Disable'
             }, () => {
                 teamApi.updateTeam(this.team.id, { features: { ai: enabling } }).then(() => {

@@ -218,6 +218,9 @@ export default {
         isLiteAgent () {
             return this.device?.agentType === 'lite'
         },
+        isLiteAgentVersionSupported () {
+            return this.device.agentVersion && SemVer.gte(this.device.agentVersion, '4.1.0')
+        },
         columns () {
             const cols = [
                 {
@@ -347,11 +350,15 @@ export default {
         },
         // enable/disable snapshot actions
         canDeploy (_row) {
-            return !this.isLiteAgent && (!this.developerMode || this.supportsDevModeSnapshotRestore()) && this.hasPermission('device:edit', { application: this.device.application })
+            // Check lite agent version first
+            if (this.isLiteAgent && !this.isLiteAgentVersionSupported) {
+                return false
+            }
+            return (!this.developerMode || this.supportsDevModeSnapshotRestore()) && this.hasPermission('device:edit', { application: this.device.application })
         },
         canDeployReason (snapshot) {
-            if (this.isLiteAgent) {
-                return 'The Lite Remote Agent does not currently support this feature'
+            if (this.isLiteAgent && !this.isLiteAgentVersionSupported) {
+                return 'This feature requires Lite Remote Agent v4.1.0 or later'
             }
             if (!this.hasPermission('device:edit', { application: this.device.application })) {
                 return 'You do not have permission to deploy snapshots to this Remote Instance'

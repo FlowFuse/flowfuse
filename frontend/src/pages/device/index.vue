@@ -18,7 +18,7 @@
                         :lastSeenAt="device.lastSeenAt"
                     />
                     <DeviceModeBadge v-if="isDevModeAvailable " :mode="device.mode" />
-                    <div v-if="isLiteDevice" class="forge-badge">
+                    <div v-if="isLiteAgent" class="forge-badge">
                         <span class="inline-flex space-x-2 items-center">
                             <span class="ml-1"> Lite Agent</span>
                         </span>
@@ -46,7 +46,7 @@
                 -->
                 <div class="flex gap-2 align-center" style="height: 34px;">
                     <template v-if="isDevModeAvailable">
-                        <template v-if="neverConnected && !isLiteDevice">
+                        <template v-if="neverConnected && !isLiteAgent">
                             <FinishSetupButton
                                 v-if="hasPermission('device:create', {application: device.application})"
                                 :is-primary="neverConnected"
@@ -250,8 +250,11 @@ export default {
         isDevModeAvailable: function () {
             return !!this.features.deviceEditor
         },
-        isLiteDevice: function () {
+        isLiteAgent: function () {
             return this.device?.agentType === 'lite'
+        },
+        isLiteAgentVersionSupported: function () {
+            return this.device.agentVersion && semver.gte(this.device.agentVersion, '4.1.0')
         },
         developerMode: function () {
             return this.device && this.agentSupportsDeviceAccess && this.device.mode === 'developer'
@@ -264,7 +267,7 @@ export default {
                 !this.device ||
                 !this.agentSupportsDeviceAccess ||
                 !this.hasPermission('device:editor', this.permissionContext) ||
-                this.isLiteDevice
+                (this.isLiteAgent && !this.isLiteAgentVersionSupported)
         },
         disableModeToggleReason: function () {
             if (!this.device) {
@@ -273,7 +276,7 @@ export default {
             if (!this.agentSupportsDeviceAccess) {
                 return 'Device Agent V0.8 or greater is required'
             }
-            if (this.isLiteDevice) {
+            if (this.isLiteAgent) {
                 return 'Device is a Lite Agent, which does not support Fleet Mode'
             }
             if (!this.hasPermission('device:editor', this.permissionContext)) {
@@ -287,7 +290,7 @@ export default {
                 this.agentSupportsDeviceAccess &&
                 this.developerMode &&
                 this.device.status === 'running' &&
-                !this.isLiteDevice &&
+                !this.isLiteAgent &&
                 this.hasPermission('device:editor', this.permissionContext)
         },
         editorLinkTitle: function () {
@@ -368,7 +371,8 @@ export default {
                 // { name: 'Suspend', class: ['text-red-700'], action: this.showConfirmSuspendDialog, disabled: deviceStateChanging || flowActionsDisabled }
             ]
 
-            if (!this.neverConnected && !this.isLiteDevice) {
+            // TODO: if isLiteAgent, check the version and only restart if supported - version number TDB
+            if (!this.neverConnected) {
                 // if we've never connected, we know we can't restart
                 result.push({ name: 'Restart', action: this.restartDevice, disabled: deviceStateChanging || flowActionsDisabled })
             }
