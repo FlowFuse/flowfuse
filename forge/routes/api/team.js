@@ -930,33 +930,38 @@ module.exports = async function (app) {
             } else if (Object.hasOwn(request.body, 'features')) {
                 // Team owners can update feature overrides (e.g. opt out of AI)
                 const allowedFeatures = ['ai', 'agentAutoDeploy', 'mcpThirdParty']
+                // What a team gets when nothing is stored for the feature. agentAutoDeploy
+                // only counts when set explicitly on the team, so it ignores the team type
+                const currentFeatureValue = (key) => {
+                    if (key === 'agentAutoDeploy') {
+                        return currentProperties.features.agentAutoDeploy === true
+                    }
+                    return !!request.team.getFeatureProperty(key, true)
+                }
                 const requestedFeatures = request.body.features || {}
                 const currentProperties = typeof request.team.properties === 'string' ? JSON.parse(request.team.properties) : (request.team.properties || {})
                 currentProperties.features = currentProperties.features || {}
 
                 updates = new app.auditLog.formatters.UpdatesCollection()
-                let agentAutoDeployChanged = false
+                // Each feature toggle gets its own audit entry instead of a settings diff
+                const changedFeatures = []
                 for (const key of allowedFeatures) {
                     if (Object.hasOwn(requestedFeatures, key)) {
-                        if (key === 'agentAutoDeploy') {
-                            // Toggling agent auto deploy gets its own audit entry instead of a settings diff
-                            agentAutoDeployChanged = !!currentProperties.features[key] !== !!requestedFeatures[key]
-                        } else {
-                            updates.push(`features.${key}`, currentProperties.features[key], requestedFeatures[key])
+                        if (currentFeatureValue(key) !== !!requestedFeatures[key]) {
+                            changedFeatures.push(key)
                         }
                         currentProperties.features[key] = requestedFeatures[key]
                     }
                 }
                 request.team.properties = currentProperties
                 await request.team.save()
-                if (agentAutoDeployChanged) {
-                    const agentAutoDeployAuditFunc = requestedFeatures.agentAutoDeploy
-                        ? app.auditLog.Team.team.agentAutoDeploy.enabled
-                        : app.auditLog.Team.team.agentAutoDeploy.disabled
-                    await agentAutoDeployAuditFunc(request.session.User, null, request.team)
-                    if (updates.length === 0) {
-                        app.comms?.team?.notify(request.team.hashid, 'updated')
-                    }
+                for (const key of changedFeatures) {
+                    const featureAuditLog = app.auditLog.Team.team[key]
+                    const featureAuditFunc = requestedFeatures[key] ? featureAuditLog.enabled : featureAuditLog.disabled
+                    await featureAuditFunc(request.session.User, null, request.team)
+                }
+                if (changedFeatures.length > 0) {
+                    app.comms?.team?.notify(request.team.hashid, 'updated')
                 }
             } else if (Object.hasOwn(request.body, 'properties')) {
                 if (!request.session.User.admin) {
