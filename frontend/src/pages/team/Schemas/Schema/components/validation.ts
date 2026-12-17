@@ -217,11 +217,25 @@ export function sampleForPattern (pattern: string): string | undefined {
 }
 
 function sampleNumber (schema: Schema, integer: boolean): number {
-    const minimum = typeof schema.minimum === 'number' ? schema.minimum : typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum + 1 : undefined
+    let minimum = typeof schema.minimum === 'number' ? schema.minimum : typeof schema.exclusiveMinimum === 'number' ? schema.exclusiveMinimum + 1 : undefined
     const maximum = typeof schema.maximum === 'number' ? schema.maximum : typeof schema.exclusiveMaximum === 'number' ? schema.exclusiveMaximum - 1 : undefined
+    // An exclusive minimum less than 1 below the upper bound leaves no room for the step of 1 above, so the value goes in between
+    const upper = typeof schema.maximum === 'number' ? schema.maximum : schema.exclusiveMaximum
+    if (typeof schema.minimum !== 'number' && typeof schema.exclusiveMinimum === 'number' && typeof upper === 'number' && schema.exclusiveMinimum + 1 >= upper) {
+        minimum = (schema.exclusiveMinimum + upper) / 2
+    }
     let value = minimum ?? Math.min(0, maximum ?? 0)
     if (integer) value = Math.ceil(value)
+    if (typeof schema.multipleOf === 'number' && schema.multipleOf > 0) {
+        value = roundToStep(Math.ceil(value / schema.multipleOf - 1e-9) * schema.multipleOf, schema.multipleOf)
+    }
     return value
+}
+
+// Without the binary rounding errors of decimal steps, such as 0.30000000000000004 for 3 × 0.1
+function roundToStep (value: number, step: number): number {
+    const decimals = Math.max(0, -Math.floor(Math.log10(step)) + 1)
+    return Number(value.toFixed(Math.min(decimals, 20)))
 }
 
 /**
@@ -433,7 +447,7 @@ function sampleObject (schema: Schema, context: Context): Record<string, unknown
 
 /**
  * One item per `prefixItems` entry, one matching `contains`, then items up to `minItems`.
- * With unique items, a fixed value per item would repeat, so no more than one item comes from `items`.
+ * With unique items, a fixed value per item would repeat, so the items are made distinct where that is simple.
  */
 function sampleArray (schema: Schema, context: Context): unknown[] {
     const value: unknown[] = Array.isArray(schema.prefixItems) ? schema.prefixItems.map(entry => sample(entry, context) ?? null) : []
@@ -455,9 +469,34 @@ function sampleArray (schema: Schema, context: Context): unknown[] {
     const before = context.sizeLeft
     const item = sample(rest, context) ?? null
     const perItem = Math.max(1, before - context.sizeLeft)
-    const copies = schema.uniqueItems ? 0 : Math.max(0, Math.min(count - value.length - 1, Math.floor(context.sizeLeft / perItem)))
+    const copies = Math.max(0, Math.min(count - value.length - 1, Math.floor(context.sizeLeft / perItem)))
     context.sizeLeft -= copies * perItem
+    if (schema.uniqueItems) {
+        return [...value, ...distinctItems(withReferences(rest, context), item, 1 + copies)]
+    }
     return [...value, ...Array(1 + copies).fill(item)]
+}
+
+/**
+ * `count` different items, starting with `first`: the next allowed values, or numbered strings and numbers one step apart
+ * when nothing else limits them. Otherwise only `first`, as a value that keeps to the constraints can't be found here.
+ */
+function distinctItems (schema: Schema, first: unknown, count: number): unknown[] {
+    if (Array.isArray(schema.enum)) {
+        return schema.enum.slice(0, count)
+    }
+    const limited = ['const', 'pattern', 'format', 'maxLength', 'maximum', 'exclusiveMaximum'].some(keyword => Object.hasOwn(schema, keyword))
+    if (limited) {
+        return [first]
+    }
+    if (typeof first === 'string') {
+        return Array.from({ length: count }, (_, index) => index ? `${first}${index + 1}` : first)
+    }
+    if (typeof first === 'number') {
+        const step = typeof schema.multipleOf === 'number' ? schema.multipleOf : 1
+        return Array.from({ length: count }, (_, index) => roundToStep(first + index * step, step))
+    }
+    return [first]
 }
 
 // Past the prefix, items follow `items`, or `unevaluatedItems` when there is no `items`. `items: false` allows none

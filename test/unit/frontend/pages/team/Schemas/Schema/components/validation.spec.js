@@ -215,6 +215,16 @@ describe('example from the schema', () => {
         'tuples with prefixItems': { type: 'object', properties: { zones: { type: 'array', prefixItems: [{ type: 'number', minimum: 150 }, { type: 'string' }], items: false, minItems: 2 }, trace: { type: 'array', prefixItems: [{ type: 'string' }], unevaluatedItems: { type: 'number' }, minItems: 3 } } },
         contains: { type: 'array', items: { type: 'string' }, contains: { pattern: '^ALARM' }, minContains: 1, maxContains: 2 },
         patternProperties: { type: 'object', patternProperties: { '^c_[a-z]+$': { type: 'integer' } }, additionalProperties: false, minProperties: 1 },
+        'steps with multipleOf': { type: 'object', properties: { whole: { type: 'integer', minimum: 1, multipleOf: 5 }, decimal: { type: 'number', minimum: 0.3, multipleOf: 0.25 }, tenths: { type: 'number', exclusiveMinimum: 0, multipleOf: 0.1 } } },
+        'close exclusive bounds': { type: 'object', properties: { both: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 0.5 }, mixed: { type: 'number', exclusiveMinimum: 2, maximum: 2.5 } } },
+        'unique items': {
+            type: 'object',
+            properties: {
+                words: { type: 'array', items: { type: 'string' }, uniqueItems: true, minItems: 3 },
+                options: { type: 'array', items: { enum: ['a', 'b', 'c'] }, uniqueItems: true, minItems: 2 },
+                steps: { type: 'array', items: { type: 'integer', minimum: 1, multipleOf: 2 }, uniqueItems: true, minItems: 3 }
+            }
+        },
         'if, then and else': {
             type: 'object',
             properties: { status: { enum: ['idle', 'fault'] } },
@@ -243,6 +253,15 @@ describe('example from the schema', () => {
         expect(exampleFromSchema(FIXTURES['tuples with prefixItems'])).toEqual({ zones: [150, 'text'], trace: ['text', 0, 0] })
         expect(exampleFromSchema(FIXTURES.contains)).toEqual(['ALARM'])
         expect(exampleFromSchema(FIXTURES.patternProperties)).toEqual({ c_a: 0 })
+    })
+
+    test('keeps numbers to multipleOf and between close exclusive bounds', () => {
+        expect(exampleFromSchema(FIXTURES['steps with multipleOf'])).toEqual({ whole: 5, decimal: 0.5, tenths: 1 })
+        expect(exampleFromSchema(FIXTURES['close exclusive bounds'])).toEqual({ both: 0.25, mixed: 2.25 })
+    })
+
+    test('makes unique items different from each other', () => {
+        expect(exampleFromSchema(FIXTURES['unique items'])).toEqual({ words: ['text', 'text2', 'text3'], options: ['a', 'b'], steps: [2, 4, 6] })
     })
 
     test('fills the branch of a simple if that applies, and leaves out the fields it forbids', () => {
