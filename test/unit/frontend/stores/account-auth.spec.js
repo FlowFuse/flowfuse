@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // routes.js loads the full Vue component tree (including AssetDetailDialog.vue →
 // @flowfuse/flow-renderer which has a CJS/ESM conflict). Mock it to avoid the error.
@@ -28,7 +28,21 @@ vi.mock('@/services/app.orchestrator', () => ({
 
 // imported after mocks so vi.mock hoisting resolves correctly
 const { useAccountAuthStore } = await import('@/stores/account-auth.js')
+const { useProductMcpStore } = await import('@/stores/product-mcp.js')
+const { useProductExpertSupportAgentStore } = await import('@/stores/product-expert-support-agent.js')
 const userApi = (await import('@/api/user.js')).default
+
+// Stands in for the browser's Web Locks: a held name stays held, as it would for an open tab
+function stubLocks (heldByOtherTabs = []) {
+    const held = new Set(heldByOtherTabs)
+    const request = vi.fn(async (name, options, whileHeld) => {
+        if (held.has(name)) return whileHeld(null)
+        held.add(name)
+        return whileHeld({ name })
+    })
+    vi.stubGlobal('navigator', { locks: { request } })
+    return { held, request }
+}
 
 describe('account-auth store', () => {
     beforeEach(() => {
@@ -63,6 +77,96 @@ describe('account-auth store', () => {
             const first = store.getSessionId()
             store.$reset()
             expect(store.getSessionId()).not.toBe(first)
+        })
+    })
+
+    describe('claimSession', () => {
+        afterEach(() => {
+            vi.unstubAllGlobals()
+        })
+
+        it('keeps the session id when no other tab holds it (a reload)', async () => {
+            const { held } = stubLocks()
+            const store = useAccountAuthStore()
+            store.sessionId = 'restored-id'
+
+            await store.claimSession()
+
+            expect(store.sessionId).toBe('restored-id')
+            expect(held.has('ff-session:restored-id')).toBe(true)
+        })
+
+        it('takes a new session id when another tab holds it (a duplicated tab)', async () => {
+            const { held } = stubLocks(['ff-session:copied-id'])
+            const store = useAccountAuthStore()
+            store.sessionId = 'copied-id'
+
+            await store.claimSession()
+
+            expect(store.sessionId).toMatch(/^[0-9a-f-]{36}$/)
+            expect(store.sessionId).not.toBe('copied-id')
+            expect(held.has(`ff-session:${store.sessionId}`)).toBe(true)
+        })
+
+        it('turns MCP access off in a duplicated tab', async () => {
+            stubLocks(['ff-session:copied-id'])
+            const store = useAccountAuthStore()
+            const mcpStore = useProductMcpStore()
+            store.sessionId = 'copied-id'
+            mcpStore.active = true
+
+            await store.claimSession()
+
+            expect(mcpStore.active).toBe(false)
+        })
+
+        it('starts a new Expert chat in a duplicated tab', async () => {
+            stubLocks(['ff-session:copied-id'])
+            const store = useAccountAuthStore()
+            const supportAgentStore = useProductExpertSupportAgentStore()
+            store.sessionId = 'copied-id'
+            supportAgentStore.sessionId = 'copied-chat'
+            supportAgentStore.messages = [{ _type: 'human', content: 'hello' }]
+
+            await store.claimSession()
+
+            expect(supportAgentStore.sessionId).toBeNull()
+            expect(supportAgentStore.messages).toEqual([])
+        })
+
+        it('keeps the Expert chat on a reload', async () => {
+            stubLocks()
+            const store = useAccountAuthStore()
+            const supportAgentStore = useProductExpertSupportAgentStore()
+            store.sessionId = 'restored-id'
+            supportAgentStore.sessionId = 'my-chat'
+            supportAgentStore.messages = [{ _type: 'human', content: 'hello' }]
+
+            await store.claimSession()
+
+            expect(supportAgentStore.sessionId).toBe('my-chat')
+            expect(supportAgentStore.messages).toHaveLength(1)
+        })
+
+        it('leaves MCP access alone on a reload', async () => {
+            stubLocks()
+            const store = useAccountAuthStore()
+            const mcpStore = useProductMcpStore()
+            store.sessionId = 'restored-id'
+            mcpStore.active = true
+
+            await store.claimSession()
+
+            expect(mcpStore.active).toBe(true)
+        })
+
+        it('holds the lock for an id minted later, so a copy of this tab is still told apart', () => {
+            const { held } = stubLocks()
+            const store = useAccountAuthStore()
+
+            const sessionId = store.getSessionId()
+
+            expect(held.has(`ff-session:${sessionId}`)).toBe(true)
         })
     })
 

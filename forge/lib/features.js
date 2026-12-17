@@ -57,7 +57,7 @@ const featureNames = {
     ai: 'AI Features',
     assistantInlineCompletions: 'Assistant Inline Code Completions',
     generatedSnapshotDescription: 'Generate Snapshot Descriptions',
-    expertAssistant: 'Expert Assistant',
+    expertAssistant: 'FlowFuse Expert',
     expertInsights: 'Expert Insights',
     mcpThirdParty: 'MCP Third-Party Agents',
     ffNodes: 'FlowFuse Exclusive Nodes',
