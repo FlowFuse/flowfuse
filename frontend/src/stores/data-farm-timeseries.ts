@@ -8,6 +8,7 @@ import type { TimeseriesDatabaseSummary } from '@/types'
 export const useDataFarmTimeseriesStore = defineStore('data-farm-timeseries', () => {
     const database = ref<TimeseriesDatabase | null>(null)
     const hydrated = ref(false)
+    const connectionLoadFailed = ref(false)
 
     const teamId = () => useContextStore().team?.id as string
     const databaseId = () => database.value!.id
@@ -17,15 +18,22 @@ export const useDataFarmTimeseriesStore = defineStore('data-farm-timeseries', ()
         const stillReady = summary.state === 'ready' && existing?.state === 'ready'
         database.value = { ...summary, connection: stillReady ? existing.connection : undefined }
         if (summary.state === 'ready' && !stillReady) {
-            refreshConnection(summary.id).catch(() => {})
+            refreshConnection(summary.id)
         }
     }
 
     async function refreshConnection (id: string): Promise<void> {
-        const loaded = await timeseriesApi.getDatabase(teamId(), id)
-        if (database.value?.id !== id) return
-        database.value = loaded
+        connectionLoadFailed.value = false
+        try {
+            const loaded = await timeseriesApi.getDatabase(teamId(), id)
+            if (database.value?.id !== id) return
+            database.value = loaded
+        } catch {
+            if (database.value?.id === id) connectionLoadFailed.value = true
+        }
     }
+
+    const loadConnection = () => refreshConnection(databaseId())
 
     async function loadDatabase (): Promise<void> {
         const team = teamId()
@@ -62,12 +70,15 @@ export const useDataFarmTimeseriesStore = defineStore('data-farm-timeseries', ()
     function reset () {
         database.value = null
         hydrated.value = false
+        connectionLoadFailed.value = false
     }
 
     return {
         database,
         hydrated,
+        connectionLoadFailed,
         loadDatabase,
+        loadConnection,
         createDatabase,
         renameDatabase,
         rotateCredentials,
