@@ -223,10 +223,10 @@ module.exports = function (app) {
                 return false
             }
         },
-        checkTeamStateSub: async function (requestParts, usernameParts) {
+        checkTeamStateSub: async function (requestParts, usernameParts, acl) {
             // requestParts = [ fullTopic , <teamHash> , <entityId|'+'> ]
             // usernameParts = [ 'fe-team', <userHash>, <teamHash>, <sessionId> ]
-            // team-wide status wildcard: gate on team membership only. requestParts[2]
+            // team-wide status wildcard: gate on team membership, plus acl.permission when set. requestParts[2]
             // is the instance/device id (or '+'), never the user — don't validate it.
             const topicTeamHash = requestParts[1]
             const usernameUserHash = usernameParts[1]
@@ -240,7 +240,8 @@ module.exports = function (app) {
                 const user = await app.db.models.User.byId(usernameUserHash)
                 if (!user) return false
                 const membership = await app.db.models.TeamMember.getTeamMembership(user.id, team.id, false)
-                return !!membership
+                if (!membership) return false
+                return !acl?.permission || app.hasPermission(membership, acl.permission)
             } catch (error) {
                 app.log.error('Unexpected error during team-channel status ACL check', { requestParts, usernameParts, error })
                 return false
@@ -833,6 +834,8 @@ module.exports = function (app) {
                 { topic: /^ff\/v1\/[^/]+\/a\/[^/]+\/(created|updated|deleted)$/ },
                 // - ff/v1/<team>/p/<instance>/created|updated|deleted
                 { topic: /^ff\/v1\/[^/]+\/p\/[^/]+\/(created|updated|deleted)$/ },
+                // - ff/v1/<team>/ts/<database>/created|updated|deleted
+                { topic: /^ff\/v1\/[^/]+\/ts\/[^/]+\/(created|updated|deleted)$/ },
                 // ff/v1/platform/sync
                 { topic: /^ff\/v1\/platform\/sync$/ },
                 // ff/v1/platform/leader
@@ -913,6 +916,8 @@ module.exports = function (app) {
                 { topic: /^ff\/v1\/([^/]+)\/a\/([^/]+)\/(created|updated|deleted)$/, verify: 'checkTeamStateSub' },
                 // - ff/v1/<team>/p/+/created|updated|deleted
                 { topic: /^ff\/v1\/([^/]+)\/p\/([^/]+)\/(created|updated|deleted)$/, verify: 'checkTeamStateSub' },
+                // - ff/v1/<team>/ts/+/created|updated|deleted
+                { topic: /^ff\/v1\/([^/]+)\/ts\/([^/]+)\/(created|updated|deleted)$/, verify: 'checkTeamStateSub', permission: 'team:timeseries:list' },
                 // - ff/v1/expert/<user>/<session>/+/+/mcp/inflight/+/request
                 { topic: /^ff\/v1\/expert\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)\/mcp\/inflight\/([^/]+)\/request$/, verify: 'checkMcpInflightTopic', allowWildcard: { entity: true, inflightType: true }, isSub: true },
                 // - ff/v1/<team>/u/<user>/s/<session>/mcp/clients

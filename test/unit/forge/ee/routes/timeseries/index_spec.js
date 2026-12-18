@@ -240,6 +240,65 @@ describe('Timeseries API', function () {
         })
     })
 
+    describe('lifecycle publishing', function () {
+        let notify
+
+        beforeEach(function () {
+            notify = sinon.stub(app.comms.team, 'notifyEntityLifecycle')
+        })
+
+        afterEach(function () {
+            notify.restore()
+        })
+
+        function published (action) {
+            return notify.getCalls().filter(call => call.args[3] === action).map(call => call.args)
+        }
+
+        it('publishes created, then updated as the server becomes ready', async function () {
+            const { database } = (await inject('POST', '', 'bob', { name: 'Sensors' })).json()
+            await app.timeseries.settle()
+
+            const [created] = published('created')
+            created.slice(0, 3).should.eql([TestObjects.team.hashid, 'ts', database.id])
+            created[4].should.match({ id: database.id, name: 'Sensors', state: 'provisioning' })
+            published('updated').pop()[4].should.match({ id: database.id, state: 'ready' })
+        })
+
+        it('never publishes connection details', async function () {
+            await createReady()
+            for (const call of notify.getCalls()) {
+                call.args[4].should.not.have.property('connection')
+            }
+        })
+
+        it('publishes updated on rename', async function () {
+            const database = await createReady()
+            notify.resetHistory()
+            await inject('PUT', `/${database.hashid}`, 'bob', { name: 'Plant historian' })
+            published('updated')[0][4].should.match({ name: 'Plant historian' })
+        })
+
+        it('publishes updated for background changes', async function () {
+            const database = await createReady()
+            notify.resetHistory()
+            await inject('POST', `/${database.hashid}/rotate-credentials`, 'bob')
+            await app.timeseries.settle()
+            published('updated').map(args => args[4].state).should.eql(['provisioning', 'ready'])
+        })
+
+        it('publishes deleting, then deleted without a payload', async function () {
+            const database = await createReady()
+            notify.resetHistory()
+            await inject('DELETE', `/${database.hashid}`, 'bob')
+            await app.timeseries.settle()
+            published('updated')[0][4].should.match({ state: 'deleting' })
+            const [deleted] = published('deleted')
+            deleted.slice(0, 3).should.eql([TestObjects.team.hashid, 'ts', database.hashid])
+            should(deleted[4]).be.undefined()
+        })
+    })
+
     describe('suspend and resume', function () {
         beforeEach(function () {
             // The test team has a Stripe subscription, which would call the real API
