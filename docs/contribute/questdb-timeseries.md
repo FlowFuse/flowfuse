@@ -73,11 +73,11 @@ Time-series servers are created by the container driver, `app.containers`, the s
 
 | Method | Description |
 |--------|-------------|
-| `createTimeseriesDatabase(database, { credentials })` | Create the resources, wait until `/ping` answers, and return `{ endpoints, meta }`, where `endpoints` is `{ external: { protocol, host, port } }` only. Idempotent, and removes only what the call created on failure |
+| `createTimeseriesDatabase(database, { credentials })` | Create the resources, wait until `/ping` answers, and return `{ endpoints, meta }`, where `endpoints` is `{ external: { protocol, host, port } }` only. A driver that does not use the given credentials also returns `credentials`, the login the server has, and the forge saves it instead. Idempotent, and removes only what the call created on failure |
 | `removeTimeseriesDatabase(database)` | Delete the resources, including the volume. Not found is fine |
 | `suspendTimeseriesDatabase(database)` | Stop the server and keep the volume |
 | `resumeTimeseriesDatabase(database)` | Start it again and wait until it is healthy |
-| `rotateTimeseriesCredentials(database, credentials)` | Apply new credentials and restart on the same data |
+| `rotateTimeseriesCredentials(database, credentials)` | Apply new credentials and restart on the same data. A driver that cannot change the login returns the one the server has, and the forge saves it instead |
 | `listTimeseriesDatabases()` | Ids of every server the driver can see, whether or not there is a row |
 | `getTimeseriesDatabaseState(database)` | `running`, `stopped`, `starting`, `error` or `unknown` |
 
@@ -146,6 +146,37 @@ The trial task in `forge/ee/lib/billing/trialTask.js` calls `suspendTeam(team, '
 A server suspended for `trial_ended` is not resumed by an event. The owner calls `POST /:id/resume`, which runs `resumeAfterTrial()`, and the route refuses while the team is suspended.
 
 `Team.beforeDestroy` refuses to delete a team that owns a database. It looks the model up on the team's own Sequelize instance, because EE models are not in the core model registry.
+
+## Local development
+
+For development only. The localfs driver runs no containers, so with it every team's database uses one QuestDB server you run yourself. This is not a supported way to run the feature.
+
+1. Start QuestDB:
+
+    ```bash
+    docker run -d --name questdb -p 9000:9000 -e QDB_HTTP_USER=admin -e QDB_HTTP_PASSWORD=quest questdb/questdb:10.2.0
+    ```
+
+2. Turn the feature on and point the driver at the server in `etc/flowforge.local.yml`:
+
+    ```yaml
+    timeseries:
+      enabled: true
+
+    driver:
+      type: localfs
+      options:
+        timeseries:
+          protocol: ws
+          host: localhost
+          port: 9000
+          username: admin
+          password: quest
+    ```
+
+3. Restart the forge. It logs `Timeseries initialized`. Without `driver.options.timeseries` the feature stays off.
+
+Every team gets the same server and login, so any team's instances can read and write every table. Deleting or suspending a database leaves the server and its data alone. Rotating the credentials keeps the configured login. Instances on the same machine reach the server at `ws://localhost:9000`.
 
 ## Running the tests
 
