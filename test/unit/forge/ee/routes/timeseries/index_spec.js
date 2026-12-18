@@ -88,6 +88,7 @@ describe('Timeseries API', function () {
     afterEach(async function () {
         await removeAll()
         stubDriver.state.options.fail = false
+        delete stubDriver.state.options.credentials
         stubDriver.state.servers = {}
         await app.team.reload()
         if (app.team.suspended) {
@@ -222,6 +223,26 @@ describe('Timeseries API', function () {
             row.getCredentials().password.should.not.equal(before.password)
             row.getCredentials().username.should.equal(before.username)
             stubDriver.state.servers[serverId()].credentials.should.eql(row.getCredentials())
+        })
+
+        it('saves the shared server login localfs returns in place of the generated one', async function () {
+            stubDriver.state.options.credentials = { username: 'admin', password: 'quest' }
+            await createReady()
+            const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
+            row.state.should.equal('ready')
+            row.getCredentials().should.eql({ username: 'admin', password: 'quest' })
+        })
+
+        it('keeps the shared server login localfs returns when rotating', async function () {
+            stubDriver.state.options.credentials = { username: 'admin', password: 'quest' }
+            const database = await createReady()
+
+            await inject('POST', `/${database.hashid}/rotate-credentials`, 'bob')
+            await app.timeseries.settle()
+
+            const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
+            row.state.should.equal('ready')
+            row.getCredentials().should.eql({ username: 'admin', password: 'quest' })
         })
 
         it('renames the server', async function () {

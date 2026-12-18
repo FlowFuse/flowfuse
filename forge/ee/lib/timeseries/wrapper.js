@@ -105,6 +105,10 @@ class Timeseries {
             const result = await this.containers.createTimeseriesDatabase(database, {
                 credentials: database.getCredentials()
             })
+            // localfs points every team at one shared server, so it returns that server's login
+            if (result.credentials) {
+                database.setCredentials(result.credentials)
+            }
             await this.setState(database, 'ready', null, {
                 endpoints: result.endpoints,
                 meta: { ...database.meta, ...(result.meta || {}) }
@@ -127,8 +131,9 @@ class Timeseries {
         await this.setState(database, 'provisioning', 'Rotating credentials')
         this.background(async () => {
             try {
-                await this.containers.rotateTimeseriesCredentials(database, credentials)
-                database.setCredentials(credentials)
+                // localfs can't change its shared server's login, so it returns that login instead
+                const applied = await this.containers.rotateTimeseriesCredentials(database, credentials)
+                database.setCredentials(applied || credentials)
                 await this.setState(database, 'ready')
             } catch (err) {
                 await this.setState(database, 'error', err.message)
