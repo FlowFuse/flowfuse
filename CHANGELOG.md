@@ -1,3 +1,7 @@
+#### 3.4.1: Release
+
+ - Fall back to team settings when PostHog flags can't load (#9483)
+
 #### 3.4.0: Release
 
  - fix: Generate a valid example payload for more schema keywords (#9487)
