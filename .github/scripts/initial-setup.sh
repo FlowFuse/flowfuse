@@ -343,7 +343,8 @@ curl -ks -w "\n" -XPOST \
                         "rbacApplication": true,
                         "npm": true,
                         "ffNodes": true,
-                        "tables": true
+                        "tables": true,
+                        "schemas": true
                     },
                     "instances": {
                         "'"$projectTypeId"'": {
