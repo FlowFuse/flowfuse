@@ -105,7 +105,7 @@ class Timeseries {
             const result = await this.containers.createTimeseriesDatabase(database, {
                 credentials: database.getCredentials()
             })
-            // A driver that does not use the generated login returns the one the server has
+            // localfs points every team at one shared server, so it returns that server's login
             if (result.credentials) {
                 database.setCredentials(result.credentials)
             }
@@ -131,6 +131,7 @@ class Timeseries {
         await this.setState(database, 'provisioning', 'Rotating credentials')
         this.background(async () => {
             try {
+                // localfs can't change its shared server's login, so it returns that login instead
                 const applied = await this.containers.rotateTimeseriesCredentials(database, credentials)
                 database.setCredentials(applied || credentials)
                 await this.setState(database, 'ready')

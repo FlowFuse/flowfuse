@@ -225,7 +225,7 @@ describe('Timeseries API', function () {
             stubDriver.state.servers[serverId()].credentials.should.eql(row.getCredentials())
         })
 
-        it('saves the login a driver returns in place of the generated one', async function () {
+        it('saves the shared server login localfs returns in place of the generated one', async function () {
             stubDriver.state.options.credentials = { username: 'admin', password: 'quest' }
             await createReady()
             const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
@@ -233,7 +233,7 @@ describe('Timeseries API', function () {
             row.getCredentials().should.eql({ username: 'admin', password: 'quest' })
         })
 
-        it('keeps the login a driver returns when rotating', async function () {
+        it('keeps the shared server login localfs returns when rotating', async function () {
             stubDriver.state.options.credentials = { username: 'admin', password: 'quest' }
             const database = await createReady()
 

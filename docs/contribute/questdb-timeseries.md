@@ -73,11 +73,11 @@ Time-series servers are created by the container driver, `app.containers`, the s
 
 | Method | Description |
 |--------|-------------|
-| `createTimeseriesDatabase(database, { credentials })` | Create the resources, wait until `/ping` answers, and return `{ endpoints, meta }`, where `endpoints` is `{ external: { protocol, host, port } }` only. A driver that does not use the given credentials also returns `credentials`, the login the server has, and the forge saves it instead. Idempotent, and removes only what the call created on failure |
+| `createTimeseriesDatabase(database, { credentials })` | Create the resources, wait until `/ping` answers, and return `{ endpoints, meta }`, where `endpoints` is `{ external: { protocol, host, port } }` only. localfs, which points every team at one shared server, also returns `credentials`, that server's login, and the forge saves it instead. Idempotent, and removes only what the call created on failure |
 | `removeTimeseriesDatabase(database)` | Delete the resources, including the volume. Not found is fine |
 | `suspendTimeseriesDatabase(database)` | Stop the server and keep the volume |
 | `resumeTimeseriesDatabase(database)` | Start it again and wait until it is healthy |
-| `rotateTimeseriesCredentials(database, credentials)` | Apply new credentials and restart on the same data. A driver that cannot change the login returns the one the server has, and the forge saves it instead |
+| `rotateTimeseriesCredentials(database, credentials)` | Apply new credentials and restart on the same data. localfs returns its configured login, and the forge saves it instead |
 | `listTimeseriesDatabases()` | Ids of every server the driver can see, whether or not there is a row |
 | `getTimeseriesDatabaseState(database)` | `running`, `stopped`, `starting`, `error` or `unknown` |
 

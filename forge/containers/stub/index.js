@@ -505,7 +505,7 @@ module.exports = {
         if (timeseriesState.options.fail) {
             throw new Error('stub create failure')
         }
-        // options.credentials acts like a driver whose server has a login of its own
+        // options.credentials acts like localfs, which returns its shared server's login
         const serverCredentials = timeseriesState.options.credentials
         timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials: serverCredentials || credentials, running: true }
         const result = {
