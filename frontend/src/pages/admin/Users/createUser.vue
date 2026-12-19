@@ -44,6 +44,8 @@ import usersApi from '../../../api/users.js'
 import FormHeading from '../../../components/FormHeading.vue'
 import FormRow from '../../../components/FormRow.vue'
 
+import Alerts from '../../../services/alerts.js'
+
 import ConfirmAdminGrantDialog from './dialogs/ConfirmAdminGrantDialog.vue'
 
 let zxcvbn
@@ -152,13 +154,19 @@ export default {
             }).catch(err => {
                 console.error(err.response.data)
                 if (err.response?.data) {
-                    if (/username/.test(err.response.data.error)) {
+                    const { code, error } = err.response.data
+                    const userLimitReached = code === 'unexpected_error' && error === 'Error: license limit reached'
+                    if (userLimitReached || code === 'team_limit_reached') {
+                        Alerts.emit(error, 'warning')
+                        return
+                    }
+                    if (/username/.test(error)) {
                         this.errors.username = 'Username unavailable'
                     }
-                    if (/password/.test(err.response.data.error)) {
+                    if (/password/.test(error)) {
                         this.errors.password = 'Invalid username'
                     }
-                    if (/email/.test(err.response.data.error)) {
+                    if (/email/.test(error)) {
                         this.errors.email = 'Email unavailable'
                     }
                 }
