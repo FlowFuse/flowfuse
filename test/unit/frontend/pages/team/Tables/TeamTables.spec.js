@@ -24,7 +24,12 @@ async function mountTeamTables () {
         global: {
             plugins: [ForgeUIComponents],
             mocks: { $route: { params: {}, fullPath: '/team/t1/tables' }, $router: mocks.router },
-            stubs: { 'ff-page': { template: '<div><slot /></div>' }, 'router-view': { template: '<div data-el="router-view" />' } }
+            stubs: {
+                'ff-page': { template: '<div><slot /></div>' },
+                'router-view': { template: '<div data-el="router-view" />' },
+                FeatureUnavailable: { template: '<div data-el="platform-unavailable" />' },
+                FeatureUnavailableToTeam: { template: '<div data-el="team-unavailable" />' }
+            }
         }
     })
     await flushPromises()
@@ -35,6 +40,16 @@ describe('TeamTables', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mocks.tablesStore.databases = {}
+        mocks.settingsStore.featuresCheck = { isTablesFeatureEnabled: true, isTablesFeatureEnabledForPlatform: true, isTablesFeatureEnabledForTeam: true }
+    })
+
+    test('shows the team banner and the not available state when the team type does not have tables', async () => {
+        mocks.settingsStore.featuresCheck = { isTablesFeatureEnabled: false, isTablesFeatureEnabledForPlatform: true, isTablesFeatureEnabledForTeam: false }
+        const wrapper = await mountTeamTables()
+
+        expect(wrapper.find('[data-el="team-unavailable"]').exists()).toBe(true)
+        expect(wrapper.text()).toContain('Tables are not available!')
+        expect(wrapper.find('[data-el="router-view"]').exists()).toBe(false)
     })
 
     describe('when the team has no database yet', () => {
