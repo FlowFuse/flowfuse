@@ -71,6 +71,12 @@ class Timeseries {
         database.stateDetail = stateDetail
         Object.assign(database, extra)
         await database.save()
+        this.notify(database, 'updated')
+    }
+
+    notify (database, action) {
+        const data = action === 'deleted' ? undefined : this.app.db.views.TimeseriesDatabase.summary(database)
+        this.app.comms?.team?.notifyEntityLifecycle(database.Team?.hashid, 'ts', database.hashid, action, data)
     }
 
     async ensureNoDatabase (team) {
@@ -89,6 +95,7 @@ class Timeseries {
         database.setCredentials(generateManagedCredentials(serverId(team)))
         await database.save()
         database.Team = team
+        this.notify(database, 'created')
         this.background(() => this.provision(team, database))
         return database
     }
@@ -139,6 +146,7 @@ class Timeseries {
         try {
             await this.containers.removeTimeseriesDatabase(database)
             await database.destroy()
+            this.notify(database, 'deleted')
         } catch (err) {
             this.app.log.error(`Timeseries delete failed for ${database.hashid}: ${err.message}`)
             await this.setState(database, 'error', `Delete failed: ${err.message}`)
