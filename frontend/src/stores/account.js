@@ -9,6 +9,7 @@ import { useDataFarmApplicationsStore } from '@/stores/data-farm-applications'
 import { useDataFarmHostedInstancesStore } from '@/stores/data-farm-hosted-instances'
 import { useDataFarmSchemasStore } from '@/stores/data-farm-schemas'
 import { useDataFarmTeamsStore } from '@/stores/data-farm-teams'
+import { useDataFarmTimeseriesStore } from '@/stores/data-farm-timeseries'
 import { useProductTablesStore } from '@/stores/product-tables.js'
 import { useUxStore } from '@/stores/ux.js'
 import SUBSCRIBER_REGISTRY from '@/subscribers/subscriber.registry'
@@ -138,6 +139,7 @@ export const useAccountStore = defineStore('account', {
             useDataFarmHostedInstancesStore().reset()
             useDataFarmSchemasStore().reset()
             useDataFarmSchemasStore().resetList()
+            useDataFarmTimeseriesStore().reset()
         }
     }
 })

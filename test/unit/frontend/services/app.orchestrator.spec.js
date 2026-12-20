@@ -177,6 +177,7 @@ describe('AppOrchestrator', () => {
             liveStatus: null,
             applications: null,
             hostedInstances: null,
+            timeseries: null,
             mcpInflight: null,
             mcpSession: null,
             expertSupportChat: null,

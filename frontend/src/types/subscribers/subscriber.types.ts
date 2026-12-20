@@ -24,6 +24,7 @@ export type SubscriberInstances = {
     liveStatus: TeamSubscriberI | null
     applications: TeamSubscriberI | null
     hostedInstances: TeamSubscriberI | null
+    timeseries: TeamSubscriberI | null
     mcpInflight: TeamSubscriberI | null
     mcpSession: TeamSubscriberI | null
     expertSupportChat: TeamSubscriberI | null
