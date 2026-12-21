@@ -88,6 +88,7 @@ describe('Timeseries API', function () {
     afterEach(async function () {
         await removeAll()
         stubDriver.state.options.fail = false
+        delete stubDriver.state.options.credentials
         stubDriver.state.servers = {}
         await app.team.reload()
         if (app.team.suspended) {
@@ -222,6 +223,44 @@ describe('Timeseries API', function () {
             row.getCredentials().password.should.not.equal(before.password)
             row.getCredentials().username.should.equal(before.username)
             stubDriver.state.servers[serverId()].credentials.should.eql(row.getCredentials())
+        })
+
+        it('saves the shared server login localfs returns in place of the generated one', async function () {
+            stubDriver.state.options.credentials = { username: 'admin', password: 'quest' }
+            await createReady()
+            const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
+            row.state.should.equal('ready')
+            row.getCredentials().should.eql({ username: 'admin', password: 'quest' })
+        })
+
+        it('keeps the shared server login localfs returns when rotating', async function () {
+            stubDriver.state.options.credentials = { username: 'admin', password: 'quest' }
+            const database = await createReady()
+
+            await inject('POST', `/${database.hashid}/rotate-credentials`, 'bob')
+            await app.timeseries.settle()
+
+            const row = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
+            row.state.should.equal('ready')
+            row.getCredentials().should.eql({ username: 'admin', password: 'quest' })
+        })
+
+        it('keeps the generated login when the driver returns something that is not a login', async function () {
+            stubDriver.state.options.credentials = true
+            await createReady()
+            const created = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
+            created.state.should.equal('ready')
+            const before = created.getCredentials()
+            before.username.should.be.a.String().and.not.be.empty()
+            before.password.should.be.a.String().and.not.be.empty()
+
+            await inject('POST', `/${created.hashid}/rotate-credentials`, 'bob')
+            await app.timeseries.settle()
+
+            const rotated = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
+            rotated.state.should.equal('ready')
+            rotated.getCredentials().username.should.equal(before.username)
+            rotated.getCredentials().password.should.be.a.String().and.not.equal(before.password)
         })
 
         it('renames the server', async function () {

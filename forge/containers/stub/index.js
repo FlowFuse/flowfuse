@@ -505,13 +505,19 @@ module.exports = {
         if (timeseriesState.options.fail) {
             throw new Error('stub create failure')
         }
-        timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials, running: true }
-        return {
+        // options.credentials acts like localfs, which returns its shared server's login
+        const serverCredentials = timeseriesState.options.credentials
+        timeseriesState.servers[slug] = { team: database.Team?.hashid, credentials: serverCredentials || credentials, running: true }
+        const result = {
             endpoints: {
                 external: { protocol: 'wss', host: `${slug}.ts.example.com`, port: 443 }
             },
             meta: { stub: true }
         }
+        if (serverCredentials) {
+            result.credentials = serverCredentials
+        }
+        return result
     },
     removeTimeseriesDatabase: async (database) => {
         timeseriesState.calls.push(['remove', database.Team.hashid.toLowerCase()])
@@ -527,6 +533,9 @@ module.exports = {
     },
     rotateTimeseriesCredentials: async (database, credentials) => {
         timeseriesState.calls.push(['rotateCredentials', database.Team.hashid.toLowerCase()])
+        if (timeseriesState.options.credentials) {
+            return timeseriesState.options.credentials
+        }
         timeseriesState.servers[database.Team.hashid.toLowerCase()].credentials = credentials
     },
     listTimeseriesDatabases: async () => Object.keys(timeseriesState.servers),
