@@ -245,6 +245,24 @@ describe('Timeseries API', function () {
             row.getCredentials().should.eql({ username: 'admin', password: 'quest' })
         })
 
+        it('keeps the generated login when the driver returns something that is not a login', async function () {
+            stubDriver.state.options.credentials = true
+            await createReady()
+            const created = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
+            created.state.should.equal('ready')
+            const before = created.getCredentials()
+            before.username.should.be.a.String().and.not.be.empty()
+            before.password.should.be.a.String().and.not.be.empty()
+
+            await inject('POST', `/${created.hashid}/rotate-credentials`, 'bob')
+            await app.timeseries.settle()
+
+            const rotated = await app.db.models.TimeseriesDatabase.byTeamId(TestObjects.team.id)
+            rotated.state.should.equal('ready')
+            rotated.getCredentials().username.should.equal(before.username)
+            rotated.getCredentials().password.should.be.a.String().and.not.equal(before.password)
+        })
+
         it('renames the server', async function () {
             const { database } = (await inject('POST', '', 'bob', {})).json()
             await app.timeseries.settle()

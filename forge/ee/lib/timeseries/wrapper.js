@@ -16,6 +16,12 @@ class TimeseriesError extends Error {
     }
 }
 
+// Only a full login replaces the generated one: a driver call can return other values, such as the boolean from k8s setSecret()
+function isLogin (value) {
+    return typeof value?.username === 'string' && value.username !== '' &&
+        typeof value?.password === 'string' && value.password !== ''
+}
+
 class Timeseries {
     /**
      * @param {import('../../../forge').ForgeApplication} app
@@ -106,7 +112,7 @@ class Timeseries {
                 credentials: database.getCredentials()
             })
             // localfs points every team at one shared server, so it returns that server's login
-            if (result.credentials) {
+            if (isLogin(result.credentials)) {
                 database.setCredentials(result.credentials)
             }
             await this.setState(database, 'ready', null, {
@@ -133,7 +139,7 @@ class Timeseries {
             try {
                 // localfs can't change its shared server's login, so it returns that login instead
                 const applied = await this.containers.rotateTimeseriesCredentials(database, credentials)
-                database.setCredentials(applied || credentials)
+                database.setCredentials(isLogin(applied) ? applied : credentials)
                 await this.setState(database, 'ready')
             } catch (err) {
                 await this.setState(database, 'error', err.message)
