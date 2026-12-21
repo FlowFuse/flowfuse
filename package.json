@@ -102,7 +102,7 @@
         "handlebars": "^4.7.7",
         "hashids": "^2.3.0",
         "highlight.js": "^11.11.1",
-        "inquirer": "^15.0.0",
+        "inquirer": "^16.0.1",
         "jsonc-parser": "^3.3.1",
         "jsonwebtoken": "^9.0.0",
         "ldapts": "^9.0.0",
