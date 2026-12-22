@@ -1,234 +1,239 @@
 <template>
-    <ff-loading v-if="loading" message="Saving Settings..." />
-    <div v-else class="space-y-4">
-        <FormHeading>Users</FormHeading>
-        <FormRow v-model="input['user:signup']" data-el="enable-signup" type="checkbox" :error="errors.requiresEmail" :disabled="!!errors.requiresEmail">
-            Allow new users to register on the login screen
-            <template #description>
-                If self-registration is not enabled, an Administrator must create users
-                and provide their login details manually
-            </template>
-        </FormRow>
-        <template v-if="input['user:signup']">
-            <FormRow v-model="input['branding:account:signUpTopBanner']" data-el="banner" containerClass="max-w-sm ml-9">
-                HTML content to show above the sign-up form
+    <!-- saving concerns the whole form, so it is shown by the area under the tabs (hand-to) -->
+    <ff-loading-area hand-to="tab" :loading="loading" message="Saving Settings">
+        <template v-if="loading" />
+        <div v-else class="space-y-4">
+            <FormHeading>Users</FormHeading>
+            <FormRow v-model="input['user:signup']" data-el="enable-signup" type="checkbox" :error="errors.requiresEmail" :disabled="!!errors.requiresEmail">
+                Allow new users to register on the login screen
+                <template #description>
+                    If self-registration is not enabled, an Administrator must create users
+                    and provide their login details manually
+                </template>
             </FormRow>
-            <FormRow v-model="input['branding:account:signUpLeftBanner']" containerClass="max-w-sm ml-9">
-                HTML content to show to the left of the sign-up form
-                <template #input><textarea v-model="input['branding:account:signUpLeftBanner']" data-el="splash" class="w-full" rows="6" /></template>
+            <template v-if="input['user:signup']">
+                <FormRow v-model="input['branding:account:signUpTopBanner']" data-el="banner" containerClass="max-w-sm ml-9">
+                    HTML content to show above the sign-up form
+                </FormRow>
+                <FormRow v-model="input['branding:account:signUpLeftBanner']" containerClass="max-w-sm ml-9">
+                    HTML content to show to the left of the sign-up form
+                    <template #input><textarea v-model="input['branding:account:signUpLeftBanner']" data-el="splash" class="w-full" rows="6" /></template>
+                </FormRow>
+            </template>
+            <FormRow v-model="input['user:team:auto-create']" type="checkbox" data-el="team-auto-create">
+                Create a personal team for users when they register
+                <template #description>
+                    If a team is not automatically created, they will either have to manually create one, or be invited
+                    to join an existing team.
+                </template>
             </FormRow>
-        </template>
-        <FormRow v-model="input['user:team:auto-create']" type="checkbox" data-el="team-auto-create">
-            Create a personal team for users when they register
-            <template #description>
-                If a team is not automatically created, they will either have to manually create one, or be invited
-                to join an existing team.
+            <FormRow v-if="input['user:team:auto-create']" v-model="input['user:team:auto-create:teamType']" :options="teamTypesOptions" containerClass="max-w-sm ml-9" data-el="team-auto-create-teamType">
+                Personal Team Type
+                <template #description>
+                    The type of team to create for a user when they register.
+                    <template v-if="features.billing">Trial mode is configured within the individual TeamTypes.</template>
+                </template>
+            </FormRow>
+            <FormRow v-if="input['user:team:auto-create']" v-model="input['user:team:auto-create:instanceType']" :options="instanceTypeOptionsForSelectedTeamType" :disabled="!input['user:team:auto-create:teamType']" :error="autoCreateInstanceError" containerClass="max-w-sm ml-9" data-el="team-auto-create-instanceType">
+                Starter Instance Type
+                <template #description>
+                    To optionally create a starter instance when users first register, set the instance type.
+                    <template v-if="features.billing">Ensure TeamType is configured to allow this instance type at no charge.</template>
+                </template>
+            </FormRow>
+            <FormRow v-model="input['user:reset-password']" type="checkbox" :error="errors.requiresEmail" :disabled="!!errors.requiresEmail">
+                Allow users to reset their password on the login screen
+                <template #description>
+                    Users will be sent an email with a link back to the platform to reset their password.
+                </template>
+            </FormRow>
+            <FormRow v-model="input['user:tcs-required']" type="checkbox" data-el="terms-and-condition-required">
+                Require user agreement to Terms &amp; Conditions
+                <template #description>
+                    When signing up, users will be presented with a link to the terms and conditions, and will be required to accept them in order to register.
+                </template>
+            </FormRow>
+            <FormRow v-if="input['user:tcs-required']" v-model="input['user:tcs-url']" containerClass="max-w-sm ml-9" type="text" :error="errors.termsAndConditions" data-el="terms-and-condition-url">
+                Terms &amp; Conditions URL
+                <template #description>
+                    <p>Changing this URL will require all users to reaccept the terms the next time they access the platform</p>
+                </template>
+            </FormRow>
+            <FormRow v-if="input['user:tcs-required']" containerClass="max-w-sm ml-9">
+                <template #description>
+                    <p>Last updated: {{ tcsDate }}.</p>
+                    <div class="flex items-center space-x-2"><p>Require users to reaccept the terms now: </p><ff-button size="small" :disabled="loading" kind="tertiary" data-action="terms-and-condition-update" @click="updateTermsAndConditions">update now</ff-button></div>
+                </template>
+                <template #input>&nbsp;</template>
+            </FormRow>
+            <FormRow v-model="input['user:offboarding-required']" type="checkbox" data-el="offboarding-required">
+                Redirect offboarding users
+                <template #description>
+                    When deleting their accounts, users will be redirected to an offboarding form / URL.
+                </template>
+            </FormRow>
+            <FormRow
+                v-if="input['user:offboarding-required']"
+                :error="errors.offboardingUrl"
+                containerClass="max-w-sm ml-9" data-el="offboarding-url"
+            >
+                <div class="flex items-center space-x-2">
+                    <p>Offboarding URL: </p>
+                </div>
+                <template #input>
+                    <input v-model="input['user:offboarding-url']" type="text" class="w-full">
+                </template>
+            </FormRow>
+            <FormHeading>Teams</FormHeading>
+            <FormRow v-model="input['team:create']" type="checkbox">
+                Allow users to create teams
+                <template #description>
+                    <p>
+                        If a user creates a team, they become its Owner. Otherwise they
+                        must be invited to an existing team by an Administrator or Team Owner.
+                    </p>
+                    <p>Administrators can always create teams.</p>
+                </template>
+            </FormRow>
+            <template v-if="input['team:create']">
+                <FormRow v-model="input['user:team:auto-create:application']" type="checkbox" containerClass="max-w-sm ml-9">
+                    Create a default application in the team
+                    <template #description>
+                        <p>
+                            Whenever a team is created, this will create a default application within that team.
+                        </p>
+                    </template>
+                </FormRow>
             </template>
-        </FormRow>
-        <FormRow v-if="input['user:team:auto-create']" v-model="input['user:team:auto-create:teamType']" :options="teamTypesOptions" containerClass="max-w-sm ml-9" data-el="team-auto-create-teamType">
-            Personal Team Type
-            <template #description>
-                The type of team to create for a user when they register.
-                <template v-if="features.billing">Trial mode is configured within the individual TeamTypes.</template>
+            <FormRow v-model="input['team:user:invite:external']" type="checkbox" :disabled="!!errors.requiresEmail" :error="errors.requiresEmail">
+                Allow users to invite external users to teams
+                <template #description>
+                    <p>
+                        Users can invite existing users to join a team. If they provide
+                        an email address of an unregistered user, the invitation will be
+                        sent to that email address.
+                    </p>
+                </template>
+            </FormRow>
+            <FormHeading>Platform</FormHeading>
+            <FormRow v-model="platformStatsTokenEnabled" type="checkbox">
+                Allow token-based access to platform statistics
+                <template #description>
+                    <p>
+                        This can be used to enable remote monitoring of the platform
+                        without providing full access to the admin API.
+                    </p>
+                    <p>
+                        The token is generated when this option is enabled. Once
+                        enabled, the token cannot be retrieved.
+                    </p>
+                    <p>
+                        To regenerate the token, disable, then re-enable this option.
+                    </p>
+                </template>
+            </FormRow>
+            <ff-dialog ref="enablePlatformStatsToken" header="Allow token-based access to platform statistics">
+                <template #default>
+                    <ff-loading-area :loading="platformStatsTokenGenerating" kind="dialog" message="Generating Token">
+                        <template v-if="platformStatsTokenGenerating" />
+                        <template v-else>
+                            <p>The following token can be used to access the platform statistics api.</p>
+                            <code class="block my-2">{{ platformStatsToken }}</code>
+                            <p>
+                                This is the only time this token will be shared. Make sure you save it
+                                before closing this dialog.
+                            </p>
+                        </template>
+                    </ff-loading-area>
+                </template>
+                <template #actions>
+                    <ff-button v-if="!platformStatsTokenGenerating" @click="$refs['enablePlatformStatsToken'].close()">Close</ff-button>
+                    <span v-else>&nbsp;</span>
+                </template>
+            </ff-dialog>
+            <ff-dialog ref="disablePlatformStatsToken" header="Disable token-based access to platform statistics">
+                <template #default>
+                    <p>This will delete the active token used to access the platform statistics.</p>
+                    <p>Are you sure?</p>
+                </template>
+                <template #actions>
+                    <ff-button @click="cancelDisablePlatformStatsToken">Cancel</ff-button>
+                    <ff-button kind="danger" @click="disableStatsToken">Disable</ff-button>
+                </template>
+            </ff-dialog>
+            <FormRow v-if="!isLicensed" v-model="input['telemetry:enabled']" type="checkbox">
+                Enable collection of anonymous statistics
+                <template #description>
+                    <p>
+                        We collect anonymous statistics about how FlowFuse is used.
+                        This allows us to improve how it works and make a better product.
+                    </p>
+                    <p>
+                        For more information about the data we collect and how it is used,
+                        please see our <a class="forge-link" href="https://flowfuse.com/docs/admin/telemetry/" target="_blank">Usage Data Collection Policy</a>
+                    </p>
+                </template>
+            </FormRow>
+
+            <template v-if="ssoEnabled">
+                <FormHeading>Social Logins</FormHeading>
+                <FormRow v-model="input['platform:sso:google']" type="checkbox" data-el="google-sso">
+                    Allow users to login with Google SSO
+                    <template #description>
+                        Users can login using Google Single-Sign On. This only supports non-Workspace accounts. Workspace accounts
+                        must be configured via individual SSO providers.
+                    </template>
+                </FormRow>
+                <FormRow v-if="input['platform:sso:google']" v-model="input['platform:sso:google:clientId']" containerClass="max-w-sm ml-9" type="text" data-el="google-sso-">
+                    Client ID
+                    <template #description>
+                        The Client ID for the Google SSO application
+                    </template>
+                </FormRow>
+                <FormRow v-if="input['platform:sso:google']" v-model="input['platform:sso:google:auto-create']" containerClass="max-w-sm ml-9" type="checkbox" data-el="google-sso-auto-create">
+                    Create new users automatically
+                </FormRow>
             </template>
-        </FormRow>
-        <FormRow v-if="input['user:team:auto-create']" v-model="input['user:team:auto-create:instanceType']" :options="instanceTypeOptionsForSelectedTeamType" :disabled="!input['user:team:auto-create:teamType']" :error="autoCreateInstanceError" containerClass="max-w-sm ml-9" data-el="team-auto-create-instanceType">
-            Starter Instance Type
-            <template #description>
-                To optionally create a starter instance when users first register, set the instance type.
-                <template v-if="features.billing">Ensure TeamType is configured to allow this instance type at no charge.</template>
+
+            <template v-if="ssoEnabled">
+                <FormHeading>Direct SSO Login</FormHeading>
+                <FormRow v-model="input['platform:sso:direct']" type="checkbox" data-el="direct-sso">
+                    Show buttons on Login page to jump directly to a SAML SSO provider
+                    <template #description>
+                        Allows bypassing email matching for SAML SSO logins. Read more about how to setup SAML SSO <a class="forge-link" href="https://flowfuse.com/docs/admin/sso/saml/" target="_blank">here</a>
+                    </template>
+                </FormRow>
             </template>
-        </FormRow>
-        <FormRow v-model="input['user:reset-password']" type="checkbox" :error="errors.requiresEmail" :disabled="!!errors.requiresEmail">
-            Allow users to reset their password on the login screen
-            <template #description>
-                Users will be sent an email with a link back to the platform to reset their password.
+
+            <template v-if="ssoEnabled">
+                <FormHeading>Automatic SSO Redirect</FormHeading>
+                <FormRow v-model="input['platform:sso:only']" type="checkbox" data-el="single-sso">
+                    Automatically redirect all logins to a single SAML SSO provider
+                    <template #description>
+                        Users will be automatically redirected to the SAML SSO provider without waiting for confirmation on the login page.
+                        <br>
+                        Admin users can still access the login page by going to /admin/
+                    </template>
+                </FormRow>
+                <FormRow v-if="input['platform:sso:only']" v-model="input['platform:sso:only:provider']" :error="errors.ssoOnlyProvider" :options="ssoProvidersOptions" containerClass="max-w-sm ml-9" data-el="single-sso-provider">
+                    Which active SAML SSO provider to use for all logins
+                    <template #description>
+                        This provider will be trusted to log in users with any email domain.
+                    </template>
+                </FormRow>
+                <FormRow v-if="input['platform:sso:only']" v-model="input['platform:sso:only:logoutURL']" containerClass="max-w-sm ml-9" type="text" data-el="single-sso-url">
+                    URL to redirect to on logout
+                    <template #description>
+                        Prevents redirect loops automatically logging user back in from SSO provider
+                    </template>
+                </FormRow>
             </template>
-        </FormRow>
-        <FormRow v-model="input['user:tcs-required']" type="checkbox" data-el="terms-and-condition-required">
-            Require user agreement to Terms &amp; Conditions
-            <template #description>
-                When signing up, users will be presented with a link to the terms and conditions, and will be required to accept them in order to register.
-            </template>
-        </FormRow>
-        <FormRow v-if="input['user:tcs-required']" v-model="input['user:tcs-url']" containerClass="max-w-sm ml-9" type="text" :error="errors.termsAndConditions" data-el="terms-and-condition-url">
-            Terms &amp; Conditions URL
-            <template #description>
-                <p>Changing this URL will require all users to reaccept the terms the next time they access the platform</p>
-            </template>
-        </FormRow>
-        <FormRow v-if="input['user:tcs-required']" containerClass="max-w-sm ml-9">
-            <template #description>
-                <p>Last updated: {{ tcsDate }}.</p>
-                <div class="flex items-center space-x-2"><p>Require users to reaccept the terms now: </p><ff-button size="small" :disabled="loading" kind="tertiary" data-action="terms-and-condition-update" @click="updateTermsAndConditions">update now</ff-button></div>
-            </template>
-            <template #input>&nbsp;</template>
-        </FormRow>
-        <FormRow v-model="input['user:offboarding-required']" type="checkbox" data-el="offboarding-required">
-            Redirect offboarding users
-            <template #description>
-                When deleting their accounts, users will be redirected to an offboarding form / URL.
-            </template>
-        </FormRow>
-        <FormRow
-            v-if="input['user:offboarding-required']"
-            :error="errors.offboardingUrl"
-            containerClass="max-w-sm ml-9" data-el="offboarding-url"
-        >
-            <div class="flex items-center space-x-2">
-                <p>Offboarding URL: </p>
+
+            <div class="pt-8">
+                <ff-button :disabled="!saveEnabled" data-action="save-settings" @click="saveChanges">Save settings</ff-button>
             </div>
-            <template #input>
-                <input v-model="input['user:offboarding-url']" type="text" class="w-full">
-            </template>
-        </FormRow>
-        <FormHeading>Teams</FormHeading>
-        <FormRow v-model="input['team:create']" type="checkbox">
-            Allow users to create teams
-            <template #description>
-                <p>
-                    If a user creates a team, they become its Owner. Otherwise they
-                    must be invited to an existing team by an Administrator or Team Owner.
-                </p>
-                <p>Administrators can always create teams.</p>
-            </template>
-        </FormRow>
-        <template v-if="input['team:create']">
-            <FormRow v-model="input['user:team:auto-create:application']" type="checkbox" containerClass="max-w-sm ml-9">
-                Create a default application in the team
-                <template #description>
-                    <p>
-                        Whenever a team is created, this will create a default application within that team.
-                    </p>
-                </template>
-            </FormRow>
-        </template>
-        <FormRow v-model="input['team:user:invite:external']" type="checkbox" :disabled="!!errors.requiresEmail" :error="errors.requiresEmail">
-            Allow users to invite external users to teams
-            <template #description>
-                <p>
-                    Users can invite existing users to join a team. If they provide
-                    an email address of an unregistered user, the invitation will be
-                    sent to that email address.
-                </p>
-            </template>
-        </FormRow>
-        <FormHeading>Platform</FormHeading>
-        <FormRow v-model="platformStatsTokenEnabled" type="checkbox">
-            Allow token-based access to platform statistics
-            <template #description>
-                <p>
-                    This can be used to enable remote monitoring of the platform
-                    without providing full access to the admin API.
-                </p>
-                <p>
-                    The token is generated when this option is enabled. Once
-                    enabled, the token cannot be retrieved.
-                </p>
-                <p>
-                    To regenerate the token, disable, then re-enable this option.
-                </p>
-            </template>
-        </FormRow>
-        <ff-dialog ref="enablePlatformStatsToken" header="Allow token-based access to platform statistics">
-            <template #default>
-                <ff-loading v-if="platformStatsTokenGenerating" message="Generating token..." />
-                <template v-else>
-                    <p>The following token can be used to access the platform statistics api.</p>
-                    <code class="block my-2">{{ platformStatsToken }}</code>
-                    <p>
-                        This is the only time this token will be shared. Make sure you save it
-                        before closing this dialog.
-                    </p>
-                </template>
-            </template>
-            <template #actions>
-                <ff-button v-if="!platformStatsTokenGenerating" @click="$refs['enablePlatformStatsToken'].close()">Close</ff-button>
-                <span v-else>&nbsp;</span>
-            </template>
-        </ff-dialog>
-        <ff-dialog ref="disablePlatformStatsToken" header="Disable token-based access to platform statistics">
-            <template #default>
-                <p>This will delete the active token used to access the platform statistics.</p>
-                <p>Are you sure?</p>
-            </template>
-            <template #actions>
-                <ff-button @click="cancelDisablePlatformStatsToken">Cancel</ff-button>
-                <ff-button kind="danger" @click="disableStatsToken">Disable</ff-button>
-            </template>
-        </ff-dialog>
-        <FormRow v-if="!isLicensed" v-model="input['telemetry:enabled']" type="checkbox">
-            Enable collection of anonymous statistics
-            <template #description>
-                <p>
-                    We collect anonymous statistics about how FlowFuse is used.
-                    This allows us to improve how it works and make a better product.
-                </p>
-                <p>
-                    For more information about the data we collect and how it is used,
-                    please see our <a class="forge-link" href="https://flowfuse.com/docs/admin/telemetry/" target="_blank">Usage Data Collection Policy</a>
-                </p>
-            </template>
-        </FormRow>
-
-        <template v-if="ssoEnabled">
-            <FormHeading>Social Logins</FormHeading>
-            <FormRow v-model="input['platform:sso:google']" type="checkbox" data-el="google-sso">
-                Allow users to login with Google SSO
-                <template #description>
-                    Users can login using Google Single-Sign On. This only supports non-Workspace accounts. Workspace accounts
-                    must be configured via individual SSO providers.
-                </template>
-            </FormRow>
-            <FormRow v-if="input['platform:sso:google']" v-model="input['platform:sso:google:clientId']" containerClass="max-w-sm ml-9" type="text" data-el="google-sso-">
-                Client ID
-                <template #description>
-                    The Client ID for the Google SSO application
-                </template>
-            </FormRow>
-            <FormRow v-if="input['platform:sso:google']" v-model="input['platform:sso:google:auto-create']" containerClass="max-w-sm ml-9" type="checkbox" data-el="google-sso-auto-create">
-                Create new users automatically
-            </FormRow>
-        </template>
-
-        <template v-if="ssoEnabled">
-            <FormHeading>Direct SSO Login</FormHeading>
-            <FormRow v-model="input['platform:sso:direct']" type="checkbox" data-el="direct-sso">
-                Show buttons on Login page to jump directly to a SAML SSO provider
-                <template #description>
-                    Allows bypassing email matching for SAML SSO logins. Read more about how to setup SAML SSO <a class="forge-link" href="https://flowfuse.com/docs/admin/sso/saml/" target="_blank">here</a>
-                </template>
-            </FormRow>
-        </template>
-
-        <template v-if="ssoEnabled">
-            <FormHeading>Automatic SSO Redirect</FormHeading>
-            <FormRow v-model="input['platform:sso:only']" type="checkbox" data-el="single-sso">
-                Automatically redirect all logins to a single SAML SSO provider
-                <template #description>
-                    Users will be automatically redirected to the SAML SSO provider without waiting for confirmation on the login page.
-                    <br>
-                    Admin users can still access the login page by going to /admin/
-                </template>
-            </FormRow>
-            <FormRow v-if="input['platform:sso:only']" v-model="input['platform:sso:only:provider']" :error="errors.ssoOnlyProvider" :options="ssoProvidersOptions" containerClass="max-w-sm ml-9" data-el="single-sso-provider">
-                Which active SAML SSO provider to use for all logins
-                <template #description>
-                    This provider will be trusted to log in users with any email domain.
-                </template>
-            </FormRow>
-            <FormRow v-if="input['platform:sso:only']" v-model="input['platform:sso:only:logoutURL']" containerClass="max-w-sm ml-9" type="text" data-el="single-sso-url">
-                URL to redirect to on logout
-                <template #description>
-                    Prevents redirect loops automatically logging user back in from SSO provider
-                </template>
-            </FormRow>
-        </template>
-
-        <div class="pt-8">
-            <ff-button :disabled="!saveEnabled" data-action="save-settings" @click="saveChanges">Save settings</ff-button>
         </div>
-    </div>
+    </ff-loading-area>
 </template>
 
 <script>

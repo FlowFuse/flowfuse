@@ -1,5 +1,5 @@
 <template>
-    <ff-page>
+    <ff-page :loading="loading" loading-message="Loading Performance">
         <template #header>
             <ff-page-header title="Performance">
                 <template #context>
@@ -29,7 +29,7 @@
             </template>
 
             <template v-else>
-                <ff-loading v-if="loading" message="Loading Instances..." />
+                <template v-if="loading" />
 
                 <div v-else-if="hasInstances">
                     <ff-data-table

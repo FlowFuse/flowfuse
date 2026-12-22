@@ -1,9 +1,10 @@
 <template>
     <div class="flex flex-col sm:flex-row flex-1 overflow-auto">
         <SectionSideMenu :options="sideNav" />
-        <div class="grow flex-1 flex flex-col overflow-auto">
+        <!-- the form pane: changing the side menu loads here and the menu stays (see LoadingArea.vue) -->
+        <ff-loading-area follow-route class="grow overflow-auto">
             <router-view :device="device" @device-updated="$emit('device-updated')" @assign-device="$emit('assign-device')" />
-        </div>
+        </ff-loading-area>
     </div>
 </template>
 

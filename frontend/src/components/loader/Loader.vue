@@ -268,9 +268,10 @@ export default {
         height: auto;
         color: inherit;
 
+        // the place it sits in can ask for another size, for example a toggle's knob
         svg {
-            width: 1.25rem;
-            height: 1.25rem;
+            width: var(--ff-loader-inline-size, 1.25rem);
+            height: var(--ff-loader-inline-size, 1.25rem);
         }
 
         .ff-loader-label {

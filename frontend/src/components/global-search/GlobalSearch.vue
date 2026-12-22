@@ -14,7 +14,7 @@
 
                 <div class="input-wrapper">
                     <transition name="primary-fade" mode="out-in">
-                        <SpinnerIcon v-if="loading" class="ff-icon-sm search" />
+                        <ff-loader v-if="loading" size="inline" class="ff-icon-sm search" />
                         <MagnifyingGlassIcon v-else class="ff-icon-sm search" />
                     </transition>
 
@@ -113,7 +113,6 @@ import { mapState } from 'pinia'
 import { markRaw } from 'vue'
 
 import globalApi from '../../api/global.js'
-import SpinnerIcon from '../../components/icons/Spinner.js'
 import InstanceStatusBadge from '../../pages/instance/components/InstanceStatusBadge.vue'
 import { debounce } from '../../utils/eventHandling.js'
 import PipelinesIcon from '../icons/Pipelines.js'
@@ -131,7 +130,6 @@ export default {
         InstanceStatusBadge,
         ResultSection,
         MagnifyingGlassIcon,
-        SpinnerIcon,
         XMarkIcon,
         RectangleGroupIcon,
         ProjectsIcon,
@@ -326,6 +324,11 @@ export default {
                 flex-direction: column;
                 position: relative;
                 width: 100%;
+
+                // the loader takes the search icon's place and size while a search runs
+                .ff-loader.search {
+                    --ff-loader-inline-size: 1rem;
+                }
 
                 .ff-icon-sm.close,
                 .ff-icon-sm.search {

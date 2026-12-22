@@ -3,8 +3,8 @@
         <template #header>
             <ff-page-header title="FlowFuse Nodes" :tabs="sideNavigation" />
         </template>
-        <div class="grow">
-            <ff-loading v-if="loading" message="Saving Settings..." />
+        <!-- saving concerns the whole form, so it is shown by the area under the tabs (hand-to) -->
+        <ff-loading-area hand-to="tab" class="grow" :loading="loading" message="Saving Settings">
             <FormRow v-model="input.registryToken" type="password" :label="'FlowFuse Registry Token'">
                 Access token for the FlowFuse NPM registry
                 <template #description>
@@ -15,7 +15,7 @@
             <div class="pt-8">
                 <ff-button :disabled="!saveEnabled" data-action="save-settings" @click="saveChanges">Save settings</ff-button>
             </div>
-        </div>
+        </ff-loading-area>
     </ff-page>
 </template>
 

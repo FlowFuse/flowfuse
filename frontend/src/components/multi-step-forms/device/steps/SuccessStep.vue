@@ -10,7 +10,7 @@
                     Keep this window open to view your Remote Instance once it has connected.
                 </p>
                 <p class="flex flex-col gap-2">
-                    <ff-loading scale="small" message=" " />
+                    <ff-loader />
                 </p>
                 <p>
                     If prompted, enter the following One-Time Code (OTC) in the Device Agent to complete the registration
@@ -25,7 +25,7 @@
                     Waiting for Node-RED to connect.
                 </p>
                 <p class="flex flex-col gap-2">
-                    <ff-loading scale="small" message=" " />
+                    <ff-loader />
                 </p>
             </template>
         </template>
@@ -38,7 +38,7 @@
                     Starting Node-RED...
                 </p>
                 <p class="flex flex-col gap-2">
-                    <ff-loading scale="small" message=" " />
+                    <ff-loader />
                 </p>
             </template>
             <template v-else>
@@ -55,7 +55,6 @@ import { mapState } from 'pinia'
 
 import deviceApi from '@/api/devices.js'
 
-import FfLoading from '@/components/Loading.vue'
 import TextCopier from '@/components/TextCopier.vue'
 import { useContextStore } from '@/stores/context.js'
 import { createPollTimer } from '@/utils/timers.js'
@@ -64,8 +63,7 @@ import { createPollTimer } from '@/utils/timers.js'
 export default {
     name: 'SuccessStep',
     components: {
-        TextCopier,
-        FfLoading
+        TextCopier
     },
     props: {
         device: {

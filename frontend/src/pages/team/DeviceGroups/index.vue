@@ -32,7 +32,7 @@
 
         <template v-else>
             <div id="team-device-groups" class="space-y-6 overflow-auto flex flex-col flex-1" data-page="team-device-groups">
-                <template v-if="!loading">
+                <template v-if="!firstLoad">
                     <section v-if="deviceGroups.length > 0" class="pipelines overflow-auto flex flex-col flex-1">
                         <ff-data-table
                             v-model:search="tableSearch"
@@ -129,6 +129,7 @@ import FfButton from '../../../ui-components/components/Button.vue'
 import FfListbox from '../../../ui-components/components/form/ListBox.vue'
 import TargetSnapshotCell from '../../application/components/cells/TargetSnapshot.vue'
 
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
 import { useUxLoadingStore } from '@/stores/ux-loading.js'
@@ -142,6 +143,7 @@ export default {
         FfButton,
         EmptyState
     },
+    mixins: [firstLoadMixin],
     setup () {
         const { hasPermission } = usePermissions()
         return { hasPermission }
@@ -205,7 +207,7 @@ export default {
     },
     watch: {
         // hands this page's loading state to the page layout, which shows the loader (layouts/Page.vue)
-        loading: {
+        firstLoad: {
             handler (loading) {
                 this.setPageLoader(loading, 'Loading Groups')
             },

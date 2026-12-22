@@ -12,44 +12,43 @@
             <p>The Groups can then be set as the target in a DevOps Pipeline to update multiple devices in a single operation</p>
         </template>
     </SectionTopMenu>
-    <ff-loading
-        v-if="loading"
-        message="Loading Device Groups..."
-    />
-    <div v-else-if="deviceGroups?.length > 0" class="pt-4 space-y-6" data-el="device-group-list">
-        <ff-data-table v-model:search="tableSearch" :columns="tableColumns" :rows="deviceGroups" :show-search="true" search-placeholder="Filter..." data-el="device-groups-table" :rows-selectable="true" @row-selected="editDeviceGroup">
+    <ff-loading-area :loading="firstLoad" :reloading="reloading" message="Loading Device Groups">
+        <template v-if="firstLoad" />
+        <div v-else-if="deviceGroups?.length > 0" class="pt-4 space-y-6" data-el="device-group-list">
+            <ff-data-table v-model:search="tableSearch" :columns="tableColumns" :rows="deviceGroups" :show-search="true" search-placeholder="Filter..." data-el="device-groups-table" :rows-selectable="true" @row-selected="editDeviceGroup">
+                <template #actions>
+                    <ff-button
+                        data-action="create-device-group"
+                        :disabled="!featureEnabled || !hasPermission('application:device-group:create', {application: application})"
+                        @click="showCreateDeviceGroupDialog"
+                    >
+                        <template #icon-left><PlusSmallIcon /></template>
+                        Add Device Group
+                    </ff-button>
+                </template>
+            </ff-data-table>
+        </div>
+        <EmptyState v-else :featureUnavailable="!featureEnabledForPlatform" :featureUnavailableToTeam="!featureEnabledForTeam" :featureUnavailableMessage="'Device Groups are an enterprise feature'">
+            <template #header>Add your Application's First Device Group</template>
+            <template #img>
+                <img src="../../images/empty-states/application-device-groups.png">
+            </template>
+            <template #message>
+                <p>Application Device Groups permit the grouping of Remote Instances, managed by this Application.</p>
+                <p>The device groups can then be set as the target in a Pipeline to update multiple Remote Instances in a single operation</p>
+            </template>
             <template #actions>
                 <ff-button
-                    data-action="create-device-group"
-                    :disabled="!featureEnabled || !hasPermission('application:device-group:create', {application: application})"
+                    v-if="hasPermission('application:device-group:create', {application: application})"
+                    data-action="create-device-group" :disabled="!featureEnabled"
                     @click="showCreateDeviceGroupDialog"
                 >
                     <template #icon-left><PlusSmallIcon /></template>
                     Add Device Group
                 </ff-button>
             </template>
-        </ff-data-table>
-    </div>
-    <EmptyState v-else :featureUnavailable="!featureEnabledForPlatform" :featureUnavailableToTeam="!featureEnabledForTeam" :featureUnavailableMessage="'Device Groups are an enterprise feature'">
-        <template #header>Add your Application's First Device Group</template>
-        <template #img>
-            <img src="../../images/empty-states/application-device-groups.png">
-        </template>
-        <template #message>
-            <p>Application Device Groups permit the grouping of Remote Instances, managed by this Application.</p>
-            <p>The device groups can then be set as the target in a Pipeline to update multiple Remote Instances in a single operation</p>
-        </template>
-        <template #actions>
-            <ff-button
-                v-if="hasPermission('application:device-group:create', {application: application})"
-                data-action="create-device-group" :disabled="!featureEnabled"
-                @click="showCreateDeviceGroupDialog"
-            >
-                <template #icon-left><PlusSmallIcon /></template>
-                Add Device Group
-            </ff-button>
-        </template>
-    </EmptyState>
+        </EmptyState>
+    </ff-loading-area>
 
     <ff-dialog ref="create-dialog" class="ff-dialog-box--info" header="Create Application Device Group">
         <template #default>
@@ -86,6 +85,7 @@ import Alerts from '../../services/alerts.js'
 
 import TargetSnapshotCell from './components/cells/TargetSnapshot.vue'
 
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
 
@@ -97,6 +97,7 @@ export default {
         PlusSmallIcon,
         SectionTopMenu
     },
+    mixins: [firstLoadMixin],
     beforeRouteLeave () {
         clearInterval(this.polling)
     },

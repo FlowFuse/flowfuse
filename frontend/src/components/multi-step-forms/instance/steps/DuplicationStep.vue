@@ -3,8 +3,8 @@
         <h2>Duplication Overview</h2>
 
         <div class="max-w-2xl m-auto text-left">
-            <transition name="fade" mode="out-in">
-                <ff-loading v-if="loading" message="Loading data..." />
+            <ff-loading-area :loading="loading" message="Loading Instance">
+                <template v-if="loading" />
                 <div v-else class="flex flex-col gap-7" data-el="duplicate-wrapper">
                     <div class="form-group">
                         <div class="title">
@@ -92,7 +92,7 @@
                         />
                     </div>
                 </div>
-            </transition>
+            </ff-loading-area>
         </div>
     </section>
 </template>
@@ -115,8 +115,6 @@ import InstanceChargesTable from '../../../../pages/instance/components/Instance
 import FfButton from '../../../../ui-components/components/Button.vue'
 import NameGenerator from '../../../../utils/name-generator/index.js'
 
-import FfLoading from '../../../Loading.vue'
-
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
 
@@ -126,7 +124,6 @@ export default {
         FfButton,
         InstanceChargesTable,
         ExportInstanceComponents,
-        FfLoading,
         PencilIcon,
         ArrowPathIcon
     },

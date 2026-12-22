@@ -115,9 +115,11 @@ import usePermissions from '../../../composables/Permissions.js'
 import ApplicationListItem from './components/Application.vue'
 
 import ExpertBuildButton from '@/components/expert/ExpertBuildButton.vue'
-import { LOADER_POSE } from '@/components/loader/gate.js'
 import { useDataFarmApplicationsStore } from '@/stores/data-farm-applications'
 import { useUxLoadingStore } from '@/stores/ux-loading.js'
+
+// POC: this page asks for a longer loader than the default of two poses (see components/loader/gate.js)
+const MINIMUM_POSES = 3
 
 export default {
     name: 'TeamApplications',
@@ -140,16 +142,16 @@ export default {
             ],
             filterTerm: '',
             isSearching: false,
-            // true while the loader is being shown on purpose, see created(). It has to start out true
-            // here and not in created(): the watcher below runs before created(), so the page would
-            // first report "not loading" and be painted for a moment before the loader covered it
-            forcedLoader: useDataFarmApplicationsStore().applicationsListHydrated
+            // The list is fetched once per team and kept, so a return visit has nothing to wait for
+            // and would show no loader at all. The page reports "loading" until it is mounted, which
+            // is enough to bring the loader up; the minimum below then keeps it for three poses.
+            opening: true
         }
     },
     computed: {
         ...mapState(useDataFarmApplicationsStore, ['teamApplications', 'applicationsListHydrated']),
         shouldShowPageLoader () {
-            return !this.applicationsListHydrated || this.forcedLoader
+            return !this.applicationsListHydrated || this.opening
         },
         filteredApplications () {
             if (this.filterTerm.length) {
@@ -174,25 +176,16 @@ export default {
         },
         shouldShowPageLoader: {
             handler (show) {
-                this.setPageLoader(show, 'Loading Applications')
+                this.setPageLoader(show, 'Loading Applications', MINIMUM_POSES)
             },
             immediate: true
         }
     },
-    created () {
-        // POC: the list is fetched once per team and kept, so a return visit has nothing to wait for
-        // and would show no loader at all. We force one for three poses so the page always opens the
-        // same way. Loading is held for two and a half poses; the loader gate (components/loader/gate.js)
-        // then lets the current pose finish, which lands on three.
-        if (this.forcedLoader) {
-            this.forcedLoaderTimer = setTimeout(() => { this.forcedLoader = false }, LOADER_POSE * 2.5)
-        }
-    },
     mounted () {
         this.setSearchQuery()
+        this.opening = false
     },
     beforeUnmount () {
-        clearTimeout(this.forcedLoaderTimer)
         this.setPageLoader(false)
     },
     methods: {

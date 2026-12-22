@@ -1,8 +1,9 @@
 <template>
-    <div class="dashboards-list flex-1 flex flex-col overflow-auto" data-el="dashboards-list">
-        <ff-loading v-if="firstLoad" message="Loading Dashboards..." />
+    <!-- inside a page that is already showing the page loader (the team Dashboards page) this area
+         stays quiet; on its own (the application's Dashboards tab) it shows the loader itself -->
+    <ff-loading-area class="dashboards-list overflow-auto" data-el="dashboards-list" :loading="firstLoad" message="Loading Dashboards">
         <ff-data-table
-            v-else-if="instances.length"
+            v-if="instances.length"
             data-el="dashboards-table"
             :columns="columns"
             :rows="instances"
@@ -11,7 +12,7 @@
             :rows-selectable="true"
             @row-selected="openDashboard"
         />
-        <EmptyState v-else>
+        <EmptyState v-else-if="!firstLoad">
             <template #img>
                 <img src="@/images/empty-states/team-instances.png">
             </template>
@@ -28,7 +29,7 @@
                 @instance-updated="instanceUpdated"
             />
         </template>
-    </div>
+    </ff-loading-area>
 </template>
 
 <script setup lang="ts">
@@ -60,7 +61,7 @@ const { instances, loading, statusChannelLive, fetchData, instanceUpdated } = us
 
 // Only a load with nothing to show yet counts; a refetch keeps the table on screen.
 // Reported to the parent so a page can hand it to the page loader (see pages/team/Dashboards);
-// a parent that does not listen (the application tab) still gets the loader above.
+// a parent that does not listen (the application tab) gets the loader of the area above.
 const emit = defineEmits(['loading'])
 const firstLoad = computed(() => loading.value && instances.value.length === 0)
 watch(firstLoad, value => emit('loading', value), { immediate: true })

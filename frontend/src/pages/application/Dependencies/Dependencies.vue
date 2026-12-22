@@ -1,5 +1,5 @@
 <template>
-    <div class="dependencies-wrapper" data-el="application-dependencies">
+    <div class="dependencies-wrapper flex flex-col flex-1 min-h-0" data-el="application-dependencies">
         <SectionTopMenu hero="Dependencies" help-header="Node-RED Dependencies - Running in FlowFuse" info="Dependencies of Node-RED Instances belonging to this application.">
             <template #pictogram>
                 <img src="../../../images/pictograms/instance_red.png">
@@ -9,40 +9,41 @@
             </template>
         </SectionTopMenu>
 
-        <div class="space-y-6">
+        <div class="space-y-6 flex flex-col flex-1 min-h-0">
             <div class="banner-wrapper mt-5">
                 <FeatureUnavailable v-if="!featuresCheck.isBOMFeatureEnabledForPlatform" />
                 <FeatureUnavailableToTeam v-else-if="!featuresCheck.isBOMFeatureEnabledForTeam" />
             </div>
 
-            <ff-loading v-if="loading" message="Loading Snapshots..." />
+            <ff-loading-area :loading="loading" message="Loading Dependencies">
+                <template v-if="loading" />
+                <div v-else-if="hasInstances">
+                    <ff-text-input
+                        v-model="searchTerm"
+                        class="ff-data-table--search mb-5 mt-5"
+                        data-form="search"
+                        placeholder="Search Package Dependency, Instance or Device"
+                    >
+                        <template #icon><MagnifyingGlassIcon /></template>
+                    </ff-text-input>
 
-            <div v-else-if="hasInstances">
-                <ff-text-input
-                    v-model="searchTerm"
-                    class="ff-data-table--search mb-5 mt-5"
-                    data-form="search"
-                    placeholder="Search Package Dependency, Instance or Device"
-                >
-                    <template #icon><MagnifyingGlassIcon /></template>
-                </ff-text-input>
-
-                <BomDependencies :payload="payload" :search-term="searchTerm" />
-            </div>
-            <EmptyState v-else>
-                <template #img>
-                    <img src="../../../images/empty-states/application-instances.png">
-                </template>
-                <template #header>Your application doesn't contain any Instances or Devices</template>
-                <template #message>
-                    <p>
-                        Applications in FlowFuse are used to manage groups of Node-RED Instances and Devices.
-                    </p>
-                    <p v-if="!featuresCheck.isBOMFeatureEnabled">
-                        Once you assign an Instance or Device to this application, you'll be able to view a complete list of their dependencies.
-                    </p>
-                </template>
-            </EmptyState>
+                    <BomDependencies :payload="payload" :search-term="searchTerm" />
+                </div>
+                <EmptyState v-else>
+                    <template #img>
+                        <img src="../../../images/empty-states/application-instances.png">
+                    </template>
+                    <template #header>Your application doesn't contain any Instances or Devices</template>
+                    <template #message>
+                        <p>
+                            Applications in FlowFuse are used to manage groups of Node-RED Instances and Devices.
+                        </p>
+                        <p v-if="!featuresCheck.isBOMFeatureEnabled">
+                            Once you assign an Instance or Device to this application, you'll be able to view a complete list of their dependencies.
+                        </p>
+                    </template>
+                </EmptyState>
+            </ff-loading-area>
         </div>
     </div>
 </template>

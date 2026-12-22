@@ -1,7 +1,7 @@
 <template>
     <div id="ff-app" class="flex flex-col" :class="{'hidden-left-drawer': hiddenLeftDrawer}">
         <template v-if="offline">
-            <main class="ff-bg-dark grow flex flex-col">
+            <main class="ff-offline grow flex flex-col">
                 <div class="w-full max-w-(--breakpoint-2xl) mx-auto my-2 sm:my-8 grow flex flex-col">
                     <Offline />
                 </div>
@@ -124,11 +124,11 @@ export default {
     computed: {
         ...mapState(useUxDrawersStore, ['hiddenLeftDrawer']),
         ...mapState(useAccountAuthStore, ['user']),
-        ...mapState(useUxLoadingStore, ['appLoader', 'appLoaderMessage', 'appLoaderVisible', 'offline', 'pageLoader']),
+        ...mapState(useUxLoadingStore, ['appLoader', 'appLoaderMessage', 'appLoaderVisible', 'offline', 'pageWaiting']),
         // Once the app loader is up it also waits for the page the app opens on, so the user gets
         // one loader and then a finished app, not an app loader followed by a page loader
         needsAppLoader () {
-            return this.appLoader || (this.appLoaderVisible && this.pageLoader)
+            return this.appLoader || (this.appLoaderVisible && this.pageWaiting)
         },
         ...mapState(useAccountSettingsStore, ['settings']),
         ...mapState(useContextStore, ['instance', 'device', 'team']),

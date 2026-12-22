@@ -3,8 +3,9 @@
         <FeatureUnavailable v-if="!featuresCheck.isTimelineFeatureEnabledForPlatform" />
         <FeatureUnavailableToTeam v-else-if="!featuresCheck.isTimelineFeatureEnabledForTeam" />
         <section v-if="featuresCheck.isTimelineFeatureEnabled" id="visual-timeline" class="relative flex-1 flex flex-col overflow-auto">
-            <transition name="fade" mode="out-in">
-                <ff-loading v-if="loading" message="Loading Timeline..." class="absolute top-0" />
+            <!-- the loader, its timing and the hiding of the content come from the loading area (components/loader/LoadingArea.vue) -->
+            <ff-loading-area :loading="firstLoad" :reloading="reloading" message="Loading Timeline">
+                <template v-if="firstLoad" />
                 <ul v-else-if="activeTimeline.length" ref="timeline" data-el="timeline-list" class="timeline">
                     <li v-for="event in activeTimeline" :key="event.id">
                         <timeline-event
@@ -37,7 +38,7 @@
                         <p>This compact view helps you quickly understand the history of your instance, offering clear insight into when and what changes have been made.</p>
                     </template>
                 </empty-state>
-            </transition>
+            </ff-loading-area>
         </section>
         <section v-else>
             <empty-state>
@@ -77,6 +78,7 @@ import Alerts from '../../../../services/alerts.js'
 import Dialog from '../../../../services/dialog.js'
 import SnapshotExportDialog from '../../../application/Snapshots/components/dialogs/SnapshotExportDialog.vue'
 
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 
 export default {
@@ -90,7 +92,7 @@ export default {
         FeatureUnavailable,
         TimelineEvent
     },
-    mixins: [snapshotsMixin],
+    mixins: [snapshotsMixin, firstLoadMixin],
     inheritAttrs: false,
     props: {
         device: {

@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 
+import { LOADER_MINIMUM_POSES } from '@/components/loader/gate.js'
+
 /*
  * Loading state for the two outer UI areas.
  *   app:  the whole window (sign in, first load, switching team), shown by App.vue
@@ -16,7 +18,13 @@ export const useUxLoadingStore = defineStore('ux-loading', {
         appLoaderVisible: false,
         offline: null,
         pageLoader: false,
-        pageLoaderMessage: null
+        // the page area is still waiting on something: pageLoader, or a tab that is loading while
+        // the page opens (see components/loader/LoadingArea.vue). The page layout owns this and
+        // the app loader reads it
+        pageWaiting: false,
+        pageLoaderMessage: null,
+        // the fewest poses the page loader draws, for pages that want more than the default
+        pageLoaderMinimumPoses: LOADER_MINIMUM_POSES
     }),
     actions: {
         setAppLoader (value, message = null) {
@@ -35,10 +43,14 @@ export const useUxLoadingStore = defineStore('ux-loading', {
         setOffline (value) {
             this.offline = value
         },
-        setPageLoader (value, message = null) {
+        setPageWaiting (value) {
+            this.pageWaiting = value
+        },
+        setPageLoader (value, message = null, minimumPoses = LOADER_MINIMUM_POSES) {
             this.pageLoader = value
             if (value) {
                 this.pageLoaderMessage = message
+                this.pageLoaderMinimumPoses = minimumPoses
             }
         }
     }

@@ -1,5 +1,5 @@
 <template>
-    <ff-page>
+    <ff-page :loading="featuresCheck.isTablesFeatureEnabled && (loading || pendingTeamChange)" loading-message="Loading Databases">
         <template #header>
             <ff-page-header title="Tables" :tabs="tabs">
                 <template #context>
@@ -28,7 +28,7 @@
                 </EmptyState>
             </template>
             <template v-else>
-                <ff-loading v-if="loading || pendingTeamChange" message="Loading Databases..." />
+                <template v-if="loading || pendingTeamChange" />
 
                 <EmptyState v-else-if="needsOwnerToSetUp" data-el="no-database">
                     <template #img>
@@ -104,10 +104,13 @@ export default defineComponent({
         }
     },
     updated () {
-        if (!this.$route.params.id && !this.needsOwnerToSetUp) {
+        // the page's loading state is now part of its own render, so this hook also runs while there
+        // is no database yet (an owner is on their way to the page for creating one)
+        const firstDatabase = Object.values(this.databases)[0]
+        if (!this.$route.params.id && !this.needsOwnerToSetUp && firstDatabase) {
             // if the route we hit doesn't contain a specific database id and the user already has a table, it means
             // he was redirected from somewhere to the generic tables page
-            return this.$router.push({ name: 'team-tables-table', params: { id: this.databases[Object.keys(this.databases)[0]].id } })
+            return this.$router.push({ name: 'team-tables-table', params: { id: firstDatabase.id } })
         }
     },
     mounted () {

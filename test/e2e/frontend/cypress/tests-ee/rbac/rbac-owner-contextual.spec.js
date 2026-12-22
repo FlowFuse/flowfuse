@@ -159,7 +159,7 @@ describe('FlowFuse - RBAC Owner Contextual permissions', () => {
         //      check that the user can download package.json but can't access any other action items on hostory items
         cy.get('[data-nav="instance-version-history"]').click()
         cy.get('[data-action="create-snapshot"]').should('not.exist')
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-el="timeline-list"]').should('exist')
         cy.get('[data-el="timeline-list"] [data-el="timeline-event-snapshot-created"]')
             .within(() => {
@@ -307,7 +307,7 @@ describe('FlowFuse - RBAC Owner Contextual permissions', () => {
         cy.get('[data-action="create-snapshot"]').should('exist')
         cy.get('[data-nav="instance-version-history"]').click()
         cy.get('[data-action="create-snapshot"]').should('exist')
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-el="timeline-list"]').should('exist')
         cy.get('[data-el="timeline-list"] [data-el="timeline-event-snapshot-created"]')
             .within(() => {
@@ -449,7 +449,7 @@ describe('FlowFuse - RBAC Owner Contextual permissions', () => {
         //      check that the user can download package.json but can't access any other action items on hostory items
         cy.get('[data-nav="instance-version-history"]').click()
         cy.get('[data-action="create-snapshot"]').should('exist')
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-el="timeline-list"]').should('exist')
         cy.get('[data-el="timeline-list"] [data-el="timeline-event-snapshot-created"]')
             .within(() => {
@@ -663,7 +663,7 @@ describe('FlowFuse - RBAC Owner Contextual permissions', () => {
             'application-6-app-device': true,
             'application-6-instance-1-device': true
         }
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
 
         Object.keys(devices).forEach((key) => {
             const condition = devices[key] ? 'exist' : 'not.exist'
@@ -1146,7 +1146,7 @@ describe('FlowFuse - RBAC Owner Contextual permissions', () => {
 
         // application device groups
         cy.get('[data-nav="application-devices-groups-overview"]').click()
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-action="create-device-group"]').should('be.disabled')
         cy.get('[data-el="row-application-4-group-1"]').should('exist')
         cy.get('[data-el="row-application-4-group-1"]').click()
@@ -1261,7 +1261,7 @@ describe('FlowFuse - RBAC Owner Contextual permissions', () => {
 
         // application device groups
         cy.get('[data-nav="application-devices-groups-overview"]').click()
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-action="create-device-group"]').should('not.be.disabled')
         cy.get('[data-el="row-application-5-group-1"]').should('exist')
         cy.get('[data-el="row-application-5-group-1"]').click()
@@ -1464,7 +1464,7 @@ describe('FlowFuse - RBAC Owner Contextual permissions', () => {
     // performance
     it('should not have access to instances and their performance data belonging to restricted applications', () => {
         cy.get('[data-nav="team-performance"]').click()
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         const restrictedInstances = ['application-1-instance-1', 'application-2-instance-1']
         instances.forEach(instance => {
             cy.get(`[data-el="row-${instance.name}"]`).should(restrictedInstances.includes(instance.name) ? 'not.exist' : 'exist')

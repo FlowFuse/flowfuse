@@ -1,6 +1,5 @@
 <template>
-    <ff-loading v-if="updating" message="Updating Instance..." />
-    <template v-else>
+    <ff-loading-area :loading="updating" message="Updating Instance">
         <FeatureUnavailableToTeam v-if="!haFeatureAvailable" />
         <FormHeading>High Availability</FormHeading>
         <FormRow>
@@ -35,7 +34,7 @@
         <template v-else>
             <ff-button :disabled="!haFeatureAvailable" kind="secondary" data-nav="disable-ha" @click="disableHA()">Disable HA mode</ff-button>
         </template>
-    </template>
+    </ff-loading-area>
 </template>
 
 <script>

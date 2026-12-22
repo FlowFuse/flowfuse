@@ -1,31 +1,32 @@
 <template>
-    <ff-loading v-if="loading" message="Personal Access Tokens" />
     <SectionTopMenu hero="Access Tokens" help-header="Access Tokens" info="A list of access tokens that can be used to interact with the platform API." />
-    <ff-data-table
-        data-el="tokens-table"
-        :rows="tokens" :columns="columns" :show-search="true" search-placeholder="Search Tokens..."
-        :show-load-more="false"
-    >
-        <template #actions>
-            <ff-button data-action="new-token" @click="newToken()">
-                <template #icon-left>
-                    <PlusIcon />
-                </template>
-                Add Token
-            </ff-button>
-        </template>
-        <template #context-menu="{row}">
-            <!-- Auto-renewing (MCP OAuth) tokens are managed by revoke and re-consent only:
-                 the edit dialog writes expiresAt but not the grant's real lifetime -->
-            <ff-kebab-item v-if="!row.autoRenews" data-action="edit-token" label="Edit" @click="editToken(row)" />
-            <ff-kebab-item data-action="delete-token" label="Delete" @click="deleteToken(row)" />
-        </template>
-        <template v-if="tokens.length === 0" #table>
-            <div class="ff-no-data ff-no-data-large">
-                You don't have any tokens yet
-            </div>
-        </template>
-    </ff-data-table>
+    <ff-loading-area :loading="firstLoad" :reloading="reloading" message="Loading Access Tokens">
+        <ff-data-table
+            data-el="tokens-table"
+            :rows="tokens" :columns="columns" :show-search="true" search-placeholder="Search Tokens..."
+            :show-load-more="false"
+        >
+            <template #actions>
+                <ff-button data-action="new-token" @click="newToken()">
+                    <template #icon-left>
+                        <PlusIcon />
+                    </template>
+                    Add Token
+                </ff-button>
+            </template>
+            <template #context-menu="{row}">
+                <!-- Auto-renewing (MCP OAuth) tokens are managed by revoke and re-consent only:
+                     the edit dialog writes expiresAt but not the grant's real lifetime -->
+                <ff-kebab-item v-if="!row.autoRenews" data-action="edit-token" label="Edit" @click="editToken(row)" />
+                <ff-kebab-item data-action="delete-token" label="Delete" @click="deleteToken(row)" />
+            </template>
+            <template v-if="tokens.length === 0" #table>
+                <div class="ff-no-data ff-no-data-large">
+                    You don't have any tokens yet
+                </div>
+            </template>
+        </ff-data-table>
+    </ff-loading-area>
     <TokenDialog ref="tokenDialog" @token-created="newTokenDone" @token-updated="fetchData" />
     <TokenCreated ref="tokenCreated" />
 </template>
@@ -43,6 +44,7 @@ import TokenCreated from './dialogs/TokenCreated.vue'
 import TokenDialog from './dialogs/TokenDialog.vue'
 
 import { pluralize } from '@/composables/strings/String.js'
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useAccountAuthStore } from '@/stores/account-auth.js'
 
 const GROUPS = [
@@ -68,6 +70,7 @@ export default {
         TokenDialog,
         TokenCreated
     },
+    mixins: [firstLoadMixin],
     data () {
         return {
             loading: false,

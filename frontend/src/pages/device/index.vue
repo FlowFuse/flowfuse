@@ -1,145 +1,149 @@
 <template>
-    <main v-if="device" class="ff-with-status-header flex-1 flex flex-col overflow-auto">
-        <Teleport v-if="mounted" to="#platform-banner">
-            <SubscriptionExpiredBanner :team="team" />
-            <TeamTrialBanner v-if="team.billing?.trial" :team="team" />
-            <TeamBanner :team="team" />
-        </Teleport>
-        <SectionNavigationHeader :tabs="navigation">
-            <template #breadcrumbs>
-                <ff-nav-breadcrumb :to="{name: 'team-remote-instances', params: {team_slug: team.slug}}">Remote Instances</ff-nav-breadcrumb>
-                <ff-nav-breadcrumb>{{ device.name }}</ff-nav-breadcrumb>
-            </template>
-            <template #status>
-                <div class="flex flex-wrap gap-2">
-                    <DeviceOnlineStatusCell
-                        :onlineStatus="device.onlineStatus"
-                        :status="device.status"
-                        :lastSeenAt="device.lastSeenAt"
-                    />
-                    <DeviceModeBadge v-if="isDevModeAvailable " :mode="device.mode" />
-                    <div v-if="isLiteDevice" class="forge-badge">
-                        <span class="inline-flex space-x-2 items-center">
-                            <span class="ml-1"> Lite Agent</span>
-                        </span>
+    <!-- the page layout is there from the start so it can show the page loader while the remote
+         instance is fetched (see the device watcher); it adds no header or padding of its own -->
+    <ff-page no-padding>
+        <div v-if="device" class="ff-with-status-header flex-1 flex flex-col overflow-auto">
+            <Teleport v-if="mounted" to="#platform-banner">
+                <SubscriptionExpiredBanner :team="team" />
+                <TeamTrialBanner v-if="team.billing?.trial" :team="team" />
+                <TeamBanner :team="team" />
+            </Teleport>
+            <SectionNavigationHeader :tabs="navigation">
+                <template #breadcrumbs>
+                    <ff-nav-breadcrumb :to="{name: 'team-remote-instances', params: {team_slug: team.slug}}">Remote Instances</ff-nav-breadcrumb>
+                    <ff-nav-breadcrumb>{{ device.name }}</ff-nav-breadcrumb>
+                </template>
+                <template #status>
+                    <div class="flex flex-wrap gap-2">
+                        <DeviceOnlineStatusCell
+                            :onlineStatus="device.onlineStatus"
+                            :status="device.status"
+                            :lastSeenAt="device.lastSeenAt"
+                        />
+                        <DeviceModeBadge v-if="isDevModeAvailable " :mode="device.mode" />
+                        <div v-if="isLiteDevice" class="forge-badge">
+                            <span class="inline-flex space-x-2 items-center">
+                                <span class="ml-1"> Lite Agent</span>
+                            </span>
+                        </div>
                     </div>
-                </div>
-            </template>
-            <template #context>
-                <div v-if="device?.ownerType === 'application' && device.application" data-el="device-assigned-application">
-                    Application:
-                    <ff-team-link :to="{name: 'application', params: {id: device.application?.id}}" class="text-blue-600 cursor-pointer hover:text-blue-700 hover:underline">{{ device.application?.name }}</ff-team-link>
-                </div>
-                <div v-else-if="device?.ownerType === 'instance' && device.instance" data-el="device-assigned-instance">
-                    Instance:
-                    <ff-team-link :to="{name: 'instance', params: {id: device.instance.id}}" class="text-blue-600 cursor-pointer hover:text-blue-700 hover:underline">{{ device.instance.name }}</ff-team-link>
-                </div>
-                <div v-else data-el="device-assigned-none">
-                    <span class="italic">No Application or Instance Assigned</span> - <a class="ff-link" data-action="assign-device" @click="openAssignmentDialog">Assign</a>
-                </div>
-            </template>
-            <template #tools>
-                <!--
+                </template>
+                <template #context>
+                    <div v-if="device?.ownerType === 'application' && device.application" data-el="device-assigned-application">
+                        Application:
+                        <ff-team-link :to="{name: 'application', params: {id: device.application?.id}}" class="text-blue-600 cursor-pointer hover:text-blue-700 hover:underline">{{ device.application?.name }}</ff-team-link>
+                    </div>
+                    <div v-else-if="device?.ownerType === 'instance' && device.instance" data-el="device-assigned-instance">
+                        Instance:
+                        <ff-team-link :to="{name: 'instance', params: {id: device.instance.id}}" class="text-blue-600 cursor-pointer hover:text-blue-700 hover:underline">{{ device.instance.name }}</ff-team-link>
+                    </div>
+                    <div v-else data-el="device-assigned-none">
+                        <span class="italic">No Application or Instance Assigned</span> - <a class="ff-link" data-action="assign-device" @click="openAssignmentDialog">Assign</a>
+                    </div>
+                </template>
+                <template #tools>
+                    <!--
                     div style 34px is a workaround to prevent the Device Editor button growing taller than adjacent
                     button (size difference is caused by odd padding in the toggle button, which though not visible
                     is still there and affects the button height in this div group)
                 -->
-                <div class="flex gap-2 align-center" style="height: 34px;">
-                    <template v-if="isDevModeAvailable">
-                        <template v-if="neverConnected && !isLiteDevice">
-                            <FinishSetupButton
-                                v-if="hasPermission('device:create', {application: device.application})"
-                                :is-primary="neverConnected"
-                                :device="device"
-                            />
+                    <div class="flex gap-2 align-center" style="height: 34px;">
+                        <template v-if="isDevModeAvailable">
+                            <template v-if="neverConnected && !isLiteDevice">
+                                <FinishSetupButton
+                                    v-if="hasPermission('device:create', {application: device.application})"
+                                    :is-primary="neverConnected"
+                                    :device="device"
+                                />
+                            </template>
+                            <template v-else>
+                                <DeveloperModeToggle
+                                    data-el="device-devmode-toggle"
+                                    :device="device"
+                                    :disabled="disableModeToggle"
+                                    :disabledReason="disableModeToggleReason"
+                                    @mode-change="setDeviceMode"
+                                />
+                                <device-editor-link
+                                    :device="device"
+                                    :title="editorLinkTitle"
+                                    :disabled="!editorAvailable"
+                                    :primary="editorAvailable"
+                                    data-action="open-editor"
+                                    @open-immersive-editor="openTunnel({launchEditor: true, event: $event, immersive: true})"
+                                    @open-editor="openTunnel({launchEditor: true, event: $event, immersive: false})"
+                                />
+                            </template>
                         </template>
-                        <template v-else>
-                            <DeveloperModeToggle
-                                data-el="device-devmode-toggle"
-                                :device="device"
-                                :disabled="disableModeToggle"
-                                :disabledReason="disableModeToggleReason"
-                                @mode-change="setDeviceMode"
-                            />
-                            <device-editor-link
-                                :device="device"
-                                :title="editorLinkTitle"
-                                :disabled="!editorAvailable"
-                                :primary="editorAvailable"
-                                data-action="open-editor"
-                                @open-immersive-editor="openTunnel({launchEditor: true, event: $event, immersive: true})"
-                                @open-editor="openTunnel({launchEditor: true, event: $event, immersive: false})"
-                            />
-                        </template>
-                    </template>
-                    <DropdownMenu
-                        v-if="hasPermission('device:change-status', permissionContext) && actionsDropdownOptions.length"
-                        data-el="device-actions-dropdown"
-                        :buttonClass="`ff-btn ff-btn-icon ${ actionsButtonKind }`"
-                        :options="actionsDropdownOptions"
-                    >
-                        <Cog8ToothIcon class="ff-btn--icon ff-btn--icon-left" />
-                        Actions
-                    </DropdownMenu>
-                </div>
-            </template>
-        </SectionNavigationHeader>
-        <div class="mt-4 sm:mt-8 flex-1 flex flex-col overflow-auto">
-            <Teleport v-if="mounted && isVisitingAdmin" to="#platform-banner">
-                <div class="ff-banner" data-el="banner-device-as-admin">You are viewing this device as an Administrator</div>
-            </Teleport>
-            <div class="px-3 pb-3 md:px-6 md:pb-6 flex-1 flex flex-col overflow-auto">
-                <router-view :instance="device.instance" :closingTunnel="closingTunnel" :openingTunnel="openingTunnel" :device="device" @device-updated="loadDevice" @close-tunnel="closeTunnel" @open-tunnel="openTunnel" @device-refresh="deviceRefresh" @assign-device="openAssignmentDialog" />
-            </div>
-        </div>
-        <!-- Dialogs -->
-        <!-- device tunnel connecting -->
-        <ff-dialog ref="dialog" data-el="establish-device-tunnel-dialog" header="Preparing the connection...">
-            <template #default>
-                <div class="flex flex-col ml-6 mr-6">
-                    <div class="mb-4">
-                        <p>Connecting to the device</p>
+                        <DropdownMenu
+                            v-if="hasPermission('device:change-status', permissionContext) && actionsDropdownOptions.length"
+                            data-el="device-actions-dropdown"
+                            :buttonClass="`ff-btn ff-btn-icon ${ actionsButtonKind }`"
+                            :options="actionsDropdownOptions"
+                        >
+                            <Cog8ToothIcon class="ff-btn--icon ff-btn--icon-left" />
+                            Actions
+                        </DropdownMenu>
                     </div>
-                    <div class="flex justify-between items-center">
-                        <div class="flex text-center">
-                            <img class="h-16 w-16" src="../../images/pictograms/cloud_teal.png">
+                </template>
+            </SectionNavigationHeader>
+            <div class="mt-4 sm:mt-8 flex-1 flex flex-col overflow-auto">
+                <Teleport v-if="mounted && isVisitingAdmin" to="#platform-banner">
+                    <div class="ff-banner" data-el="banner-device-as-admin">You are viewing this device as an Administrator</div>
+                </Teleport>
+                <div class="px-3 pb-3 md:px-6 md:pb-6 flex-1 flex flex-col overflow-auto">
+                    <router-view :instance="device.instance" :closingTunnel="closingTunnel" :openingTunnel="openingTunnel" :device="device" @device-updated="loadDevice" @close-tunnel="closeTunnel" @open-tunnel="openTunnel" @device-refresh="deviceRefresh" @assign-device="openAssignmentDialog" />
+                </div>
+            </div>
+            <!-- Dialogs -->
+            <!-- device tunnel connecting -->
+            <ff-dialog ref="dialog" data-el="establish-device-tunnel-dialog" header="Preparing the connection...">
+                <template #default>
+                    <div class="flex flex-col ml-6 mr-6">
+                        <div class="mb-4">
+                            <p>Connecting to the device</p>
                         </div>
-                        <div class="grow m-4">
-                            <div class="w-full">
-                                <div class="h-1 w-full bg-teal-200 overflow-hidden">
-                                    <div kind="secondary" class="progress w-full h-full bg-teal-800 left-right" />
+                        <div class="flex justify-between items-center">
+                            <div class="flex text-center">
+                                <img class="h-16 w-16" src="../../images/pictograms/cloud_teal.png">
+                            </div>
+                            <div class="grow m-4">
+                                <div class="w-full">
+                                    <div class="h-1 w-full bg-teal-200 overflow-hidden">
+                                        <div kind="secondary" class="progress w-full h-full bg-teal-800 left-right" />
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                        <div class="flex text-center">
-                            <img class="h-16 w-16" src="../../images/pictograms/devices_red.png">
+                            <div class="flex text-center">
+                                <img class="h-16 w-16" src="../../images/pictograms/devices_red.png">
+                            </div>
                         </div>
                     </div>
-                </div>
-            </template>
-            <template #actions>
-                <ff-button data-action="tunnel-connect-cancel" kind="secondary" class="ml-4" @click="closeTunnel()">Cancel</ff-button>
-            </template>
-        </ff-dialog>
-        <AssignDeviceDialog
-            v-if="notAssigned"
-            ref="assignment-dialog"
-            data-el="assignment-dialog"
-            @assign-option-selected="assignOptionSelected"
-        />
-        <DeviceAssignInstanceDialog
-            v-if="notAssigned"
-            ref="deviceAssignInstanceDialog"
-            data-el="assignment-dialog-instance"
-            @assign-device="assignDeviceToInstance"
-        />
-        <DeviceAssignApplicationDialog
-            v-if="notAssigned"
-            ref="deviceAssignApplicationDialog"
-            data-el="assignment-dialog-application"
-            @assign-device="assignDeviceToApplication"
-        />
-    </main>
+                </template>
+                <template #actions>
+                    <ff-button data-action="tunnel-connect-cancel" kind="secondary" class="ml-4" @click="closeTunnel()">Cancel</ff-button>
+                </template>
+            </ff-dialog>
+            <AssignDeviceDialog
+                v-if="notAssigned"
+                ref="assignment-dialog"
+                data-el="assignment-dialog"
+                @assign-option-selected="assignOptionSelected"
+            />
+            <DeviceAssignInstanceDialog
+                v-if="notAssigned"
+                ref="deviceAssignInstanceDialog"
+                data-el="assignment-dialog-instance"
+                @assign-device="assignDeviceToInstance"
+            />
+            <DeviceAssignApplicationDialog
+                v-if="notAssigned"
+                ref="deviceAssignApplicationDialog"
+                data-el="assignment-dialog-application"
+                @assign-device="assignDeviceToApplication"
+            />
+        </div>
+    </ff-page>
 </template>
 
 <script>
@@ -182,6 +186,7 @@ import { useAccountStore } from '@/stores/account.js'
 import { useContextStore } from '@/stores/context.js'
 import { useLiveStatusStore } from '@/stores/live-status'
 
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 import { useUxStore } from '@/stores/ux.js'
 
 // constants
@@ -229,6 +234,9 @@ export default {
     },
     computed: {
         ...mapState(useContextStore, ['team']),
+        pageLoading () {
+            return !this.device
+        },
         ...mapState(useAccountSettingsStore, ['features']),
         ...mapState(useLiveStatusStore, { liveDeviceMetadata: 'deviceMetadata', statusChannelLive: 'live' }),
         actionsButtonKind () {
@@ -383,6 +391,13 @@ export default {
     },
     watch: {
         device: 'deviceChanged',
+        // nothing fetched yet: the page loader covers the page until the remote instance is in
+        pageLoading: {
+            handler (pageLoading) {
+                this.setPageLoader(pageLoading, 'Loading Remote Instance')
+            },
+            immediate: true
+        },
         liveDeviceMetadata: { handler: 'applyLiveStatus', deep: true },
         statusChannelLive (live) {
             if (live) {
@@ -399,6 +414,8 @@ export default {
         await this.loadDevice()
     },
     beforeUnmount () {
+        // the flag is shared by every page, so a page leaving mid-load must not leave it on
+        this.setPageLoader(false)
         this.setContextualDevice(null)
     },
     unmounted () {
@@ -407,6 +424,7 @@ export default {
     },
     methods: {
         ...mapActions(useUxStore, ['validateUserAction']),
+        ...mapActions(useUxLoadingStore, ['setPageLoader']),
         ...mapActions(useContextStore, {
             setContextualDevice: 'setDevice',
         }),

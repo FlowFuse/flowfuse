@@ -1,11 +1,8 @@
 <template>
-    <div class="space-y-2 overflow-auto flex-1 flex flex-col" data-el="devices-section">
-        <ff-loading
-            v-if="loading"
-            message="Loading Remote Instances..."
-            class="flex-1"
-        />
-        <template v-else-if="team">
+    <!-- inside a page that is already showing the page loader (the team Remote Instances page) this
+         area stays quiet; on its own (the Devices tab of an application or instance) it shows the loader itself -->
+    <ff-loading-area class="overflow-auto" data-el="devices-section" :loading="loading" message="Loading Remote Instances">
+        <div v-if="!loading && team" class="space-y-2 flex-1 flex flex-col">
             <FeatureUnavailable v-if="remoteInstancesDisabled" fullMessage="Remote Instances are not available for your platform." :class="{'mt-0': displayingTeam }" />
             <FeatureUnavailableToTeam v-if="teamDeviceLimitReached" fullMessage="You have reached the limit for Remote Instances in this team." :class="{'mt-0': displayingTeam }" />
             <FeatureUnavailableToTeam v-if="teamRuntimeLimitReached" fullMessage="You have reached the limit for Instances in this team." :class="{'mt-0': displayingTeam }" />
@@ -283,8 +280,8 @@
                     </span>
                 </div>
             </template>
-        </template>
-    </div>
+        </div>
+    </ff-loading-area>
 
     <TeamDeviceCreateDialog
         v-if="team && deviceEditModalOpened"

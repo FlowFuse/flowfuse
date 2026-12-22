@@ -1,16 +1,16 @@
 <template>
-    <main v-if="!pipeline?.id">
-        <ff-loading message="Loading Pipeline..." />
-    </main>
-    <div v-else class="flex flex-col sm:flex-row" data-el="application-pipelines">
-        <router-view
-            :application="application"
-            :applicationDevices="devices"
-            :instances="instances"
-            :deviceGroups="deviceGroups"
-            :pipeline="pipeline"
-        />
-    </div>
+    <ff-loading-area :loading="!pipeline?.id" message="Loading Pipeline">
+        <template v-if="!pipeline?.id" />
+        <div v-else class="flex flex-col sm:flex-row" data-el="application-pipelines">
+            <router-view
+                :application="application"
+                :applicationDevices="devices"
+                :instances="instances"
+                :deviceGroups="deviceGroups"
+                :pipeline="pipeline"
+            />
+        </div>
+    </ff-loading-area>
 </template>
 
 <script>

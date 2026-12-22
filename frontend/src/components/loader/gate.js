@@ -6,24 +6,28 @@
 // how long the loader spends on one pose: its default pace (see the `pace` prop of Loader.vue)
 export const LOADER_POSE = 1100
 
+// the default for every loader; a use can ask for more (the Applications page asks for 3)
 export const LOADER_MINIMUM_POSES = 2
 
 // how much longer a loader that has been on screen for `elapsed` ms should stay
-export function lingerFor (elapsed) {
-    const poses = Math.max(LOADER_MINIMUM_POSES, Math.ceil(elapsed / LOADER_POSE))
+export function lingerFor (elapsed, minimumPoses = LOADER_MINIMUM_POSES) {
+    const poses = Math.max(minimumPoses, Math.ceil(elapsed / LOADER_POSE))
     return poses * LOADER_POSE - elapsed
 }
 
 /**
  * @param {(visible: boolean) => void} onChange called when the loader should appear or go away
- * @returns {((loading: boolean) => void) & { reset: () => void }} tell it every time the loading state changes
+ * @returns {((loading: boolean, minimumPoses?: number) => void) & { reset: () => void }} tell it every time the loading state changes
  */
 export function createLoaderGate (onChange) {
     let hideTimer = null
     let shownAt = null
+    let minimum = LOADER_MINIMUM_POSES
 
-    function update (loading) {
+    function update (loading, minimumPoses = LOADER_MINIMUM_POSES) {
         if (loading) {
+            // the minimum is taken when loading starts, the caller may have dropped it by the time it ends
+            minimum = minimumPoses
             // loading again before the loader left: it simply stays
             clearTimeout(hideTimer)
             hideTimer = null
@@ -39,7 +43,7 @@ export function createLoaderGate (onChange) {
                 hideTimer = null
                 shownAt = null
                 onChange(false)
-            }, lingerFor(Date.now() - shownAt))
+            }, lingerFor(Date.now() - shownAt, minimum))
         }
     }
 

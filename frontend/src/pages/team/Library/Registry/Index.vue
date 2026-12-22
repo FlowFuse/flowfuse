@@ -10,10 +10,12 @@
                     <ff-button
                         kind="secondary"
                         data-action="refresh-registry"
+                        :disabled="reloading"
                         @click="loadRegistry"
                     >
                         <template #icon-left>
-                            <ArrowPathIcon />
+                            <ff-loader v-if="reloading" size="inline" />
+                            <ArrowPathIcon v-else />
                         </template>
                         Refresh
                     </ff-button>
@@ -31,60 +33,62 @@
             </template>
         </SectionTopMenu>
     </div>
-    <div>
-        <div v-if="loading">
-            <ff-loading message="Loading Registry..." />
-        </div>
-        <EmptyState v-else-if="!registry.length" data-el="team-no-devices">
-            <template #img>
-                <img src="../../../../images/empty-states/team-library.png" alt="placeholder-image">
-            </template>
-            <template #header>Publish Your First Custom Nodes</template>
-            <template #message>
-                <p>
-                    Store and manage your own private NodeJS and Node-RED packages.
-                </p>
-                <p>
-                    FlowFuse hosts a private NPM registry for your team. Anything you publish to this registry
-                    will then be made available to install within all of your Node-RED Instances via the Node-RED Palette Manager.
-                </p>
-            </template>
-            <template v-if="enabled" #actions>
-                <ff-button
-                    kind="secondary"
-                    data-action="refresh-registry"
-                    @click="loadRegistry"
-                >
-                    <template #icon-left>
-                        <ArrowPathIcon />
-                    </template>
-                    Refresh
-                </ff-button>
-                <ff-button
-                    v-if="canPublish"
-                    kind="primary"
-                    data-action="publish-package"
-                    @click="publish"
-                >
-                    <template #icon-left>
-                        <ArrowUpCircleIcon />
-                    </template>
-                    Publish
-                </ff-button>
-            </template>
-        </EmptyState>
-        <div v-else class="mt-3 space-y-2">
-            <label class="block text-lg font-medium" data-el="registry-count">{{ registry.length }} package<template v-if="registry.length > 1">s</template></label>
-            <ul class="ff-registry-list">
-                <RegistryEntry
-                    v-for="pkg in registry"
-                    :key="pkg.name"
-                    :pkg="pkg"
-                    :can-delete="canDelete"
-                    @delete="confirmDelete"
-                />
-            </ul>
-        </div>
+    <div class="flex flex-col flex-1">
+        <ff-loading-area :loading="firstLoad" :reloading="reloading" message="Loading Registry">
+            <template v-if="firstLoad" />
+            <EmptyState v-else-if="!registry.length" data-el="team-no-devices">
+                <template #img>
+                    <img src="../../../../images/empty-states/team-library.png" alt="placeholder-image">
+                </template>
+                <template #header>Publish Your First Custom Nodes</template>
+                <template #message>
+                    <p>
+                        Store and manage your own private NodeJS and Node-RED packages.
+                    </p>
+                    <p>
+                        FlowFuse hosts a private NPM registry for your team. Anything you publish to this registry
+                        will then be made available to install within all of your Node-RED Instances via the Node-RED Palette Manager.
+                    </p>
+                </template>
+                <template v-if="enabled" #actions>
+                    <ff-button
+                        kind="secondary"
+                        data-action="refresh-registry"
+                        :disabled="reloading"
+                        @click="loadRegistry"
+                    >
+                        <template #icon-left>
+                            <ff-loader v-if="reloading" size="inline" />
+                            <ArrowPathIcon v-else />
+                        </template>
+                        Refresh
+                    </ff-button>
+                    <ff-button
+                        v-if="canPublish"
+                        kind="primary"
+                        data-action="publish-package"
+                        @click="publish"
+                    >
+                        <template #icon-left>
+                            <ArrowUpCircleIcon />
+                        </template>
+                        Publish
+                    </ff-button>
+                </template>
+            </EmptyState>
+            <div v-else class="mt-3 space-y-2">
+                <label class="block text-lg font-medium" data-el="registry-count">{{ registry.length }} package<template v-if="registry.length > 1">s</template></label>
+                <ul class="ff-registry-list">
+                    <RegistryEntry
+                        v-for="pkg in registry"
+                        :key="pkg.name"
+                        :pkg="pkg"
+                        :can-delete="canDelete"
+                        @delete="confirmDelete"
+                    />
+                </ul>
+            </div>
+        </ff-loading-area>
     </div>
 
     <PublishNodeDialog ref="publishNodeDialog" />
@@ -110,6 +114,7 @@ import RegistryEntry from './components/RegistryEntry.vue'
 import DeletePackageDialog from './dialogs/DeletePackage.vue'
 import PublishNodeDialog from './dialogs/PublishNode.vue'
 
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
 import { useUxDialogStore } from '@/stores/ux-dialog.js'
@@ -126,6 +131,7 @@ export default {
         FeatureUnavailable,
         FeatureUnavailableToTeam
     },
+    mixins: [firstLoadMixin],
     setup () {
         const { hasPermission } = usePermissions()
         return { hasPermission }

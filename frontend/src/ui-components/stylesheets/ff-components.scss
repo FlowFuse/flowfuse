@@ -661,6 +661,13 @@ li.ff-kebab-item {
         color: var(--ff-color-text-disabled);
       }
     }
+    // the loader takes the place of the icon inside the knob, at the same size
+    .ff-toggle-switch-button .ff-loader {
+      --ff-loader-inline-size: 100%;
+      display: flex;
+      width: 100%;
+      height: 100%;
+    }
     &.ff-toggle-switch--small {
       --ff-toggle-width: 30px;
       --ff-toggle-translate: 12px;
@@ -1712,27 +1719,5 @@ $countdown_size: 20px;
   vertical-align: bottom;
   &:hover .ff-tooltip {
     opacity: 1;
-  }
-}
-
-.ff-spinner {
-  display: inline-block;
-  width: 20px;
-  height: 20px;
-  color: var(--ff-color-text-subtle);
-  circle {
-    stroke: transparent;
-  }
-  animation: spin 1s ease-in-out infinite;
-  -webkit-animation: spin 1s ease-in-out infinite;
-  @keyframes spin {
-    to {
-      -webkit-transform: rotate(360deg);
-    }
-  }
-  @-webkit-keyframes spin {
-    to {
-      -webkit-transform: rotate(360deg);
-    }
   }
 }

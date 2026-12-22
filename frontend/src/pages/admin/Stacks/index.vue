@@ -1,13 +1,12 @@
 <template>
-    <ff-page>
+    <!-- the loader is for the first load: "Load more" adds rows to tables that stay on screen -->
+    <ff-page :loading="(loadingActive && !activeStacks.length) || (loadingInactive && !inactiveStacks.length)" loading-message="Loading Stacks">
         <template #header>
             <ff-page-header title="Stacks" />
         </template>
         <div class="space-y-6">
             <FormHeading>Active Stacks</FormHeading>
-            <ff-loading v-if="loadingActive" message="Loading Stacks..." />
             <ff-data-table
-                v-if="!loadingActive"
                 data-el="active-stacks"
                 :columns="activeColumns"
                 :rows="activeStacks"
@@ -31,11 +30,10 @@
             </ff-data-table>
             <div v-if="nextActiveCursor">
                 <a v-if="!loadingActive" class="forge-button-inline" data-action="load-more-active" @click.stop="loadActiveItems">Load more...</a>
+                <div v-else class="text-gray-500">Loading...</div>
             </div>
             <FormHeading>Inactive Stacks</FormHeading>
-            <ff-loading v-if="loadingInactive" message="Loading Stacks..." />
             <ff-data-table
-                v-if="!loadingInactive"
                 data-el="inactive-stacks"
                 :columns="inactiveColumns"
                 :rows="inactiveStacks"
@@ -51,6 +49,7 @@
             </ff-data-table>
             <div v-if="nextInactiveCursor">
                 <a v-if="!loadingInactive" class="forge-button-inline" data-action="load-more-inactive" @click.stop="loadInactiveItems">Load more...</a>
+                <div v-else class="text-gray-500">Loading...</div>
             </div>
         </div>
         <AdminStackEditDialog ref="adminStackEditDialog" @stack-created="stackCreated" @stack-updated="stackUpdated" />
@@ -110,8 +109,10 @@ export default {
         return {
             allStacks: new Map(),
             instanceTypes: [],
-            loadingActive: false,
-            loadingInactive: false,
+            // both lists are loading from the start: they are fetched after the instance types,
+            // and the page must not show its empty tables in the meantime
+            loadingActive: true,
+            loadingInactive: true,
             nextActiveCursor: null,
             nextInactiveCursor: null,
             activeColumns: [
@@ -139,10 +140,15 @@ export default {
         }
     },
     async created () {
-        const result = await instanceTypesApi.getInstanceTypes(null, 100, 'all')
-        result.types.forEach(pt => {
-            this.instanceTypes[pt.id] = pt
-        })
+        try {
+            const result = await instanceTypesApi.getInstanceTypes(null, 100, 'all')
+            result.types.forEach(pt => {
+                this.instanceTypes[pt.id] = pt
+            })
+        } catch (err) {
+            // the stacks are still worth listing without the names of their instance types
+            console.warn(err)
+        }
         this.loadInactiveItems()
         this.loadActiveItems()
     },
@@ -207,27 +213,34 @@ export default {
         },
         loadActiveItems: async function () {
             this.loadingActive = true
-            const result = await stacksApi.getStacks(this.nextActiveCursor, 30, 'active')
-            this.nextActiveCursor = result.meta.next_cursor
-            result.stacks.forEach(stack => {
-                if (stack.projectType) {
-                    stack.projectTypeName = this.instanceTypes[stack.projectType]?.name
-                }
-                this.allStacks.set(stack.id, stack)
-            })
-            this.loadingActive = false
+            try {
+                const result = await stacksApi.getStacks(this.nextActiveCursor, 30, 'active')
+                this.nextActiveCursor = result.meta.next_cursor
+                result.stacks.forEach(stack => {
+                    if (stack.projectType) {
+                        stack.projectTypeName = this.instanceTypes[stack.projectType]?.name
+                    }
+                    this.allStacks.set(stack.id, stack)
+                })
+            } finally {
+                // also when the request fails: the page loader waits on this flag
+                this.loadingActive = false
+            }
         },
         loadInactiveItems: async function () {
             this.loadingInactive = true
-            const result = await stacksApi.getStacks(this.nextInactiveCursor, 30, 'inactive')
-            this.nextInactiveCursor = result.meta.next_cursor
-            result.stacks.forEach(stack => {
-                if (stack.projectType) {
-                    stack.projectTypeName = this.instanceTypes[stack.projectType]?.name
-                }
-                this.allStacks.set(stack.id, stack)
-            })
-            this.loadingInactive = false
+            try {
+                const result = await stacksApi.getStacks(this.nextInactiveCursor, 30, 'inactive')
+                this.nextInactiveCursor = result.meta.next_cursor
+                result.stacks.forEach(stack => {
+                    if (stack.projectType) {
+                        stack.projectTypeName = this.instanceTypes[stack.projectType]?.name
+                    }
+                    this.allStacks.set(stack.id, stack)
+                })
+            } finally {
+                this.loadingInactive = false
+            }
         }
     }
 }

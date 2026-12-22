@@ -1,27 +1,29 @@
 <template>
-    <ff-loading v-if="loading" message="Loading Logs..." />
-    <template v-else>
-        <div v-if="device?.status && deviceOnline" class="mx-auto text-xs border ff-code-surface rounded-sm p-2 font-mono flex flex-col w-full overflow-auto">
-            <template v-if="logEntries.length > 0">
-                <span
-                    v-for="(item, itemIdx) in logEntries"
-                    :key="itemIdx"
-                    class="whitespace-pre-wrap"
-                    :class="'forge-log-entry-level-' + item.level"
-                >
-                    <span>{{ item.date }}</span>
-                    <span>{{ "  " }}</span>
-                    <span>{{ `[${item.level || ''}]`.padEnd(10, ' ') }}</span>
-                    <span class="grow break-all whitespace-pre-wrap">{{ item.msg.replace(/^[\n]*/, '') }}</span>
-                    <br v-if="itemIdx !== logEntries.length - 1">
-                </span>
-            </template>
-            <template v-else>
-                <div class="font-mono p-4 text-gray-400 text-center">Waiting for logs...</div>
-            </template>
-        </div>
-        <div v-else class="ff-no-data my-2">Logs Unavailable</div>
-    </template>
+    <!-- the loader, its timing and the hiding of the content come from the loading area (components/loader/LoadingArea.vue) -->
+    <ff-loading-area :loading="loading" message="Loading Logs">
+        <template v-if="!loading">
+            <div v-if="device?.status && deviceOnline" class="mx-auto text-xs border ff-code-surface rounded-sm p-2 font-mono flex flex-col w-full overflow-auto">
+                <template v-if="logEntries.length > 0">
+                    <span
+                        v-for="(item, itemIdx) in logEntries"
+                        :key="itemIdx"
+                        class="whitespace-pre-wrap"
+                        :class="'forge-log-entry-level-' + item.level"
+                    >
+                        <span>{{ item.date }}</span>
+                        <span>{{ "  " }}</span>
+                        <span>{{ `[${item.level || ''}]`.padEnd(10, ' ') }}</span>
+                        <span class="grow break-all whitespace-pre-wrap">{{ item.msg.replace(/^[\n]*/, '') }}</span>
+                        <br v-if="itemIdx !== logEntries.length - 1">
+                    </span>
+                </template>
+                <template v-else>
+                    <div class="font-mono p-4 text-gray-400 text-center">Waiting for logs...</div>
+                </template>
+            </div>
+            <div v-else class="ff-no-data my-2">Logs Unavailable</div>
+        </template>
+    </ff-loading-area>
 </template>
 
 <script>

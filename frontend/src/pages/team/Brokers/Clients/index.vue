@@ -13,68 +13,24 @@
         </div>
 
         <div class="space-y-6">
-            <ff-loading v-if="loading" message="Loading Clients..." />
-            <template v-else>
-                <section v-if="clients.length > 0">
-                    <div class="header ff-data-table--options">
-                        <ff-text-input
-                            v-model="filterTerm"
-                            class="ff-data-table--search"
-                            data-form="search"
-                            placeholder="Search Clients..."
-                        >
-                            <template #icon><MagnifyingGlassIcon /></template>
-                        </ff-text-input>
-                        <ff-button
-                            v-if="hasPermission('broker:clients:create')"
-                            data-action="create-client"
-                            kind="primary"
-                            :disabled="reachedClientLimit"
-                            @click="createClient()"
-                        >
-                            <template #icon-left>
-                                <PlusSmallIcon />
-                            </template>
-                            Create Client
-                        </ff-button>
-                    </div>
-                    <div class="clients-wrapper">
-                        <div class="header grid grid-cols-6 gap-4 font-bold">
-                            <span class="username">Username/ClientId</span>
-                            <span class="rules">Rules</span>
-                        </div>
-                        <ul data-el="clients-list" class="clients-list">
-                            <li
-                                v-for="client in filteredClients" :key="client.id" class="client"
-                                data-el="client" :data-client="slugify(client.owner ? client.owner.name : client.username)"
+            <ff-loading-area :loading="loading" message="Loading Clients">
+                <template v-if="loading" />
+                <template v-else>
+                    <section v-if="clients.length > 0">
+                        <div class="header ff-data-table--options">
+                            <ff-text-input
+                                v-model="filterTerm"
+                                class="ff-data-table--search"
+                                data-form="search"
+                                placeholder="Search Clients..."
                             >
-                                <broker-client
-                                    :client="client"
-                                    @edit-client="onEditClient"
-                                    @delete-client="onDeleteClient"
-                                />
-                            </li>
-                            <li v-if="!filteredClients.length" class="text-center p-5">
-                                No clients found by that name.
-                            </li>
-                        </ul>
-                    </div>
-                </section>
-                <EmptyState v-else>
-                    <template #img>
-                        <img src="../../../../images/empty-states/mqtt-empty.png" alt="logo">
-                    </template>
-                    <template #header>Create your first Broker Client</template>
-                    <template #message>
-                        <p>It looks like you haven't created any MQTT clients.</p>
-                        <p>Get started by adding your first client to manage topic permissions and secure communications within your broker.</p>
-                    </template>
-                    <template #actions>
-                        <section class="flex gap-4 flex-col">
+                                <template #icon><MagnifyingGlassIcon /></template>
+                            </ff-text-input>
                             <ff-button
                                 v-if="hasPermission('broker:clients:create')"
                                 data-action="create-client"
                                 kind="primary"
+                                :disabled="reachedClientLimit"
                                 @click="createClient()"
                             >
                                 <template #icon-left>
@@ -82,10 +38,56 @@
                                 </template>
                                 Create Client
                             </ff-button>
-                        </section>
-                    </template>
-                </EmptyState>
-            </template>
+                        </div>
+                        <div class="clients-wrapper">
+                            <div class="header grid grid-cols-6 gap-4 font-bold">
+                                <span class="username">Username/ClientId</span>
+                                <span class="rules">Rules</span>
+                            </div>
+                            <ul data-el="clients-list" class="clients-list">
+                                <li
+                                    v-for="client in filteredClients" :key="client.id" class="client"
+                                    data-el="client" :data-client="slugify(client.owner ? client.owner.name : client.username)"
+                                >
+                                    <broker-client
+                                        :client="client"
+                                        @edit-client="onEditClient"
+                                        @delete-client="onDeleteClient"
+                                    />
+                                </li>
+                                <li v-if="!filteredClients.length" class="text-center p-5">
+                                    No clients found by that name.
+                                </li>
+                            </ul>
+                        </div>
+                    </section>
+                    <EmptyState v-else>
+                        <template #img>
+                            <img src="../../../../images/empty-states/mqtt-empty.png" alt="logo">
+                        </template>
+                        <template #header>Create your first Broker Client</template>
+                        <template #message>
+                            <p>It looks like you haven't created any MQTT clients.</p>
+                            <p>Get started by adding your first client to manage topic permissions and secure communications within your broker.</p>
+                        </template>
+                        <template #actions>
+                            <section class="flex gap-4 flex-col">
+                                <ff-button
+                                    v-if="hasPermission('broker:clients:create')"
+                                    data-action="create-client"
+                                    kind="primary"
+                                    @click="createClient()"
+                                >
+                                    <template #icon-left>
+                                        <PlusSmallIcon />
+                                    </template>
+                                    Create Client
+                                </ff-button>
+                            </section>
+                        </template>
+                    </EmptyState>
+                </template>
+            </ff-loading-area>
         </div>
 
         <ClientDialog ref="clientDialog" />

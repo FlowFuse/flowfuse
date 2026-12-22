@@ -1,36 +1,37 @@
 <template>
     <!--
         The page area: the page header and the main content under it.
-        Pages do not render a loader themselves. They call setPageLoader() on the ux-loading store
-        and this layout shows the loader for them, so every page loads the same way.
-        The loader and the page live inside this one wrapper and cross-fade.
-        The page is hidden (v-show), not removed, while the loader is up: many pages leave the
-        loading to a child component (a table, a browser), and removing the page would unmount
-        that child mid-fetch and start it again once the loader left.
+        Pages do not render a loader themselves. They say they are loading, either with the
+        `loading` prop here (<ff-page :loading="loading" loading-message="Loading Brokers">) or, when
+        the page needs more say (a forced minimum, a state decided far from the template), by
+        calling setPageLoader() on the ux-loading store. Both end up in the store, because the app
+        loader reads it too: it waits for the page the app opens on (see needsAppLoader in App.vue).
+        The showing, hiding and timing is done by the loading area (components/loader/LoadingArea.vue).
     -->
-    <div class="ff-page-area flex flex-col flex-1 w-full min-h-0" data-el="page">
-        <transition name="ff-area-swap">
-            <ff-loader v-if="loaderVisible" :message="pageLoaderMessage" context="Platform" />
-        </transition>
-        <!-- the page fades in but leaves at once: a child can report that it is loading only after the
-             first render, and a fading page would show that first, not yet loaded, frame.
-             Left to itself the transition keeps a leaving element on screen for two frames while it
-             looks for a css transition to wait for; hideAtOnce ends the leave on the spot -->
-        <transition name="ff-area-reveal" @leave="hideAtOnce">
-            <div v-show="!loaderVisible" class="flex flex-col flex-1 w-full min-h-0" data-el="page-content">
-                <slot name="header" />
-                <main :class="mainClasses">
-                    <slot name="default" />
-                </main>
-            </div>
-        </transition>
-    </div>
+    <ff-loading-area
+        class="ff-page-area"
+        data-el="page"
+        kind="page"
+        :loading="pageLoader"
+        :message="pageLoaderMessage"
+        :minimum-poses="pageLoaderMinimumPoses"
+        @waiting="setPageWaiting"
+    >
+        <slot name="header" />
+        <main :class="mainClasses">
+            <!-- the area under the page header. It opens again on every route change, so a tab
+                 that loads when you switch to it is shown here, in the same place for every
+                 tab, and tabs only need to say that they are loading -->
+            <ff-loading-area kind="tab" follow-route data-el="page-tab-area">
+                <slot name="default" />
+            </ff-loading-area>
+        </main>
+    </ff-loading-area>
 </template>
 
 <script>
-import { mapState } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 
-import { createLoaderGate } from '@/components/loader/gate.js'
 import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
 export default {
@@ -39,20 +40,19 @@ export default {
         noPadding: {
             type: Boolean,
             default: false
-        }
-    },
-    data () {
-        return {
-            // the loader is on screen: it outlasts `pageLoader` so it can finish its pose (see gate.js)
-            loaderVisible: false
+        },
+        // the page is loading or busy. Left out (undefined) by pages that call setPageLoader() themselves
+        loading: {
+            type: Boolean,
+            default: undefined
+        },
+        loadingMessage: {
+            type: String,
+            default: null
         }
     },
     computed: {
-        ...mapState(useUxLoadingStore, ['appLoaderVisible', 'pageLoader', 'pageLoaderMessage']),
-        // while the app loader covers the window the page does not need a loader of its own
-        needsLoader () {
-            return this.pageLoader && !this.appLoaderVisible
-        },
+        ...mapState(useUxLoadingStore, ['pageLoader', 'pageLoaderMessage', 'pageLoaderMinimumPoses']),
         mainClasses () {
             const classes = ['flex-1', 'overflow-auto', 'h-full', 'w-full', 'flex', 'flex-col']
             if (!this.noPadding && !this.hasRouteDeclaredNoPadding) {
@@ -65,22 +65,23 @@ export default {
         }
     },
     watch: {
-        needsLoader: {
+        loading: {
             immediate: true,
-            handler (needsLoader) {
-                this.loaderGate = this.loaderGate || createLoaderGate(visible => { this.loaderVisible = visible })
-                this.loaderGate(needsLoader)
+            handler (loading) {
+                if (loading !== undefined) this.setPageLoader(loading, this.loadingMessage)
             }
+        },
+        // a busy page can move on to its next step (creating, then redirecting) without a break
+        loadingMessage (message) {
+            if (this.loading) this.setPageLoader(true, message)
         }
     },
     beforeUnmount () {
-        this.loaderGate.reset()
+        // the flag is shared by every page, so a page leaving mid-load must not leave it on
+        if (this.loading !== undefined) this.setPageLoader(false)
     },
     methods: {
-        // taking the done callback tells the transition not to wait for anything
-        hideAtOnce (el, done) {
-            done()
-        }
+        ...mapActions(useUxLoadingStore, ['setPageLoader', 'setPageWaiting'])
     }
 }
 </script>
@@ -89,13 +90,6 @@ export default {
 // the same background as the page's main content, so nothing changes colour when the loader
 // gives way to the page
 .ff-page-area {
-    position: relative;
     background-color: var(--ff-color-bg-surface);
-
-    // laid over the area, so the loader and the page can cross-fade without pushing each other around
-    > .ff-loader {
-        position: absolute;
-        inset: 0;
-    }
 }
 </style>

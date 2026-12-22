@@ -1,7 +1,6 @@
 <template>
-    <ff-page>
-        <ff-loading v-if="loading" message="Updating Team..." />
-        <div v-else>
+    <ff-page :loading="loading" loading-message="Updating Team">
+        <div v-if="!loading">
             <form class="space-y-8 flex flex-col items-center">
                 <div>
                     <FormHeading>Change your team type</FormHeading>

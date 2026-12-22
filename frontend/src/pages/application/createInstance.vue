@@ -1,5 +1,5 @@
 <template>
-    <ff-page>
+    <ff-page :loading="isLoading || waitingForSource" :loading-message="waitingForSource ? 'Loading Instance to Copy From' : 'Loading'">
         <template #header>
             <ff-page-header title="Instances">
                 <template #custom-breadcrumbs>
@@ -17,8 +17,7 @@
             </ff-page-header>
         </template>
 
-        <ff-loading v-if="isLoading" />
-        <ff-loading v-else-if="sourceInstanceId && !sourceInstance" message="Loading instance to Copy From..." />
+        <template v-if="isLoading || waitingForSource" />
         <InstanceForm
             v-else
             :has-header="false"
@@ -84,6 +83,10 @@ export default {
         ...mapState(useContextStore, ['team']),
         ...mapState(useAccountSettingsStore, ['features']),
         ...mapState(useDataFarmApplicationsStore, { application: 'activeApplication', applicationHydrated: 'applicationHydrated' }),
+        // copying an instance: the form waits for the one it copies from
+        waitingForSource () {
+            return !!this.sourceInstanceId && !this.sourceInstance
+        },
         isLoading () {
             return this.loading || !this.team || !this.applicationHydrated
         }

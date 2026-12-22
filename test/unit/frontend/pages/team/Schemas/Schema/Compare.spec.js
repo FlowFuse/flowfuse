@@ -41,7 +41,7 @@ function mountCompare ({ query = {}, versions = VERSIONS, comparison = { changes
                 'ff-data-table-row': { template: '<tr data-el="schema-change"><slot /></tr>' },
                 'ff-data-table-cell': { template: '<td><slot /></td>' },
                 'ff-listbox': { props: ['modelValue', 'options'], emits: ['update:modelValue'], template: '<select :value="modelValue" @change="$emit(\'update:modelValue\', $event.target.value)"><option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option></select>' },
-                'ff-loading': { template: '<div data-el="loading" />' },
+                'ff-loading-area': { props: ['loading'], template: '<div><div v-if="loading" data-el="loading" /><slot /></div>' },
                 JsonDiffEditor: { props: ['original', 'modified'], template: '<pre data-el="json-diff">{{ original }}|{{ modified }}</pre>' },
                 DiffTypeBadge: { props: ['type'], template: '<b>{{ type }}</b>' },
                 DiffValuePill: { props: ['kind', 'text'], template: '<i :data-kind="kind">{{ text }}</i>' }

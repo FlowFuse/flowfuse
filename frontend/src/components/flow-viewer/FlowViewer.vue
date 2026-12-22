@@ -1,7 +1,7 @@
 <template>
     <div class="flow-viewer-wrapper">
         <div v-if="loading" class="overlay">
-            <FfSpinner />
+            <ff-loader />
         </div>
         <div
             ref="viewer"
@@ -18,11 +18,8 @@
 
 import FlowRenderer from '@flowfuse/flow-renderer'
 
-import FfSpinner from '../../ui-components/components/Spinner.vue'
-
 export default {
     name: 'FlowViewer',
-    components: { FfSpinner },
     props: {
         flow: {
             required: true,
