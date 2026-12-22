@@ -43,6 +43,8 @@
                 <ExpertPanel />
             </div>
 
+            <DuplicatedTabHint v-if="expertStore.duplicatedTabNotice && stage === 'idle'" />
+
             <ff-button
                 v-if="canResume"
                 kind="tertiary"
@@ -136,6 +138,7 @@ import { ChevronLeftIcon } from '@heroicons/vue/20/solid'
 import { CircleStackIcon, CpuChipIcon } from '@heroicons/vue/24/outline'
 import { type Ref, computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 
+import DuplicatedTabHint from './components/DuplicatedTabHint.vue'
 import HomeGreeting from './components/HomeGreeting.vue'
 
 import TeamAPI from '@/api/team.js'
