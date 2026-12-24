@@ -1,67 +1,69 @@
 <template>
-    <ff-layout-box class="ff-login">
+    <!-- the layout shows the loader between the steps and keeps the logo still while it does,
+         see layouts/Box.vue. The step is changed while the loader is up -->
+    <ff-layout-box
+        class="ff-login"
+        :loading="loggingIn && !appLoader"
+        :loading-message="passwordRequired || mfaRequired ? 'Logging in' : 'Checking your account'"
+        @shown="focusCurrentStep"
+    >
         <div v-if="!appLoader" data-form="login">
-            <!-- each step of the form, and the loader between them, fades into the next one.
-                 A transition needs one keyed element per state, hence the wrapping divs -->
-            <transition name="ff-area-swap" mode="out-in" @after-enter="focusCurrentStep">
-                <ff-loader v-if="loggingIn" key="loader" :message="passwordRequired || mfaRequired ? 'Logging in' : 'Checking your account'" />
-                <div v-else-if="!mfaRequired" :key="passwordRequired ? 'password' : 'username'">
-                    <label>Username / E-Mail</label>
+            <div v-if="!mfaRequired">
+                <label>Username / E-Mail</label>
+                <ff-text-input
+                    ref="login-username"
+                    v-model="input.username"
+                    autocomplete="username"
+                    label="username"
+                    :error="errors.username"
+                    data-el="login-username"
+                    @enter="login"
+                />
+                <span class="ff-error-inline" data-el="errors-username">{{ errors.username }}</span>
+                <div v-if="passwordRequired">
+                    <label>Password</label>
                     <ff-text-input
-                        ref="login-username"
-                        v-model="input.username"
-                        autocomplete="username"
-                        label="username"
-                        :error="errors.username"
-                        data-el="login-username"
+                        ref="login-password"
+                        v-model="input.password"
+                        label="password"
+                        :error="errors.password"
+                        type="password"
+                        data-el="login-password"
                         @enter="login"
                     />
-                    <span class="ff-error-inline" data-el="errors-username">{{ errors.username }}</span>
-                    <div v-if="passwordRequired">
-                        <label>Password</label>
-                        <ff-text-input
-                            ref="login-password"
-                            v-model="input.password"
-                            label="password"
-                            :error="errors.password"
-                            type="password"
-                            data-el="login-password"
-                            @enter="login"
-                        />
-                        <span class="ff-error-inline" data-el="errors-password">{{ errors.password }}</span>
-                    </div>
-                    <label class="ff-error-inline" data-el="errors-general">{{ errors.general }}</label>
-                    <div class="ff-actions">
-                        <ff-button data-action="login" :disabled="loggingIn || tooManyRequests" @click="login()">
-                            <span>Login</span>
-                            <ff-loader v-if="loggingIn || tooManyRequests" size="inline" class="ml-3" />
-                        </ff-button>
-                        <ff-button v-if="settings['user:signup']" kind="tertiary" to="/account/create" data-action="sign-up">Sign Up</ff-button>
-                        <ff-button v-if="passwordRequired && settings['user:reset-password']" kind="tertiary" :to="{'name': 'forgot-password'}" data-action="forgot-password">Forgot your password?</ff-button>
-                        <GoogleLoginButton :disabled="loggingIn" />
-                        <template v-if="directSSOEnabled">
-                            <hr class="mb-4">
-                            <ul>
-                                <li v-for="{name, id} in settings['platform:sso:direct:list']" :key="id">
-                                    <ff-button kind="secondary" :data-action="`direct-sso-${id}`" @click="directSSO(id)">
-                                        <span>SIGN IN WITH {{ name.toUpperCase() }}</span>
-                                    </ff-button>
-                                </li>
-                            </ul>
-                        </template>
-                    </div>
+                    <span class="ff-error-inline" data-el="errors-password">{{ errors.password }}</span>
                 </div>
-                <div v-else key="token">
-                    <label>Enter the 6-digit security code from your authenticator app</label>
-                    <ff-text-input ref="login-mfa-token" v-model="input.token" maxlength="6" label="token" @enter="submitMFAToken" />
-                    <div class="ff-actions">
-                        <ff-button data-action="submit-token" :disabled="loggingIn || tokenInvalid" @click="submitMFAToken()">
-                            <span>Continue</span>
-                            <ff-loader v-if="loggingIn" size="inline" class="ml-3" />
-                        </ff-button>
-                    </div>
+                <label class="ff-error-inline" data-el="errors-general">{{ errors.general }}</label>
+                <div class="ff-actions">
+                    <ff-button data-action="login" :disabled="loggingIn || tooManyRequests" @click="login()">
+                        <span>Login</span>
+                        <ff-loader v-if="loggingIn || tooManyRequests" size="inline" class="ml-3" />
+                    </ff-button>
+                    <ff-button v-if="settings['user:signup']" kind="tertiary" to="/account/create" data-action="sign-up">Sign Up</ff-button>
+                    <ff-button v-if="passwordRequired && settings['user:reset-password']" kind="tertiary" :to="{'name': 'forgot-password'}" data-action="forgot-password">Forgot your password?</ff-button>
+                    <GoogleLoginButton :disabled="loggingIn" />
+                    <template v-if="directSSOEnabled">
+                        <hr class="mb-4">
+                        <ul>
+                            <li v-for="{name, id} in settings['platform:sso:direct:list']" :key="id">
+                                <ff-button kind="secondary" :data-action="`direct-sso-${id}`" @click="directSSO(id)">
+                                    <span>SIGN IN WITH {{ name.toUpperCase() }}</span>
+                                </ff-button>
+                            </li>
+                        </ul>
+                    </template>
                 </div>
-            </transition>
+            </div>
+            <div v-else>
+                <label>Enter the 6-digit security code from your authenticator app</label>
+                <ff-text-input ref="login-mfa-token" v-model="input.token" maxlength="6" label="token" @enter="submitMFAToken" />
+                <div class="ff-actions">
+                    <ff-button data-action="submit-token" :disabled="loggingIn || tokenInvalid" @click="submitMFAToken()">
+                        <span>Continue</span>
+                        <ff-loader v-if="loggingIn" size="inline" class="ml-3" />
+                    </ff-button>
+                </div>
+            </div>
         </div>
         <div v-else>
             <div class="flex justify-center">
@@ -229,7 +231,7 @@ export default {
             })
         },
         // The step only exists once the loader has faded out, which is after the watcher that asked
-        // for focus has run, so the transition focuses the field of the step it just brought in
+        // for focus has run, so the layout says when the step is back (its `shown` event)
         focusCurrentStep () {
             if (this.loggingIn) return
             if (this.mfaRequired) {

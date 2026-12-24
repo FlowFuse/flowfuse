@@ -1,20 +1,9 @@
 .ff-layout--box.ff-login {
-    flex-direction: column;
-    min-height: 660px;
-    overflow: auto;
-
+    // where the card sits and how it grows is the layout's business, see
+    // `.ff-layout--box--single` in stylesheets/layouts.scss. Only the widths are set here
     .ff-layout--box--wrapper {
         max-width: 1048px;
-        min-height: 660px;
-        min-width: 400px;
 
-        .ff-layout--box--right {
-            padding: 0;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-
-        }
         .ff-layout--box--content {
             max-width: 380px;
         }

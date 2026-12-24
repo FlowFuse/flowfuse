@@ -30,7 +30,7 @@
         <!-- the loader is laid over the area, which changes size the moment the content comes back.
              holdInPlace keeps the fading loader where it was, so it does not jump on its way out -->
         <transition name="ff-area-swap" @before-leave="holdInPlace">
-            <ff-loader v-if="loaderVisible" :message="shownMessage" :context="context" />
+            <ff-loader v-if="loaderVisible" :size="kind === 'page' ? 'page' : 'regular'" :message="shownMessage" :context="context" />
         </transition>
         <!-- the content fades in but leaves at once: a child can report that it is loading only after
              the first render, and fading content would show that first, not yet loaded, frame.

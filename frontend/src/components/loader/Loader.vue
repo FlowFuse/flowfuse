@@ -60,11 +60,13 @@ export default {
             default: null,
             type: String
         },
-        // large and regular fill and centre in their container, inline sits in a row, button or toast
+        // large (the app), page and regular (sections, tabs, dialogs) fill and centre in their container,
+        // each a clear step down from the one before so it is obvious which level is loading.
+        // inline sits in a row, button or toast
         size: {
             default: 'regular',
             type: String,
-            validator: value => ['large', 'regular', 'inline'].includes(value)
+            validator: value => ['large', 'page', 'regular', 'inline'].includes(value)
         },
         // one or more pose groups to stay within, every pose when left empty
         context: {
@@ -190,13 +192,16 @@ export default {
     width: 100%;
     height: 100%;
     color: var(--ff-color-text-strong);
-    // a short delay, so fast loads never flash a loader
-    animation: ff-loader-in 0.28s ease-out 0.12s both;
+    // fades in from the moment loading starts, with no delay: a loader always shows at once
+    // (the gate in gate.js is what stops it flashing, by keeping it for a minimum time)
+    animation: ff-loader-in 0.28s ease-out both;
 
+    // the regular size, for sections, tabs and dialogs.
+    // poc: up from 3.5rem, so the three steps are evenly apart (app 9rem, page 7rem, this 5rem)
     svg {
         display: block;
-        width: 3.5rem;
-        height: 3.5rem;
+        width: 5rem;
+        height: 5rem;
         overflow: visible;
         fill: none;
         stroke-width: var(--ff-loader-stroke);
@@ -248,13 +253,23 @@ export default {
         --ff-loader-stroke: 2.6;
         gap: 1rem;
 
+        // poc: 50% up from 6rem, still being tuned by eye
         svg {
-            width: 6rem;
-            height: 6rem;
+            width: 9rem;
+            height: 9rem;
         }
 
         .ff-loader-label {
             font-size: 1.125rem;
+        }
+    }
+
+    &.ff-loader--page {
+        // poc: up from 3.5rem, still being tuned by eye. The aim is a loader
+        // about as wide as its two word message
+        svg {
+            width: 7rem;
+            height: 7rem;
         }
     }
 
