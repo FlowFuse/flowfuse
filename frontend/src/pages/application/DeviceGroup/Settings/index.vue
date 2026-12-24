@@ -4,9 +4,10 @@
     </div>
     <div class="flex flex-col sm:flex-row">
         <SectionSideMenu :options="sideNavigation" />
-        <div class="grow">
+        <!-- the form pane: changing the side menu loads here and the menu stays (see LoadingArea.vue) -->
+        <ff-loading-area follow-route class="grow">
             <router-view :deviceGroup="deviceGroup" :application="application" @device-group-updated="onDeviceGroupUpdated" />
-        </div>
+        </ff-loading-area>
     </div>
 </template>
 

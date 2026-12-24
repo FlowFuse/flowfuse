@@ -1,42 +1,44 @@
 <template>
     <ff-dialog ref="dialog" :header="dialogTitle" :confirm-label="stack ? 'Save' : 'Create'" :disable-primary="!formValid || loading" @confirm="confirm()">
         <template #default>
-            <ff-loading v-if="loading" message="Creating Stack..." />
-            <form v-else class="space-y-6" @submit.prevent>
-                <div v-if="input.replaces">
-                    This will create a new stack to replace '{{ input.replaces.name }}'.
-                    The existing stack will be marked inactive and will not be
-                    available for use by new instances.
-                </div>
-                <FormRow v-model="input.name" :error="errors.name" :disabled="editDisabled">
-                    Name
-                    <template #description>An internal name for the stack. This must be unique and can only contain a-z 0-9 - _ / @ .</template>
-                </FormRow>
-                <FormRow v-model="input.label" :error="errors.label">
-                    Label
-                    <template #description>This is how the stack is shown to users.</template>
-                </FormRow>
-                <FormRow v-model="input.active" type="checkbox">Active</FormRow>
-                <template v-if="!editDisabled">
-                    <FormRow id="projectType" v-model="input.projectType" :options="instanceTypes" :disabled="editTypeDisabled" :error="errors.projectType">
-                        Instance Type
-                        <template #description>
-                            <div v-if="editTypeDisabled">Stacks cannot be moved to a different instance type</div>
-                            <div v-else-if="stack && !stack.projectType">You can assign this stack to an instance type as a one-time action. Once assigned you cannot move it.</div>
-                        </template>
+            <ff-loading-area :loading="loading" kind="dialog" :message="stack ? 'Saving Stack' : 'Creating Stack'">
+                <template v-if="loading" />
+                <form v-else class="space-y-6" @submit.prevent>
+                    <div v-if="input.replaces">
+                        This will create a new stack to replace '{{ input.replaces.name }}'.
+                        The existing stack will be marked inactive and will not be
+                        available for use by new instances.
+                    </div>
+                    <FormRow v-model="input.name" :error="errors.name" :disabled="editDisabled">
+                        Name
+                        <template #description>An internal name for the stack. This must be unique and can only contain a-z 0-9 - _ / @ .</template>
                     </FormRow>
-                    <template v-for="(prop) in stackProperties" :key="prop.name">
-                        <FormRow v-model="input.properties[prop.name]" :error="errors[prop.name]" :disabled="editDisabled">
-                            {{ prop.label }}
-                            <template v-if="prop.description" #description>{{ prop.description }}</template>
+                    <FormRow v-model="input.label" :error="errors.label">
+                        Label
+                        <template #description>This is how the stack is shown to users.</template>
+                    </FormRow>
+                    <FormRow v-model="input.active" type="checkbox">Active</FormRow>
+                    <template v-if="!editDisabled">
+                        <FormRow id="projectType" v-model="input.projectType" :options="instanceTypes" :disabled="editTypeDisabled" :error="errors.projectType">
+                            Instance Type
+                            <template #description>
+                                <div v-if="editTypeDisabled">Stacks cannot be moved to a different instance type</div>
+                                <div v-else-if="stack && !stack.projectType">You can assign this stack to an instance type as a one-time action. Once assigned you cannot move it.</div>
+                            </template>
                         </FormRow>
+                        <template v-for="(prop) in stackProperties" :key="prop.name">
+                            <FormRow v-model="input.properties[prop.name]" :error="errors[prop.name]" :disabled="editDisabled">
+                                {{ prop.label }}
+                                <template v-if="prop.description" #description>{{ prop.description }}</template>
+                            </FormRow>
+                        </template>
                     </template>
-                </template>
-                <div v-else>
-                    This stack is being used by instances. Its properties cannot
-                    be modified, other than to change its active state and label
-                </div>
-            </form>
+                    <div v-else>
+                        This stack is being used by instances. Its properties cannot
+                        be modified, other than to change its active state and label
+                    </div>
+                </form>
+            </ff-loading-area>
         </template>
     </ff-dialog>
 </template>
@@ -191,7 +193,14 @@ export default {
     },
     methods: {
         async loadTypes () {
-            const result = await instanceTypesApi.getInstanceTypes(null, 100, 'all')
+            let result
+            try {
+                result = await instanceTypesApi.getInstanceTypes(null, 100, 'all')
+            } catch (err) {
+                // the page stays usable, the dialog just has no instance types to offer
+                console.warn(err)
+                return
+            }
             this.instanceTypes = result.types.map(pt => {
                 if (!pt.active) {
                     pt.label = pt.label + ' (inactive)'

@@ -118,6 +118,9 @@ import ExpertBuildButton from '@/components/expert/ExpertBuildButton.vue'
 import { useDataFarmApplicationsStore } from '@/stores/data-farm-applications'
 import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
+// POC: this page asks for a longer loader than the default of two poses (see components/loader/gate.js)
+const MINIMUM_POSES = 3
+
 export default {
     name: 'TeamApplications',
     components: {
@@ -138,13 +141,17 @@ export default {
                 { label: 'Name', class: ['grow'], key: 'name', sortable: true }
             ],
             filterTerm: '',
-            isSearching: false
+            isSearching: false,
+            // The list is fetched once per team and kept, so a return visit has nothing to wait for
+            // and would show no loader at all. The page reports "loading" until it is mounted, which
+            // is enough to bring the loader up; the minimum below then keeps it for three poses.
+            opening: true
         }
     },
     computed: {
         ...mapState(useDataFarmApplicationsStore, ['teamApplications', 'applicationsListHydrated']),
         shouldShowPageLoader () {
-            return !this.applicationsListHydrated
+            return !this.applicationsListHydrated || this.opening
         },
         filteredApplications () {
             if (this.filterTerm.length) {
@@ -169,13 +176,14 @@ export default {
         },
         shouldShowPageLoader: {
             handler (show) {
-                this.setPageLoader(show, 'Loading Applications...')
+                this.setPageLoader(show, 'Loading Applications', MINIMUM_POSES)
             },
             immediate: true
         }
     },
     mounted () {
         this.setSearchQuery()
+        this.opening = false
     },
     beforeUnmount () {
         this.setPageLoader(false)

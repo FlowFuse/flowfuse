@@ -6,9 +6,7 @@
                 <FormRow id="reset_email" v-model="input.email" class="max-w-full!" :error="errors.email">Email address</FormRow>
                 <ff-button :disabled="tooManyRequests" @click="requestPasswordReset">
                     <span>Send reset link</span>
-                    <span class="w-4">
-                        <SpinnerIcon v-if="tooManyRequests" class="ff-icon ml-3 w-3.5!" />
-                    </span>
+                    <ff-loader v-if="tooManyRequests" size="inline" class="ml-3" />
                 </ff-button>
             </template>
         </form>
@@ -20,7 +18,6 @@ import { mapState } from 'pinia'
 
 import userApi from '../../api/user.js'
 import FormRow from '../../components/FormRow.vue'
-import SpinnerIcon from '../../components/icons/Spinner.js'
 
 import FFLayoutBox from '../../layouts/Box.vue'
 
@@ -29,7 +26,6 @@ import { useUxLoadingStore } from '@/stores/ux-loading.js'
 export default {
     name: 'PasswordRequest',
     components: {
-        SpinnerIcon,
         'ff-layout-box': FFLayoutBox,
         FormRow
     },

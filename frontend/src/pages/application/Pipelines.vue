@@ -38,61 +38,60 @@
             </ff-button>
         </template>
     </SectionTopMenu>
-    <ff-loading
-        v-if="loading"
-        message="Loading Pipelines..."
-    />
-    <div v-else-if="pipelines?.length > 0" class="pt-4 space-y-6" data-el="pipelines-list">
-        <PipelineRow
-            v-for="pipeline in pipelines"
-            :key="pipeline.id"
-            :application="application"
-            :pipeline="pipeline"
-            :instance-status-map="instanceStatusMap"
-            :device-status-map="deviceStatusMap"
-            :device-group-status-map="deviceGroupStatusMap"
-            :git-repo-status-map="gitRepoStatusMap"
-            @stage-deploy-starting="stageDeployStarting"
-            @stage-deploy-started="startPollingForDeployStatus"
-            @stage-deploy-failed="stageDeployFailed"
-            @pipeline-deleted="loadPipelines"
-            @stage-deleted="(stageIndex) => stageDeleted(pipeline, stageIndex)"
-        />
-    </div>
-    <EmptyState v-else :featureUnavailable="!featureEnabled">
-        <template #header>Add your Application's First DevOps Pipeline</template>
-        <template #img>
-            <img src="../../images/empty-states/application-pipelines.png">
-        </template>
-        <template #message>
-            <p>
-                DevOps Pipelines are used to link multiple Node-RED instances together
-                in a deployment pipeline.
-            </p>
-            <p>
-                This is normally used to define "Development" instances, where you can
-                test your new flows without fear or breaking "Production" environments.
-            </p>
-            <p>
-                Then, when you're ready, you could run a given stage of the pipeline to
-                promote your instance to "Staging" or "Production".
-            </p>
-        </template>
-        <template #actions>
-            <ff-button
-                v-if="hasPermission('pipeline:create', { application })"
-                :to="{
-                    name: 'application-pipeline-create',
-                    params: { applicationId: application.id },
-                }"
-                :disabled="!featureEnabled"
-                data-action="pipeline-add"
-            >
-                <template #icon-left><PlusSmallIcon /></template>
-                Add Pipeline
-            </ff-button>
-        </template>
-    </EmptyState>
+    <ff-loading-area :loading="firstLoad" :reloading="reloading" message="Loading Pipelines">
+        <template v-if="firstLoad" />
+        <div v-else-if="pipelines?.length > 0" class="pt-4 space-y-6" data-el="pipelines-list">
+            <PipelineRow
+                v-for="pipeline in pipelines"
+                :key="pipeline.id"
+                :application="application"
+                :pipeline="pipeline"
+                :instance-status-map="instanceStatusMap"
+                :device-status-map="deviceStatusMap"
+                :device-group-status-map="deviceGroupStatusMap"
+                :git-repo-status-map="gitRepoStatusMap"
+                @stage-deploy-starting="stageDeployStarting"
+                @stage-deploy-started="startPollingForDeployStatus"
+                @stage-deploy-failed="stageDeployFailed"
+                @pipeline-deleted="loadPipelines"
+                @stage-deleted="(stageIndex) => stageDeleted(pipeline, stageIndex)"
+            />
+        </div>
+        <EmptyState v-else :featureUnavailable="!featureEnabled">
+            <template #header>Add your Application's First DevOps Pipeline</template>
+            <template #img>
+                <img src="../../images/empty-states/application-pipelines.png">
+            </template>
+            <template #message>
+                <p>
+                    DevOps Pipelines are used to link multiple Node-RED instances together
+                    in a deployment pipeline.
+                </p>
+                <p>
+                    This is normally used to define "Development" instances, where you can
+                    test your new flows without fear or breaking "Production" environments.
+                </p>
+                <p>
+                    Then, when you're ready, you could run a given stage of the pipeline to
+                    promote your instance to "Staging" or "Production".
+                </p>
+            </template>
+            <template #actions>
+                <ff-button
+                    v-if="hasPermission('pipeline:create', { application })"
+                    :to="{
+                        name: 'application-pipeline-create',
+                        params: { applicationId: application.id },
+                    }"
+                    :disabled="!featureEnabled"
+                    data-action="pipeline-add"
+                >
+                    <template #icon-left><PlusSmallIcon /></template>
+                    Add Pipeline
+                </ff-button>
+            </template>
+        </EmptyState>
+    </ff-loading-area>
 </template>
 
 <script>
@@ -109,6 +108,7 @@ import usePermissions from '../../composables/Permissions.js'
 
 import Alerts from '../../services/alerts.js'
 
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
 
@@ -120,6 +120,7 @@ export default {
         PipelineRow,
         EmptyState
     },
+    mixins: [firstLoadMixin],
     beforeRouteLeave () {
         clearInterval(this.polling)
     },

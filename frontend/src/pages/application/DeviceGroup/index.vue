@@ -1,61 +1,60 @@
 <template>
-    <main v-if="!application?.id">
-        <ff-loading message="Loading Application..." />
-    </main>
-    <main v-else class="ff-with-status-header device-group">
-        <Teleport v-if="mounted" to="#platform-banner">
-            <div v-if="isVisitingAdmin" class="ff-banner" data-el="banner-project-as-admin">
-                You are viewing this device group as an Administrator
-            </div>
-            <SubscriptionExpiredBanner :team="team" />
-            <TeamTrialBanner v-if="team.billing?.trial" :team="team" />
-        </Teleport>
-        <ff-page-header :title="deviceGroup?.name" :tabs="navigation">
-            <template #breadcrumbs>
-                <ff-nav-breadcrumb class="whitespace-nowrap" :to="{name: 'team-applications', params: {team_slug: team.slug}}">
-                    Applications
-                </ff-nav-breadcrumb>
-                <ff-nav-breadcrumb class="whitespace-nowrap" :to="{name: 'application', params: {team_slug: team.slug, id: application.id}}">
-                    {{ application.name }}
-                </ff-nav-breadcrumb>
-                <ff-nav-breadcrumb class="whitespace-nowrap" :to="{name: 'application-device-groups', params: {id: application?.id}}">
-                    Device Groups
-                </ff-nav-breadcrumb>
-            </template>
-            <template #tools>
-                <div class="ff-target-snapshot-info">
-                    <p class="ff-title">Target Snapshot: </p>
-                    <div class="flex gap-2 pr-2" data-el="device-group-target-snapshot">
-                        <span class="flex items-center space-x-2 pt-1 text-gray-500 italic">
-                            <ExclamationTriangleIcon v-if="!targetSnapshot?.name" class="text-yellow-600 w-4" />
-                            <CheckCircleIcon v-else class="text-green-700 w-4" />
-                        </span>
-                        <div class="flex flex-col">
-                            <span v-if="targetSnapshot?.name" data-el="snapshot-name">{{ targetSnapshot.name }}</span>
-                            <span v-else data-el="snapshot-name">No Target Snapshot Set</span>
-                            <span v-if="targetSnapshot?.id" class="text-xs text-gray-500" data-el="snapshot-id">{{ targetSnapshot.id }}</span>
+    <ff-page no-padding :loading="!application?.id" loading-message="Loading Device Group">
+        <div v-if="application?.id" class="ff-with-status-header device-group flex-1 flex flex-col overflow-auto">
+            <Teleport v-if="mounted" to="#platform-banner">
+                <div v-if="isVisitingAdmin" class="ff-banner" data-el="banner-project-as-admin">
+                    You are viewing this device group as an Administrator
+                </div>
+                <SubscriptionExpiredBanner :team="team" />
+                <TeamTrialBanner v-if="team.billing?.trial" :team="team" />
+            </Teleport>
+            <ff-page-header :title="deviceGroup?.name" :tabs="navigation">
+                <template #breadcrumbs>
+                    <ff-nav-breadcrumb class="whitespace-nowrap" :to="{name: 'team-applications', params: {team_slug: team.slug}}">
+                        Applications
+                    </ff-nav-breadcrumb>
+                    <ff-nav-breadcrumb class="whitespace-nowrap" :to="{name: 'application', params: {team_slug: team.slug, id: application.id}}">
+                        {{ application.name }}
+                    </ff-nav-breadcrumb>
+                    <ff-nav-breadcrumb class="whitespace-nowrap" :to="{name: 'application-device-groups', params: {id: application?.id}}">
+                        Device Groups
+                    </ff-nav-breadcrumb>
+                </template>
+                <template #tools>
+                    <div class="ff-target-snapshot-info">
+                        <p class="ff-title">Target Snapshot: </p>
+                        <div class="flex gap-2 pr-2" data-el="device-group-target-snapshot">
+                            <span class="flex items-center space-x-2 pt-1 text-gray-500 italic">
+                                <ExclamationTriangleIcon v-if="!targetSnapshot?.name" class="text-yellow-600 w-4" />
+                                <CheckCircleIcon v-else class="text-green-700 w-4" />
+                            </span>
+                            <div class="flex flex-col">
+                                <span v-if="targetSnapshot?.name" data-el="snapshot-name">{{ targetSnapshot.name }}</span>
+                                <span v-else data-el="snapshot-name">No Target Snapshot Set</span>
+                                <span v-if="targetSnapshot?.id" class="text-xs text-gray-500" data-el="snapshot-id">{{ targetSnapshot.id }}</span>
+                            </div>
                         </div>
                     </div>
-                </div>
-            </template>
-            <template #context>
-                <div>
-                    Application:
-                    <router-link :to="{name: 'application', params: {id: application?.id}}" class="text-blue-600 cursor-pointer hover:text-blue-700 hover:underline">{{ application?.name }}</router-link>
-                </div>
-            </template>
-        </ff-page-header>
-        <div class="px-3 py-3 md:px-6 md:py-6">
-            <router-view
-                :application="application"
-                :deviceGroup="deviceGroup"
-                :applicationDevices="devicesArray"
-                :is-visiting-admin="isVisitingAdmin"
-                @device-group-updated="load"
-                @device-group-members-updated="load"
-            />
+                </template>
+                <template #context>
+                    <div>
+                        Application:
+                        <router-link :to="{name: 'application', params: {id: application?.id}}" class="text-blue-600 cursor-pointer hover:text-blue-700 hover:underline">{{ application?.name }}</router-link>
+                    </div>
+                </template>
+            </ff-page-header>
+            <div class="px-3 py-3 md:px-6 md:py-6">
+                <router-view
+                    :application="application"
+                    :deviceGroup="deviceGroup"
+                    :applicationDevices="devicesArray"
+                    :is-visiting-admin="isVisitingAdmin"
+                    @device-group-updated="load"
+                    @device-group-members-updated="load"
+                />
+            </div>
         </div>
-    </main>
+    </ff-page>
 </template>
 
 <script>

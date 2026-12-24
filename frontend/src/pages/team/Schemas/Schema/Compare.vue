@@ -21,7 +21,8 @@
                 <ff-listbox :model-value="pair.to" :options="toOptions" aria-label="To version" data-el="compare-to" @update:model-value="pick({ to: $event })" />
             </template>
         </TabToolbar>
-        <template v-if="pair">
+        <!-- no comparison and no failure yet means it is still being fetched -->
+        <ff-loading-area v-if="pair" :loading="!comparison && !failed" message="Comparing Versions">
             <!-- the two sections share what the toolbar leaves of the height -->
             <div v-if="comparison" class="flex min-h-0 flex-1 flex-col gap-6">
                 <!-- with the JSON open below, the changes take up to half of the height and the JSON has the rest -->
@@ -60,8 +61,7 @@
                 </section>
             </div>
             <p v-else-if="failed" class="schema-compare__empty" data-el="schema-compare-failed">The versions could not be compared.</p>
-            <ff-loading v-else message="Comparing versions..." />
-        </template>
+        </ff-loading-area>
     </div>
 </template>
 

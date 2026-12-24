@@ -1,16 +1,19 @@
 <template>
-    <ff-loading v-if="loading" message="Changing Password..." />
-    <form v-else class="space-y-6">
-        <FormHeading>Change password</FormHeading>
-        <FormRow id="old_password" v-model="input.old_password" type="password" :error="errors.old_password">Old Password</FormRow>
-        <FormRow id="password" v-model="input.password" type="password" :error="errors.password">New Password</FormRow>
-        <FormRow id="password_confirm" v-model="input.password_confirm" type="password" :error="errors.password_confirm">Confirm</FormRow>
-        <ff-button :disabled="!formValid" @click="changePassword">
-            Change password
-        </ff-button>
-        <div v-if="errors.password_change" class="ml-4 text-red-400 font-medium inline text-sm">{{ errors.password_change }}</div>
-        <div v-if="changeComplete" class="ml-4 font-medium inline text-md">Password changed</div>
-    </form>
+    <!-- saving concerns the whole form, so it is shown by the area under the tabs (hand-to) -->
+    <ff-loading-area hand-to="tab" :loading="loading" message="Changing Password">
+        <template v-if="loading" />
+        <form v-else class="space-y-6">
+            <FormHeading>Change password</FormHeading>
+            <FormRow id="old_password" v-model="input.old_password" type="password" :error="errors.old_password">Old Password</FormRow>
+            <FormRow id="password" v-model="input.password" type="password" :error="errors.password">New Password</FormRow>
+            <FormRow id="password_confirm" v-model="input.password_confirm" type="password" :error="errors.password_confirm">Confirm</FormRow>
+            <ff-button :disabled="!formValid" @click="changePassword">
+                Change password
+            </ff-button>
+            <div v-if="errors.password_change" class="ml-4 text-red-400 font-medium inline text-sm">{{ errors.password_change }}</div>
+            <div v-if="changeComplete" class="ml-4 font-medium inline text-md">Password changed</div>
+        </form>
+    </ff-loading-area>
 </template>
 
 <script>

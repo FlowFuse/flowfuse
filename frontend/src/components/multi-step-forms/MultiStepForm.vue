@@ -1,11 +1,6 @@
 <template>
-    <div class="ff-multi-step-form" data-form="multi-step-form">
-        <transition name="fade" mode="out-in">
-            <div v-if="loadingOverlay" class="loading-overlay">
-                <ff-loading :message="loadingOverlayText" />
-            </div>
-        </transition>
-
+    <!-- while the form is being submitted the whole page is busy, so the page shows the loader (hand-to) -->
+    <ff-loading-area class="ff-multi-step-form" data-form="multi-step-form" hand-to="page" :loading="loadingOverlay" :message="loadingOverlayText">
         <section class="header">
             <step-slider
                 :entries="sliderTitles"
@@ -37,17 +32,15 @@
                 </section>
             </slot>
         </section>
-    </div>
+    </ff-loading-area>
 </template>
 
 <script>
-import FfLoading from '../Loading.vue'
-
 import StepSlider from './StepSlider.vue'
 
 export default {
     name: 'MultiStepForm',
-    components: { FfLoading, StepSlider },
+    components: { StepSlider },
     props: {
         steps: {
             type: Array,
@@ -76,7 +69,7 @@ export default {
         loadingOverlayText: {
             type: String,
             required: false,
-            default: 'Loading...'
+            default: 'Loading'
         },
         showFooter: {
             type: Boolean,
@@ -167,16 +160,6 @@ export default {
     overflow: auto;
     display: flex;
     flex-direction: column;
-
-    .loading-overlay {
-        position: absolute;
-        top: 0;
-        left:0;
-        width: 100%;
-        height: 100%;
-        background: var(--ff-color-overlay-loading);
-        z-index: 100;
-    }
 
     .content {
         flex: 1;

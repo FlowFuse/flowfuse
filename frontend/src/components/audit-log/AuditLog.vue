@@ -1,25 +1,27 @@
 <template>
     <section class="ff-audit-log flex flex-col flex-1 overflow-auto">
-        <ff-loading v-if="loading" message="Loading Activity..." />
-        <template v-else>
-            <div v-if="hasNoEntries && !loading" class="ff-no-data ff-no-data-large">
-                No Activity Found
-            </div>
-            <ff-accordion v-for="(logEntries, date, $index) in logEntriesByDate" :key="date" :label="date" :set-open="$index < 3" data-el="accordion" :disabled="disableAccordion">
-                <template #meta>
-                    <span>{{ logEntries.length }} Event{{ logEntries.length === 1 ? '' : 's' }}</span>
-                </template>
-                <template #content>
-                    <div v-for="entry in logEntries" :key="entry.id">
-                        <AuditEntry :entry="entry" :association="getAssociation(entry)" :disableAssociations="disableAssociations" />
-                    </div>
-                </template>
-            </ff-accordion>
-            <div v-if="!hasNoEntries && showLoadMore !== false && nextCursor" class="px-8 py-4">
-                <a v-if="!loading" class="forge-button-inline" @click.stop="loadMore">Load more...</a>
-                <div v-else class="text-gray-500">Loading...</div>
-            </div>
-        </template>
+        <!-- the loader, its timing and the hiding of the content come from the loading area (components/loader/LoadingArea.vue) -->
+        <ff-loading-area :loading="firstLoad" :reloading="reloading" message="Loading Activity">
+            <template v-if="!firstLoad">
+                <div v-if="hasNoEntries && !firstLoad" class="ff-no-data ff-no-data-large">
+                    No Activity Found
+                </div>
+                <ff-accordion v-for="(logEntries, date, $index) in logEntriesByDate" :key="date" :label="date" :set-open="$index < 3" data-el="accordion" :disabled="disableAccordion">
+                    <template #meta>
+                        <span>{{ logEntries.length }} Event{{ logEntries.length === 1 ? '' : 's' }}</span>
+                    </template>
+                    <template #content>
+                        <div v-for="entry in logEntries" :key="entry.id">
+                            <AuditEntry :entry="entry" :association="getAssociation(entry)" :disableAssociations="disableAssociations" />
+                        </div>
+                    </template>
+                </ff-accordion>
+                <div v-if="!hasNoEntries && showLoadMore !== false && nextCursor" class="px-8 py-4">
+                    <a v-if="!loading" class="forge-button-inline" @click.stop="loadMore">Load more...</a>
+                    <div v-else class="text-gray-500">Loading...</div>
+                </div>
+            </template>
+        </ff-loading-area>
     </section>
 </template>
 
@@ -29,8 +31,11 @@ import FFAccordion from '../Accordion.vue'
 
 import AuditEntry from './AuditEntry.vue'
 
+import firstLoadMixin from '@/mixins/FirstLoad.js'
+
 export default {
     name: 'AuditLog',
+    mixins: [firstLoadMixin],
     props: {
         entries: {
             type: [null, Array],

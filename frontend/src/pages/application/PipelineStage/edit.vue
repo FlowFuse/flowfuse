@@ -1,18 +1,18 @@
 <template>
     <main>
-        <ff-loading
-            v-if="!stage?.id"
-        />
-        <PipelineStageForm
-            v-else
-            :applicationDevices="applicationDevices"
-            :instances="instances"
-            :deviceGroups="deviceGroups"
-            :pipeline="pipeline"
-            :stage="stage"
-            :sourceStage="$route.query.sourceStage"
-            @submit="update"
-        />
+        <ff-loading-area :loading="!stage?.id" message="Loading Pipeline Stage">
+            <template v-if="!stage?.id" />
+            <PipelineStageForm
+                v-else
+                :applicationDevices="applicationDevices"
+                :instances="instances"
+                :deviceGroups="deviceGroups"
+                :pipeline="pipeline"
+                :stage="stage"
+                :sourceStage="$route.query.sourceStage"
+                @submit="update"
+            />
+        </ff-loading-area>
     </main>
 </template>
 

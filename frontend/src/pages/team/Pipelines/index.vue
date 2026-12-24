@@ -44,9 +44,7 @@
 
         <template v-else>
             <div id="team-pipelines" class="space-y-6" data-page="team-pipelines">
-                <ff-loading v-if="loading" message="Loading Pipelines..." />
-
-                <template v-else>
+                <template v-if="!loading">
                     <ff-text-input
                         v-model="filterTerm"
                         class="ff-data-table--search"
@@ -88,7 +86,7 @@
 
 <script>
 import { MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
-import { mapState } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 
 import pipelineAPI from '../../../api/pipeline.js'
 import EmptyState from '../../../components/EmptyState.vue'
@@ -98,6 +96,7 @@ import TeamPipeline from './components/TeamPipeline.vue'
 
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
 export default {
     name: 'TeamPipelines',
@@ -113,7 +112,9 @@ export default {
     },
     data () {
         return {
-            loading: false,
+            // starts as loading: the first render would otherwise show the empty state for a moment,
+            // before mounted() gets to start the fetch
+            loading: true,
             pipelines: [],
             filterTerm: ''
         }
@@ -135,6 +136,15 @@ export default {
             } return this.pipelines
         }
     },
+    watch: {
+        // hands this page's loading state to the page layout, which shows the loader (layouts/Page.vue)
+        loading: {
+            handler (loading) {
+                this.setPageLoader(loading, 'Loading Pipelines')
+            },
+            immediate: true
+        }
+    },
     mounted () {
         if (!this.hasPermission('application:pipeline:list')) {
             return this.$router.push({
@@ -145,9 +155,17 @@ export default {
 
         if (this.featuresCheck.isDevOpsPipelinesFeatureEnabled) {
             this.getPipelines()
+        } else {
+            // nothing to fetch, show the feature unavailable state
+            this.loading = false
         }
     },
+    beforeUnmount () {
+        // the flag is shared by every page, so a page leaving mid-load must not leave it on
+        this.setPageLoader(false)
+    },
     methods: {
+        ...mapActions(useUxLoadingStore, ['setPageLoader']),
         async getPipelines () {
             this.loading = true
             return pipelineAPI.getTeamPipelines(this.team.id)

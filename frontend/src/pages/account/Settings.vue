@@ -1,41 +1,44 @@
 <template>
     <div>
-        <ff-loading v-if="loading" message="" />
-        <form v-else class="space-y-6" @submit.enter.prevent="">
-            <div>
-                <FormRow v-model="input.username" :type="editing?'text':'uneditable'" :error="errors.username">Username</FormRow>
-                <p v-if="editing && changed.username" class="ff-description max-w-sm mt-1" data-el="username-change-warning">
-                    Changing your username will sign you out of any open Node-RED editors. Deploy any pending changes first.
-                </p>
-            </div>
-            <FormRow v-model="input.name" :type="editing?'text':'uneditable'" :placeholder="input.username" :error="errors.name">Name</FormRow>
-            <FormRow v-model="input.email" :type="emailEditingEnabled?'email':'uneditable'" :error="errors.email">Email</FormRow>
-            <FormRow v-if="!editing" v-model="defaultTeamName" :options="teams" type="uneditable">
-                Default Team
-            </FormRow>
-            <FormRow v-else v-model="input.defaultTeam" :options="teams" :error="errors.defaultTeam">
-                Default Team
-                <template #description>The team you'll see when you log in</template>
-            </FormRow>
-
-            <FormRow v-if="!editing" v-model="themeLabel" type="uneditable">
-                Theme
-            </FormRow>
-            <FormRow v-else v-model="input.themeMode" :options="themeOptions">
-                Theme
-                <template #description>Light, dark, or follow your system preference</template>
-            </FormRow>
-
-            <template v-if="editing">
-                <div class="flex space-x-4">
-                    <ff-button :disabled="!formValid" @click="confirm">Save Changes</ff-button>
-                    <ff-button kind="secondary" @click="resetInputs">Cancel</ff-button>
+        <!-- saving concerns the whole form, so it is shown by the area under the tabs (hand-to) -->
+        <ff-loading-area hand-to="tab" :loading="loading" message="Saving Settings">
+            <template v-if="loading" />
+            <form v-else class="space-y-6" @submit.enter.prevent="">
+                <div>
+                    <FormRow v-model="input.username" :type="editing?'text':'uneditable'" :error="errors.username">Username</FormRow>
+                    <p v-if="editing && changed.username" class="ff-description max-w-sm mt-1" data-el="username-change-warning">
+                        Changing your username will sign you out of any open Node-RED editors. Deploy any pending changes first.
+                    </p>
                 </div>
-            </template>
-            <template v-else>
-                <ff-button @click="startEdit">Edit</ff-button>
-            </template>
-        </form>
+                <FormRow v-model="input.name" :type="editing?'text':'uneditable'" :placeholder="input.username" :error="errors.name">Name</FormRow>
+                <FormRow v-model="input.email" :type="emailEditingEnabled?'email':'uneditable'" :error="errors.email">Email</FormRow>
+                <FormRow v-if="!editing" v-model="defaultTeamName" :options="teams" type="uneditable">
+                    Default Team
+                </FormRow>
+                <FormRow v-else v-model="input.defaultTeam" :options="teams" :error="errors.defaultTeam">
+                    Default Team
+                    <template #description>The team you'll see when you log in</template>
+                </FormRow>
+
+                <FormRow v-if="!editing" v-model="themeLabel" type="uneditable">
+                    Theme
+                </FormRow>
+                <FormRow v-else v-model="input.themeMode" :options="themeOptions">
+                    Theme
+                    <template #description>Light, dark, or follow your system preference</template>
+                </FormRow>
+
+                <template v-if="editing">
+                    <div class="flex space-x-4">
+                        <ff-button :disabled="!formValid" @click="confirm">Save Changes</ff-button>
+                        <ff-button kind="secondary" @click="resetInputs">Cancel</ff-button>
+                    </div>
+                </template>
+                <template v-else>
+                    <ff-button @click="startEdit">Edit</ff-button>
+                </template>
+            </form>
+        </ff-loading-area>
 
         <FormHeading class="text-red-700 mt-6">Delete Account</FormHeading>
         <div class="flex flex-col space-y-4 max-w-2xl mt-3">

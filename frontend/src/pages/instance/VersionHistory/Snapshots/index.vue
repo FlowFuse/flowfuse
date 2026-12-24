@@ -1,7 +1,7 @@
 <template>
-    <div class="space-y-6 flex-1 flex flex-col overflow-auto">
-        <ff-loading v-if="loading" message="Loading Snapshots..." />
-        <template v-if="snapshots.length > 0 && !loading">
+    <!-- the loader, its timing and the hiding of the content come from the loading area (components/loader/LoadingArea.vue) -->
+    <ff-loading-area class="overflow-auto" :loading="firstLoad" :reloading="reloading" message="Loading Snapshots">
+        <template v-if="snapshots.length > 0 && !firstLoad">
             <ff-data-table
                 data-el="snapshots"
                 class="space-y-4"
@@ -25,7 +25,7 @@
                 </template>
             </ff-data-table>
         </template>
-        <template v-else-if="!loading">
+        <template v-else-if="!firstLoad">
             <EmptyState>
                 <template #img>
                     <img src="../../../../images/empty-states/instance-snapshots.png">
@@ -44,7 +44,7 @@
                 </template>
             </EmptyState>
         </template>
-    </div>
+    </ff-loading-area>
 </template>
 
 <script>
@@ -68,6 +68,7 @@ import DaysSince from '../../../application/Snapshots/components/cells/DaysSince
 import DeviceCount from '../../../application/Snapshots/components/cells/DeviceCount.vue'
 import SnapshotName from '../../../application/Snapshots/components/cells/SnapshotName.vue'
 
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useContextStore } from '@/stores/context.js'
 
 import { useUxDrawersStore } from '@/stores/ux-drawers.js'
@@ -79,7 +80,7 @@ export default {
         EmptyState,
         FunnelIcon
     },
-    mixins: [snapshotsMixin],
+    mixins: [snapshotsMixin, firstLoadMixin],
     inheritAttrs: false,
     props: {
         instance: {

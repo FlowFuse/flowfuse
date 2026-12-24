@@ -1,7 +1,7 @@
 <template>
     <section data-el="add-device-to-group-dialog" class="add-device-to-group-dialog">
-        <transition name="fade" mode="out-in">
-            <ff-loading v-if="loading" />
+        <ff-loading-area kind="dialog" :loading="loading" message="Loading Groups">
+            <template v-if="loading" />
 
             <div v-else class="flex flex-col gap-8">
                 <div class="flex flex-col gap-4">
@@ -73,7 +73,7 @@
                     @selection-removed="$emit('selection-removed', $event)"
                 />
             </div>
-        </transition>
+        </ff-loading-area>
     </section>
 </template>
 
@@ -83,7 +83,6 @@ import { mapActions } from 'pinia'
 
 import ApplicationAPI from '../../../api/application.js'
 import { pluralize } from '../../../composables/strings/String.js'
-import FfLoading from '../../Loading.vue'
 import NoticeBanner from '../../notices/NoticeBanner.vue'
 import DeployNotice from '../../notices/device-groups/DeployNotice.vue'
 
@@ -97,7 +96,6 @@ export default {
         DeviceList,
         DeployNotice,
         NoticeBanner,
-        FfLoading,
         CpuChipIcon
     },
     props: {

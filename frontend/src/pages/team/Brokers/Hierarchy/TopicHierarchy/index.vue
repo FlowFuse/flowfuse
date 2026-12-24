@@ -8,8 +8,11 @@
                 <ff-toggle-switch v-else v-model="isConnected" v-ff-tooltip:bottom="'FlowFuse will automatically monitor third-party brokers for new topics when connected'" :disabled="true">
                     <SignalIcon />
                 </ff-toggle-switch>
-                <ff-button v-if="shouldDisplayRefreshButton" kind="secondary" @click="$emit('refresh-hierarchy')">
-                    <template #icon><ArrowPathIcon /></template>
+                <ff-button v-if="shouldDisplayRefreshButton" kind="secondary" :disabled="refreshing" data-action="refresh-hierarchy" @click="$emit('refresh-hierarchy')">
+                    <template #icon>
+                        <ff-loader v-if="refreshing" size="inline" />
+                        <ArrowPathIcon v-else />
+                    </template>
                 </ff-button>
                 <ff-button v-if="shouldDisplaySchemaButton" :to="{ name: 'team-broker-docs', params: { brokerId: $route.params.brokerId } }">
                     Open Schema
@@ -30,49 +33,50 @@
                 </template>
             </ff-text-input>
 
-            <ff-loading v-if="loading" message="Loading Topics..." />
+            <ff-loading-area :loading="loading" :reloading="refreshing" message="Loading Topics">
+                <template v-if="loading" />
+                <template v-else>
+                    <section v-if="filteredTopics.length > 0" class="topics">
+                        <topic-segment
+                            v-for="(segment, key) in hierarchySegments"
+                            :key="segment"
+                            :segment="hierarchy[segment]"
+                            :children="hierarchy[segment].children"
+                            :has-siblings="Object.keys(hierarchy).length > 1"
+                            :is-last-sibling="key === Object.keys(hierarchy).length-1"
+                            :is-root="true"
+                            :selected-segment="selectedSegment"
+                            :filter-term="filterTerm"
+                            @segment-selected="$emit('segment-selected', $event)"
+                            @segment-state-changed="toggleSegmentVisibility"
+                        />
+                    </section>
 
-            <template v-else>
-                <section v-if="filteredTopics.length > 0" class="topics">
-                    <topic-segment
-                        v-for="(segment, key) in hierarchySegments"
-                        :key="segment"
-                        :segment="hierarchy[segment]"
-                        :children="hierarchy[segment].children"
-                        :has-siblings="Object.keys(hierarchy).length > 1"
-                        :is-last-sibling="key === Object.keys(hierarchy).length-1"
-                        :is-root="true"
-                        :selected-segment="selectedSegment"
-                        :filter-term="filterTerm"
-                        @segment-selected="$emit('segment-selected', $event)"
-                        @segment-state-changed="toggleSegmentVisibility"
-                    />
-                </section>
+                    <EmptyState v-else-if="filteredTopics.length === 0 && topics.length > 0">
+                        <template #img>
+                            <img src="../../../../../images/empty-states/mqtt-empty.png" alt="logo">
+                        </template>
+                        <template #header>No Matching Topics Found</template>
+                        <template #message>
+                            <p>We couldn't find any topics that match your search criteria.</p>
+                            <p>Try adjusting your search or ensure that your MQTT clients have published relevant topics to the broker.</p>
+                            <p>If topics were recently published, there may be a short delay before they appear.</p>
+                        </template>
+                    </EmptyState>
 
-                <EmptyState v-else-if="filteredTopics.length === 0 && topics.length > 0">
-                    <template #img>
-                        <img src="../../../../../images/empty-states/mqtt-empty.png" alt="logo">
-                    </template>
-                    <template #header>No Matching Topics Found</template>
-                    <template #message>
-                        <p>We couldn't find any topics that match your search criteria.</p>
-                        <p>Try adjusting your search or ensure that your MQTT clients have published relevant topics to the broker.</p>
-                        <p>If topics were recently published, there may be a short delay before they appear.</p>
-                    </template>
-                </EmptyState>
-
-                <EmptyState v-else>
-                    <template #img>
-                        <img src="../../../../../images/empty-states/mqtt-empty.png" alt="logo">
-                    </template>
-                    <template #header>Start Building Your Topic Hierarchy</template>
-                    <template #message>
-                        <p>It looks like no topics have been detected yet.</p>
-                        <p>Topics are automatically detected as your MQTT clients publish events to the broker. Get started by connecting a client and publishing your first message.</p>
-                        <p>Note there may be a short delay before the topics are shown here.</p>
-                    </template>
-                </EmptyState>
-            </template>
+                    <EmptyState v-else>
+                        <template #img>
+                            <img src="../../../../../images/empty-states/mqtt-empty.png" alt="logo">
+                        </template>
+                        <template #header>Start Building Your Topic Hierarchy</template>
+                        <template #message>
+                            <p>It looks like no topics have been detected yet.</p>
+                            <p>Topics are automatically detected as your MQTT clients publish events to the broker. Get started by connecting a client and publishing your first message.</p>
+                            <p>Note there may be a short delay before the topics are shown here.</p>
+                        </template>
+                    </EmptyState>
+                </template>
+            </ff-loading-area>
         </div>
     </div>
 </template>
@@ -106,6 +110,10 @@ export default {
         brokerState: {
             type: String,
             required: true
+        },
+        refreshing: {
+            type: Boolean,
+            default: false
         },
         loading: {
             type: Boolean,

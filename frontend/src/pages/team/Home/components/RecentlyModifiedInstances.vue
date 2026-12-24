@@ -53,7 +53,7 @@ export default {
             validator: value => ['boxed', 'compact'].includes(value)
         }
     },
-    emits: ['delete-instance'],
+    emits: ['delete-instance', 'loaded'],
     setup () {
         const { hasPermission } = usePermissions()
         return { hasPermission }
@@ -82,6 +82,8 @@ export default {
     mounted () {
         this.getInstances()
             .catch(e => e)
+            // tells the page the first fetch is over (success or not), so it can hold its loader until then
+            .finally(() => this.$emit('loaded'))
     },
     methods: {
         getInstances () {

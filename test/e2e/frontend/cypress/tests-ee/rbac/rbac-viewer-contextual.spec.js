@@ -159,7 +159,7 @@ describe('FlowFuse - RBAC Viewer Contextual permissions', () => {
         //      check that the user can download package.json but can't access any other action items on hostory items
         cy.get('[data-nav="instance-version-history"]').click()
         cy.get('[data-action="create-snapshot"]').should('not.exist')
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-el="timeline-list"]').should('exist')
         cy.get('[data-el="timeline-list"] [data-el="timeline-event-snapshot-created"]')
             .within(() => {
@@ -307,7 +307,7 @@ describe('FlowFuse - RBAC Viewer Contextual permissions', () => {
         cy.get('[data-action="create-snapshot"]').should('exist')
         cy.get('[data-nav="instance-version-history"]').click()
         cy.get('[data-action="create-snapshot"]').should('exist')
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-el="timeline-list"]').should('exist')
         cy.get('[data-el="timeline-list"] [data-el="timeline-event-snapshot-created"]')
             .within(() => {
@@ -449,7 +449,7 @@ describe('FlowFuse - RBAC Viewer Contextual permissions', () => {
         //      check that the user can download package.json but can't access any other action items on hostory items
         cy.get('[data-nav="instance-version-history"]').click()
         cy.get('[data-action="create-snapshot"]').should('exist')
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-el="timeline-list"]').should('exist')
         cy.get('[data-el="timeline-list"] [data-el="timeline-event-snapshot-created"]')
             .within(() => {
@@ -574,7 +574,7 @@ describe('FlowFuse - RBAC Viewer Contextual permissions', () => {
         // todo: users without permissions to create an instance in any application should be redirected when accessing
         //  the instance creation form
         // cy.visit(`/team/${team.slug}/instances/create`)
-        // cy.get('[data-el="loading"]').should('not.exist')
+        // cy.get('[data-el="loader"]').should('not.exist')
         // cy.get('[data-form="multi-step-form"]').should('not.exist')
     })
     it.skip('should have dashboard role access to hosted instances belonging to restricted applications', () => {
@@ -649,7 +649,7 @@ describe('FlowFuse - RBAC Viewer Contextual permissions', () => {
             'application-6-app-device': true,
             'application-6-instance-1-device': true
         }
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
 
         Object.keys(devices).forEach((key) => {
             const condition = devices[key] ? 'exist' : 'not.exist'
@@ -1083,7 +1083,7 @@ describe('FlowFuse - RBAC Viewer Contextual permissions', () => {
 
         // application device groups
         cy.get('[data-nav="application-devices-groups-overview"]').click()
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-action="create-device-group"]').should('be.disabled')
         cy.get('[data-el="row-application-4-group-1"]').should('exist')
         cy.get('[data-el="row-application-4-group-1"]').click()
@@ -1198,7 +1198,7 @@ describe('FlowFuse - RBAC Viewer Contextual permissions', () => {
 
         // application device groups
         cy.get('[data-nav="application-devices-groups-overview"]').click()
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-action="create-device-group"]').should('not.be.disabled')
         cy.get('[data-el="row-application-5-group-1"]').should('exist')
         cy.get('[data-el="row-application-5-group-1"]').click()
@@ -1296,19 +1296,19 @@ describe('FlowFuse - RBAC Viewer Contextual permissions', () => {
 
     // groups
     it('should not have access to the device gorups page due to his team role', () => {
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-nav="device-groups"]').should('not.exist')
         cy.visit(`/team/${team.slug}/groups`)
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-page="team-device-groups"]').should('not.exist')
     })
 
     // pipelines
     it('should not have access to the team pipeline page', () => {
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-nav="team-pipelines"]').should('not.exist')
         cy.visit(`/team/${team.slug}/pipelines`)
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-page="team-pipelines"]').should('not.exist')
     })
 
@@ -1322,19 +1322,19 @@ describe('FlowFuse - RBAC Viewer Contextual permissions', () => {
 
     // brokers
     it('should not have access to brokers', () => {
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-nav="team-brokers"]').should('not.exist')
         cy.visit(`/team/${team.slug}/brokers`)
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-team="rbac-team"]#team-dashboard').should('exist') // redirected to home page
     })
 
     // performance
     it('should not have access to the team pipelines page', () => {
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-nav="team-performance"]').should('not.exist')
         cy.visit(`/team/${team.slug}/brokers`)
-        cy.get('[data-el="loading"]').should('not.exist')
+        cy.get('[data-el="loader"]').should('not.exist')
         cy.get('[data-team="rbac-team"]#team-dashboard').should('exist') // redirected to home page
     })
 })

@@ -1,5 +1,6 @@
 <template>
-    <div data-el="application-devices">
+    <!-- passes the height of the tab on, so the loader of the list is centred in the space under the tabs -->
+    <div class="flex flex-col flex-1 min-h-0" data-el="application-devices">
         <SectionTopMenu hero="Remote Instances" help-header="Remote Instances - Registered to FlowFuse" info="Manage remote instances of Node-RED running on your own hardware, managed with the FlowFuse Device Agent.">
             <template #pictogram>
                 <img src="../../images/pictograms/devices_red.png">

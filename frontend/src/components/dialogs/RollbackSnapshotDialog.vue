@@ -14,8 +14,7 @@
         />
         <div data-el="env-vars-preview">
             <div v-if="loading" class="flex items-center gap-2 rounded border border-gray-200 bg-gray-50 px-4 py-3 text-gray-500" data-el="env-vars-preview-loading">
-                <ff-spinner />
-                <span>Checking environment variable changes...</span>
+                <ff-loader size="inline" message="Checking environment variable changes" />
             </div>
             <p v-else-if="error" class="text-gray-500">Could not check which environment variables will change.</p>
             <ff-data-table

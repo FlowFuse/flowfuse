@@ -1,134 +1,132 @@
 <template>
-    <ff-loading v-if="loading.deleting" message="Deleting Instance..." />
-    <ff-loading v-if="loading.duplicating" message="Copying Instance..." />
-    <ff-loading v-if="loading.changingStack" message="Changing Node-RED Version..." />
-    <ff-loading v-if="loading.settingType" message="Setting Type..." />
-    <ff-loading v-if="loading.suspend" message="Suspending Instance..." />
-    <ff-loading v-if="loading.importing" message="Importing Instance..." />
-    <form v-if="!isLoading" class="space-y-6">
-        <template v-if="hasPermission('project:edit', { application: instance.application })">
-            <FormHeading>Change Instance Node-RED Version</FormHeading>
-            <div ref="updateStack" class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
-                <div class="grow">
-                    <p v-if="instance.stack && instance.stack.replacedBy" class="max-w-sm mb-5">
-                        There is a new version of Node-RED available.
-                    </p>
-                    <p class="max-w-sm">
-                        Changing the Instances Node-RED Version requires the instance to be restarted.
-                        The flows will not be running while this happens.
-                    </p>
-                </div>
-                <div class="min-w-fit shrink-0 flex-col gap-5">
-                    <ff-button
-                        v-if="instance.stack && instance.stack.replacedBy"
-                        ref="updateStackButton"
-                        class="mb-5"
-                        data-action="update-stack"
-                        :disabled="!instance.projectType"
-                        kind="primary"
-                        @click="upgradeStack()"
-                    >
-                        Update Node-RED Version
-                    </ff-button>
-                    <ff-button
-                        data-action="change-stack"
-                        :disabled="!instance.projectType"
-                        kind="secondary"
-                        @click="showChangeStackDialog()"
-                    >
-                        Change Node-RED Version
-                    </ff-button>
-                    <ChangeStackDialog ref="changeStackDialog" @confirm="changeStack" />
-                </div>
-            </div>
-        </template>
-
-        <template v-if="hasPermission('project:create', { application: instance.application })">
-            <FormHeading>Copy Instance</FormHeading>
-
-            <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
-                <div class="grow">
-                    <div class="max-w-sm">
-                        Add a new instance to your application, that is a copy of this instance.
+    <!-- one loader for every busy state here. They act on the whole instance and end by leaving the
+         page, so they are shown by the page loader (hand-to), not down here in the danger section -->
+    <ff-loading-area hand-to="page" :loading="!!busyMessage" :message="busyMessage">
+        <form class="space-y-6">
+            <template v-if="hasPermission('project:edit', { application: instance.application })">
+                <FormHeading>Change Instance Node-RED Version</FormHeading>
+                <div ref="updateStack" class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
+                    <div class="grow">
+                        <p v-if="instance.stack && instance.stack.replacedBy" class="max-w-sm mb-5">
+                            There is a new version of Node-RED available.
+                        </p>
+                        <p class="max-w-sm">
+                            Changing the Instances Node-RED Version requires the instance to be restarted.
+                            The flows will not be running while this happens.
+                        </p>
+                    </div>
+                    <div class="min-w-fit shrink-0 flex-col gap-5">
+                        <ff-button
+                            v-if="instance.stack && instance.stack.replacedBy"
+                            ref="updateStackButton"
+                            class="mb-5"
+                            data-action="update-stack"
+                            :disabled="!instance.projectType"
+                            kind="primary"
+                            @click="upgradeStack()"
+                        >
+                            Update Node-RED Version
+                        </ff-button>
+                        <ff-button
+                            data-action="change-stack"
+                            :disabled="!instance.projectType"
+                            kind="secondary"
+                            @click="showChangeStackDialog()"
+                        >
+                            Change Node-RED Version
+                        </ff-button>
+                        <ChangeStackDialog ref="changeStackDialog" @confirm="changeStack" />
                     </div>
                 </div>
-                <div class="min-w-fit shrink-0">
-                    <ff-button
-                        kind="secondary"
-                        data-nav="copy-project"
-                        :to="{
-                            name: 'instance-duplicate',
-                            params: { id: instance.id, team_slug: team.slug },
-                        }"
-                    >
-                        Duplicate Instance
-                    </ff-button>
-                </div>
-            </div>
-        </template>
+            </template>
 
-        <template v-if="hasPermission('project:edit', { application: instance.application })">
-            <FormHeading>Import Instance</FormHeading>
-            <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
-                <div class="grow">
-                    <div class="max-w-sm">
-                        Import an existing Node-RED instance.
-                    </div>
-                </div>
-                <div class="min-w-fit shrink-0">
-                    <ff-button data-action="import-instance" kind="secondary" @click="showImportInstanceDialog()">Import Instance</ff-button>
-                    <ImportInstanceDialog ref="importInstanceDialog" data-el="dialog-import-instance" @confirm="importInstance" />
-                </div>
-            </div>
-        </template>
+            <template v-if="hasPermission('project:create', { application: instance.application })">
+                <FormHeading>Copy Instance</FormHeading>
 
-        <template v-if="hasPermission('project:edit', { application: instance.application })">
-            <FormHeading>Change Instance Type</FormHeading>
-            <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
-                <div class="grow">
-                    <div class="max-w-sm">
-                        Changing the Instance Type will restart the instance.
-                        The flows will not be running while this happens.
+                <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
+                    <div class="grow">
+                        <div class="max-w-sm">
+                            Add a new instance to your application, that is a copy of this instance.
+                        </div>
+                    </div>
+                    <div class="min-w-fit shrink-0">
+                        <ff-button
+                            kind="secondary"
+                            data-nav="copy-project"
+                            :to="{
+                                name: 'instance-duplicate',
+                                params: { id: instance.id, team_slug: team.slug },
+                            }"
+                        >
+                            Duplicate Instance
+                        </ff-button>
                     </div>
                 </div>
-                <div class="min-w-fit shrink-0">
-                    <ff-button kind="secondary" data-nav="change-instance-settings" @click="showProjectChangeTypePage()">Change Instance Type</ff-button>
-                </div>
-            </div>
-        </template>
+            </template>
 
-        <template v-if="hasPermission('project:change-status', { application: instance.application })">
-            <FormHeading class="text-red-700">Suspend Instance</FormHeading>
-            <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
-                <div class="grow">
-                    <div v-if="instance?.meta?.state === 'suspended'" class="max-w-sm">
-                        Your instance is already suspended. To restart the instance, select "Start" from the Instance actions.
+            <template v-if="hasPermission('project:edit', { application: instance.application })">
+                <FormHeading>Import Instance</FormHeading>
+                <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
+                    <div class="grow">
+                        <div class="max-w-sm">
+                            Import an existing Node-RED instance.
+                        </div>
                     </div>
-                    <div v-else class="max-w-sm">
-                        Once suspended, your instance will not be available until restarted.
-                        While suspended, the instance will consume no <span v-if="features.billing">billable</span> resources.
+                    <div class="min-w-fit shrink-0">
+                        <ff-button data-action="import-instance" kind="secondary" @click="showImportInstanceDialog()">Import Instance</ff-button>
+                        <ImportInstanceDialog ref="importInstanceDialog" data-el="dialog-import-instance" @confirm="importInstance" />
                     </div>
                 </div>
-                <div class="min-w-fit shrink-0">
-                    <ff-button data-action="suspend-instance" kind="danger" :disabled="instance?.meta?.state === 'suspended'" @click="$emit('instance-confirm-suspend')">Suspend Instance</ff-button>
-                </div>
-            </div>
-        </template>
+            </template>
 
-        <template v-if="hasPermission('project:delete', { application: instance.application })">
-            <FormHeading class="text-red-700">Delete Instance</FormHeading>
-            <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
-                <div class="grow">
-                    <div class="max-w-sm">
-                        Once deleted, your instance is gone. This cannot be undone.
+            <template v-if="hasPermission('project:edit', { application: instance.application })">
+                <FormHeading>Change Instance Type</FormHeading>
+                <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
+                    <div class="grow">
+                        <div class="max-w-sm">
+                            Changing the Instance Type will restart the instance.
+                            The flows will not be running while this happens.
+                        </div>
+                    </div>
+                    <div class="min-w-fit shrink-0">
+                        <ff-button kind="secondary" data-nav="change-instance-settings" @click="showProjectChangeTypePage()">Change Instance Type</ff-button>
                     </div>
                 </div>
-                <div class="min-w-fit shrink-0">
-                    <ff-button data-action="delete-instance" kind="danger" @click="$emit('instance-confirm-delete')">Delete Instance</ff-button>
+            </template>
+
+            <template v-if="hasPermission('project:change-status', { application: instance.application })">
+                <FormHeading class="text-red-700">Suspend Instance</FormHeading>
+                <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
+                    <div class="grow">
+                        <div v-if="instance?.meta?.state === 'suspended'" class="max-w-sm">
+                            Your instance is already suspended. To restart the instance, select "Start" from the Instance actions.
+                        </div>
+                        <div v-else class="max-w-sm">
+                            Once suspended, your instance will not be available until restarted.
+                            While suspended, the instance will consume no <span v-if="features.billing">billable</span> resources.
+                        </div>
+                    </div>
+                    <div class="min-w-fit shrink-0">
+                        <ff-button data-action="suspend-instance" kind="danger" :disabled="instance?.meta?.state === 'suspended'" @click="$emit('instance-confirm-suspend')">Suspend Instance</ff-button>
+                    </div>
                 </div>
-            </div>
-        </template>
-    </form>
+            </template>
+
+            <template v-if="hasPermission('project:delete', { application: instance.application })">
+                <FormHeading class="text-red-700">Delete Instance</FormHeading>
+                <div class="flex flex-col space-y-4 max-w-2xl lg:flex-row lg:items-center lg:space-y-0">
+                    <div class="grow">
+                        <div class="max-w-sm">
+                            Once deleted, your instance is gone. This cannot be undone.
+                        </div>
+                    </div>
+                    <div class="min-w-fit shrink-0">
+                        <ff-button data-action="delete-instance" kind="danger" @click="$emit('instance-confirm-delete')">Delete Instance</ff-button>
+                    </div>
+                </div>
+            </template>
+        </form>
+    </ff-loading-area>
 </template>
 
 <script>
@@ -172,11 +170,8 @@ export default {
     data () {
         return {
             loading: {
-                settingType: false,
-                deleting: false,
                 changingStack: false,
                 duplicating: false,
-                suspend: false,
                 importing: false
             }
         }
@@ -184,8 +179,12 @@ export default {
     computed: {
         ...mapState(useContextStore, ['team', 'isImmersiveEditor']),
         ...mapState(useAccountSettingsStore, ['features']),
-        isLoading () {
-            return this.loading.deleting || this.loading.suspend || this.loading.changingStack || this.loading.duplicating || this.loading.settingType
+        // what the loader should say, or null when nothing is in progress
+        busyMessage () {
+            if (this.loading.duplicating) return 'Copying Instance'
+            if (this.loading.changingStack) return 'Changing Node-RED Version'
+            if (this.loading.importing) return 'Importing Instance'
+            return null
         }
     },
     mounted () {

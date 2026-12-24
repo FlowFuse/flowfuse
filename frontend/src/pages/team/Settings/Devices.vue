@@ -10,7 +10,7 @@
         </template>
     </SectionTopMenu>
 
-    <div class="space-y-6">
+    <div class="space-y-6 flex flex-col flex-1">
         <EmptyState
             v-if="!featuresCheck.isRemoteInstanceFeatureEnabledForPlatform"
             :feature-unavailable="!featuresCheck.isRemoteInstanceFeatureEnabledForPlatform"
@@ -25,44 +25,44 @@
                 Remote Instance Provisioning is not available.
             </template>
         </EmptyState>
-        <ff-loading v-else-if="loading" message="Loading Tokens..." />
-        <ff-loading v-else-if="creatingToken" message="Creating Token..." />
-        <ff-loading v-else-if="deletingItem" message="Deleting Token..." />
-        <template v-else>
-            <ff-data-table
-                data-el="provisioning-tokens"
-                :columns="columns"
-                :rows="Array.from(tokens?.values())"
-                :show-search="true"
-                search-placeholder="Search Tokens..."
-                :show-load-more="!!nextCursor"
-                @load-more="loadMore"
-            >
-                <template #actions>
-                    <ff-button
-                        v-if="addEnabled"
-                        class="font-normal"
-                        data-action="add-provisioning-token"
-                        kind="primary"
-                        @click="showCreateTokenDialog"
-                    >
-                        <template #icon-left>
-                            <PlusSmallIcon />
-                        </template>
-                        Add Token
-                    </ff-button>
-                </template>
-                <template v-if="editEnabled || deleteEnabled" #context-menu="{row}">
-                    <ff-kebab-item :disabled="!editEnabled" label="Edit Details" @click="menuAction('edit', row.id)" />
-                    <ff-kebab-item :disabled="!deleteEnabled" kind="danger" label="Delete Token" @click="menuAction('delete', row.id)" />
-                </template>
-                <template v-if="tokens.size === 0" #table>
-                    <div class="ff-no-data ff-no-data-large">
-                        You don't have any tokens yet
-                    </div>
-                </template>
-            </ff-data-table>
-        </template>
+        <ff-loading-area v-else :loading="!!busyMessage" :message="busyMessage">
+            <template v-if="!!busyMessage" />
+            <template v-else>
+                <ff-data-table
+                    data-el="provisioning-tokens"
+                    :columns="columns"
+                    :rows="Array.from(tokens?.values())"
+                    :show-search="true"
+                    search-placeholder="Search Tokens..."
+                    :show-load-more="!!nextCursor"
+                    @load-more="loadMore"
+                >
+                    <template #actions>
+                        <ff-button
+                            v-if="addEnabled"
+                            class="font-normal"
+                            data-action="add-provisioning-token"
+                            kind="primary"
+                            @click="showCreateTokenDialog"
+                        >
+                            <template #icon-left>
+                                <PlusSmallIcon />
+                            </template>
+                            Add Token
+                        </ff-button>
+                    </template>
+                    <template v-if="editEnabled || deleteEnabled" #context-menu="{row}">
+                        <ff-kebab-item :disabled="!editEnabled" label="Edit Details" @click="menuAction('edit', row.id)" />
+                        <ff-kebab-item :disabled="!deleteEnabled" kind="danger" label="Delete Token" @click="menuAction('delete', row.id)" />
+                    </template>
+                    <template v-if="tokens.size === 0" #table>
+                        <div class="ff-no-data ff-no-data-large">
+                            You don't have any tokens yet
+                        </div>
+                    </template>
+                </ff-data-table>
+            </template>
+        </ff-loading-area>
     </div>
     <CreateProvisioningTokenDialog ref="CreateProvisioningTokenDialog" :team="team" @token-creating="tokenCreating" @token-created="tokenCreated" @token-updated="tokenUpdated" />
     <ProvisioningCredentialsDialog ref="provisioningCredentialsDialog" :team="team" />
@@ -137,6 +137,13 @@ export default {
         }
     },
     computed: {
+        // what the loader should say, or null when nothing is in progress
+        busyMessage () {
+            if (this.loading) return 'Loading Tokens'
+            if (this.creatingToken) return 'Creating Token'
+            if (this.deletingItem) return 'Deleting Token'
+            return null
+        },
         ...mapState(useContextStore, ['team']),
         ...mapState(useAccountSettingsStore, ['features', 'featuresCheck']),
         addEnabled: function () {

@@ -2,8 +2,8 @@
     <section data-section="blueprints" class="blueprints-section">
         <h2 class="mt-6 mb-5">We have a collection of pre-built flows that you can use as a starting point for your Node-RED Instance.</h2>
 
-        <transition name="fade" mode="out-in">
-            <ff-loading v-if="loading" message="Loading Blueprints..." />
+        <ff-loading-area :loading="loading" message="Loading Blueprints">
+            <template v-if="loading" />
             <div v-else class="flex flex-1 flex-col gap-7 overflow-auto" data-el="blueprints-wrapper">
                 <div class="flex flex-1 gap-16 text-left flex-wrap-reverse overflow-auto">
                     <div class="ff-blueprints flex flex-col flex-1 overflow-auto h-full">
@@ -56,7 +56,7 @@
                     </div>
                 </div>
             </div>
-        </transition>
+        </ff-loading-area>
 
         <AssetDetailDialog ref="flowRendererDialog" />
     </section>
@@ -66,14 +66,12 @@
 
 import { scrollIntoView } from '../../../../../composables/Ux.js'
 
-import FfLoading from '../../../../Loading.vue'
 import BlueprintTile from '../../../../blueprints/BlueprintTile.vue'
 import AssetDetailDialog from '../../../../dialogs/AssetDetailDialog.vue'
 
 export default {
     name: 'BlueprintsSection',
     components: {
-        FfLoading,
         AssetDetailDialog,
         BlueprintTile
     },

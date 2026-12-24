@@ -1,5 +1,5 @@
 <template>
-    <ff-page>
+    <ff-page :loading="loading" loading-message="Loading">
         <template #header>
             <ff-page-header title="Register a new Remote Instance">
                 <template #context>
@@ -28,7 +28,7 @@
                 </template>
             </ff-page-header>
         </template>
-        <ff-loading v-if="loading" />
+        <template v-if="loading" />
         <template v-else-if="invalidSession">
             <section class="flex flex-col gap-4 text-center">
                 <h1 class="text-2xl font-semibold">Invalid registration session</h1>

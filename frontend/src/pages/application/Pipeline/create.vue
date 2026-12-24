@@ -1,53 +1,54 @@
 <template>
-    <ff-loading
-        v-if="loading"
-        message="Creating Pipeline..."
-    />
-    <form
-        v-else
-        class="space-y-6"
-        data-form="pipeline-form"
-        @submit.prevent="create"
-    >
-        <SectionTopMenu
-            :hero="'Create DevOps Pipeline'"
-        />
+    <!-- shown by the area under the tabs (hand-to), the same one that then shows the list loading,
+         so creating runs into loading without the loader moving -->
+    <ff-loading-area hand-to="tab" :loading="loading" message="Creating Pipeline">
+        <template v-if="loading" />
+        <form
+            v-else
+            class="space-y-6"
+            data-form="pipeline-form"
+            @submit.prevent="create"
+        >
+            <SectionTopMenu
+                :hero="'Create DevOps Pipeline'"
+            />
 
-        <div class="px-4 space-y-6">
-            <!-- Form Description -->
-            <div class="mb-6 text-sm text-gray-500">
-                Create a DevOps Pipeline for linking Node-RED Instances together.
-            </div>
+            <div class="px-4 space-y-6">
+                <!-- Form Description -->
+                <div class="mb-6 text-sm text-gray-500">
+                    Create a DevOps Pipeline for linking Node-RED Instances together.
+                </div>
 
-            <!-- Pipeline Options -->
-            <FormRow
-                v-model="input.name"
-                type="text"
-                data-form="pipeline-name"
-            >
-                <template #default>
-                    Pipeline name
-                </template>
-            </FormRow>
-
-            <div class="flex flex-wrap gap-3 items-center">
-                <ff-button
-                    class="ff-btn--secondary"
-                    @click="$router.back()"
+                <!-- Pipeline Options -->
+                <FormRow
+                    v-model="input.name"
+                    type="text"
+                    data-form="pipeline-name"
                 >
-                    Cancel
-                </ff-button>
+                    <template #default>
+                        Pipeline name
+                    </template>
+                </FormRow>
 
-                <ff-button
-                    :disabled="!submitEnabled"
-                    :data-action="'create-pipeline'"
-                    type="submit"
-                >
-                    Create Pipeline
-                </ff-button>
+                <div class="flex flex-wrap gap-3 items-center">
+                    <ff-button
+                        class="ff-btn--secondary"
+                        @click="$router.back()"
+                    >
+                        Cancel
+                    </ff-button>
+
+                    <ff-button
+                        :disabled="!submitEnabled"
+                        :data-action="'create-pipeline'"
+                        type="submit"
+                    >
+                        Create Pipeline
+                    </ff-button>
+                </div>
             </div>
-        </div>
-    </form>
+        </form>
+    </ff-loading-area>
 </template>
 
 <script>
