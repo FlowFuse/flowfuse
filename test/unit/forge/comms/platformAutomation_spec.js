@@ -1,3 +1,6 @@
+const { AsyncLocalStorage } = require('node:async_hooks')
+
+const Sentry = require('@sentry/node')
 const should = require('should') // eslint-disable-line
 const sinon = require('sinon')
 
@@ -95,6 +98,25 @@ describe('PlatformAutomationHandler', function () {
 
     afterEach(function () {
         sinon.restore()
+    })
+
+    describe('Sentry scope isolation', function () {
+        it('sets the Sentry user inside an isolated scope', async function () {
+            const isolated = new AsyncLocalStorage()
+            sinon.stub(Sentry, 'withIsolationScope').callsFake(callback => isolated.run(true, callback))
+            const setUserIsolated = []
+            sinon.stub(Sentry, 'setUser').callsFake(() => setUserIsolated.push(isolated.getStore() === true))
+            const tool = handler.findTool('platform_list_teams')
+
+            const res = await invokeToolCall({
+                userId: app.adminUser.hashid,
+                toolName: 'platform_list_teams',
+                meta: { toolDefinition: { annotations: tool.annotations } }
+            })
+
+            res.ok.should.be.true()
+            setUserIsolated.should.eql([true])
+        })
     })
 
     describe('source context nonce injection', function () {

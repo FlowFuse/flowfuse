@@ -2,6 +2,7 @@
 //  * This module provides the handler for platform automation events
 //  */
 
+const Sentry = require('@sentry/node')
 const { default: z } = require('zod')
 
 const { getMcpSessionToken } = require('./utils/mcpSessionToken')
@@ -202,14 +203,15 @@ class PlatformAutomationHandler {
                 const token = sessionToken || (await this.app.expert.mcp.getOrCreatePlatformToken(user)).token
                 const inject = (opts) => {
                     const nonce = this.app.nonceStore.createSourceNonce({ source, toolName })
-                    return this.app.inject({
+                    // Stops the Sentry user leaking to other requests. inject() is lazy, so await it inside the scope.
+                    return Sentry.withIsolationScope(async () => await this.app.inject({
                         ...opts,
                         headers: {
                             ...opts.headers,
                             authorization: `Bearer ${token}`,
                             'x-ff-source-nonce': nonce
                         }
-                    })
+                    }))
                 }
 
                 const { formatResponse, invokeTool } = require('../ee/lib/mcp/toolLoader')
