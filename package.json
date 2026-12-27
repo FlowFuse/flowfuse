@@ -190,7 +190,7 @@
         "sinon": "^22.0.0",
         "style-loader": "^4.0.0",
         "tailwindcss": "^4.2.4",
-        "ts-loader": "^9.5.7",
+        "ts-loader": "^10.0.0",
         "typescript": "^5.9.3",
         "vitest": "^4.1.12",
         "vue-eslint-parser": "^10.4.1",
