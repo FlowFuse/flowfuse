@@ -41,7 +41,7 @@ function mountDialog (props = {}) {
         global: {
             plugins: [router],
             stubs: {
-                'ff-loading': { template: '<div data-el="loading" />' },
+                'ff-loading-area': { props: ['loading'], template: '<div><div v-if="loading" data-el="loading" /><slot /></div>' },
                 'ff-text-input': {
                     props: ['modelValue', 'disabled'],
                     emits: ['update:modelValue'],

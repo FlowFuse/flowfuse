@@ -18,7 +18,8 @@
         </div>
         <div class="flex-1 flex flex-col sm:flex-row overflow-auto" data-el="instance-settings">
             <SectionSideMenu :options="navigation" />
-            <div class="grow flex-1 flex flex-col overflow-auto">
+            <!-- the form pane: changing the side menu loads here and the menu stays (see LoadingArea.vue) -->
+            <ff-loading-area follow-route class="grow overflow-auto">
                 <router-view v-slot="{ Component }">
                     <component
                         :is="Component"
@@ -32,7 +33,7 @@
                         @save-button-state="onSaveButtonStateChange"
                     />
                 </router-view>
-            </div>
+            </ff-loading-area>
         </div>
     </div>
 </template>

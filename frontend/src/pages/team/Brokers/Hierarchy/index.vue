@@ -3,15 +3,16 @@
     <div class="ff-broker-hierarchy">
         <TopicHierarchy
             :broker-state="brokerState"
-            :loading="loading"
+            :loading="loading && !refreshing"
+            :refreshing="refreshing"
             :topics="topics"
             :selected-segment="selectedSegment"
             @segment-selected="segmentSelected"
-            @refresh-hierarchy="getTopics"
+            @refresh-hierarchy="refresh"
         />
 
         <TopicInspector
-            v-if="!loading && topics.length > 0"
+            v-if="!(loading && !refreshing) && topics.length > 0"
             :broker-state="brokerState"
             :topics="topics"
             :segment="selectedSegment"
@@ -51,6 +52,9 @@ export default {
     data () {
         return {
             loading: false,
+            // a reload asked for with the refresh button: the topics stay on screen and the
+            // button shows the progress, the loader is for the first load only
+            refreshing: false,
             topics: [],
             selectedSegment: null
         }
@@ -67,6 +71,11 @@ export default {
         await this.getTopics()
     },
     methods: {
+        async refresh () {
+            this.refreshing = true
+            await this.getTopics()
+            this.refreshing = false
+        },
         async getTopics () {
             this.loading = true
             try {

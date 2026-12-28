@@ -1,30 +1,32 @@
 <template>
-    <div>
-        <ff-loading v-if="loading" message="Loading Invitations..." />
-        <form v-else class="space-y-6">
-            <div class="text-right" />
-            <ff-data-table data-el="invites-table" :columns="inviteColumns" :rows="invitations">
-                <template #row-actions="{row}">
-                    <ff-button
-                        v-if="!!settings.email"
-                        v-ff-tooltip:left="'Resend Email Invitation'"
-                        kind="tertiary"
-                        class="ff-btn-xs ff-btn--tertiary"
-                        data-action="remove-invite"
-                        @click="resendInvite(row)"
-                    >
-                        <template #icon>
-                            <ArrowPathIcon />
-                        </template>
-                    </ff-button>
-                    <ff-button kind="tertiary" class="ff-btn-xs ff-btn--tertiary-danger" data-action="remove-invite" @click="removeInvite(row)">
-                        <template #icon>
-                            <TrashIcon />
-                        </template>
-                    </ff-button>
-                </template>
-            </ff-data-table>
-        </form>
+    <div class="flex flex-col flex-1">
+        <ff-loading-area :loading="firstLoad" :reloading="reloading" message="Loading Invitations">
+            <template v-if="firstLoad" />
+            <form v-else class="space-y-6">
+                <div class="text-right" />
+                <ff-data-table data-el="invites-table" :columns="inviteColumns" :rows="invitations">
+                    <template #row-actions="{row}">
+                        <ff-button
+                            v-if="!!settings.email"
+                            v-ff-tooltip:left="'Resend Email Invitation'"
+                            kind="tertiary"
+                            class="ff-btn-xs ff-btn--tertiary"
+                            data-action="remove-invite"
+                            @click="resendInvite(row)"
+                        >
+                            <template #icon>
+                                <ArrowPathIcon />
+                            </template>
+                        </ff-button>
+                        <ff-button kind="tertiary" class="ff-btn-xs ff-btn--tertiary-danger" data-action="remove-invite" @click="removeInvite(row)">
+                            <template #icon>
+                                <TrashIcon />
+                            </template>
+                        </ff-button>
+                    </template>
+                </ff-data-table>
+            </form>
+        </ff-loading-area>
     </div>
 </template>
 
@@ -43,12 +45,14 @@ import Alerts from '../../../services/alerts.js'
 import Dialog from '../../../services/dialog.js'
 
 import { escapeHtml } from '@/composables/strings/String.js'
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
 
 export default {
     name: 'MemberInviteTable',
     components: { TrashIcon, ArrowPathIcon },
+    mixins: [firstLoadMixin],
     props: {
         inviteCount: {
             type: Number,

@@ -10,6 +10,7 @@ import { useDataFarmHostedInstancesStore } from '@/stores/data-farm-hosted-insta
 import { useDataFarmSchemasStore } from '@/stores/data-farm-schemas'
 import { useDataFarmTeamsStore } from '@/stores/data-farm-teams'
 import { useProductTablesStore } from '@/stores/product-tables.js'
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 import { useUxStore } from '@/stores/ux.js'
 import SUBSCRIBER_REGISTRY from '@/subscribers/subscriber.registry'
 
@@ -62,22 +63,36 @@ export const useAccountStore = defineStore('account', {
     },
     actions: {
         async setTeam (team) {
+            const currentTeam = useContextStore().team
+            this.pendingTeamChange = true
+            // moving from one team to another reloads the whole app area
+            const nextTeam = typeof team === 'string' ? team : team?.slug
+            const switching = !!currentTeam && !!nextTeam && currentTeam.slug !== nextTeam
+            if (switching) {
+                useUxLoadingStore().setAppLoader(true, 'Switching team')
+            }
+            try {
+                await this.changeTeam(team, currentTeam)
+            } finally {
+                this.pendingTeamChange = false
+                if (switching) {
+                    useUxLoadingStore().clearAppLoader()
+                }
+            }
+        },
+        async changeTeam (team, currentTeam) {
             const context = useContextStore()
             const teams = useDataFarmTeamsStore()
-            const currentTeam = context.team
-            this.pendingTeamChange = true
             if (typeof team === 'string') {
                 if (!currentTeam || currentTeam.slug !== team) {
                     team = await teams.fetchTeam({ slug: team })
                 } else {
                     product.setTeam(currentTeam)
                     ensureTeamChannelConnected(currentTeam)
-                    this.pendingTeamChange = false
                     return
                 }
             } else {
                 if (!currentTeam && !team) {
-                    this.pendingTeamChange = false
                     return
                 }
                 if (currentTeam?.id === team?.id) {
@@ -92,7 +107,6 @@ export const useAccountStore = defineStore('account', {
                         await context.refreshTeamMembership()
                     }
                     ensureTeamChannelConnected(team || currentTeam)
-                    this.pendingTeamChange = false
                     return
                 }
             }
@@ -107,7 +121,6 @@ export const useAccountStore = defineStore('account', {
                 context.setTeamMembership(null)
                 disconnectTeamSubscribers()
             }
-            this.pendingTeamChange = false
         },
         async getTeamBlueprints (teamId) {
             const response = await flowBlueprintsApi.getFlowBlueprintsForTeam(teamId)

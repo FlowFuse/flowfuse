@@ -40,6 +40,7 @@ vi.mock('@/stores/context.js', () => ({ useContextStore: () => mocks.contextStor
 vi.mock('@/stores/account-settings.js', () => ({ useAccountSettingsStore: () => mocks.settingsStore }))
 vi.mock('@/stores/product-expert.js', () => ({ useProductExpertStore: () => mocks.expertStore }))
 vi.mock('@/stores/ux-drawers.js', () => ({ useUxDrawersStore: () => mocks.drawersStore }))
+vi.mock('@/stores/ux-loading.js', () => ({ useUxLoadingStore: () => ({ setPageLoader: () => {} }) }))
 vi.mock('@/api/team.js', () => ({ default: mocks.teamAPI }))
 
 vi.mock('@/components/expert/Expert.vue', () => ({

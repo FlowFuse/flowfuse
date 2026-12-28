@@ -1,6 +1,5 @@
 <template>
-    <ff-loading v-if="updating" message="Updating Instance..." />
-    <template v-else>
+    <ff-loading-area :loading="updating" message="Updating Instance">
         <FeatureUnavailableToTeam v-if="!protectedFeatureAvailable" />
         <FormHeading>Protect Instance</FormHeading>
         <FormRow>
@@ -19,7 +18,7 @@
         <template v-else>
             <ff-button :disabled="!isOwner" kind="secondary" data-nav="disable-protect" @click="disableProtected()">Disable Protected Mode</ff-button>
         </template>
-    </template>
+    </ff-loading-area>
 </template>
 
 <script>

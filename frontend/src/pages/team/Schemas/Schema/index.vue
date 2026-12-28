@@ -121,7 +121,7 @@ watch([schemaHydrated, () => schema.value?.id, () => !!draft.value, () => latest
 }, { immediate: true })
 const routeSchemaHydrated = computed(() => schemaHydrated.value && schema.value?.id === route.params.schemaId)
 watch(routeSchemaHydrated, (hydrated) => {
-    uxLoading.setPageLoader(!hydrated, 'Loading Schema...')
+    uxLoading.setPageLoader(!hydrated, 'Loading Schema')
     if (hydrated && draft.value && route.redirectedFrom?.name === 'team-schema') router.replace({ name: 'team-schema-draft' })
 }, { immediate: true })
 onBeforeUnmount(() => {
@@ -312,6 +312,8 @@ async function publish (payload: { version: string, notes: string }, dialogCance
     if (publishing.value) return
     publishing.value = true
     dialogStore.updateDialogPayload({ publishing: true })
+    // the dialog swaps its form for a loader while the publish runs; closing the dialog clears it
+    dialogStore.setLoading(true, 'Publishing version')
     const unsaved = hasUnsavedChanges.value ? { schema: parsedSchema.value!, notes: draft.value?.notes ?? '' } : null
     try {
         if (unsaved) await schemasStore.saveDraft(unsaved)
@@ -323,7 +325,10 @@ async function publish (payload: { version: string, notes: string }, dialogCance
         const code = err.response?.data?.code
         if (!dialogCancelled()) {
             // a version to correct stays in the dialog, anything else closes it
-            if (draft.value && VERSION_ERRORS.includes(code)) return dialogStore.updateDialogPayload({ ...publishDialogVersions(), error: err.response?.data?.error || 'Failed to publish the draft.' })
+            if (draft.value && VERSION_ERRORS.includes(code)) {
+                dialogStore.setLoading(false)
+                return dialogStore.updateDialogPayload({ ...publishDialogVersions(), error: err.response?.data?.error || 'Failed to publish the draft.' })
+            }
             Dialog.close()
         }
         if (schema.value && unsaved && DRAFT_GONE.includes(code)) return offerNewDraft(unsaved)

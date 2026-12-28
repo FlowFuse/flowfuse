@@ -1,13 +1,14 @@
 <template>
-    <div class="w-full max-w-4xl" data-el="change-project">
-        <ff-loading v-if="saving" message="Updating Instance..." />
-        <InstanceForm
-            v-else :instance="instanceDetails || instance"
-            :team="team"
-            :billing-enabled="!!features.billing"
-            :flow-blueprints-enabled="false"
-            @on-submit="changeInstanceDefinition"
-        />
+    <div class="w-full max-w-4xl flex flex-col flex-1" data-el="change-project">
+        <ff-loading-area :loading="saving" message="Updating Instance">
+            <InstanceForm
+                :instance="instanceDetails || instance"
+                :team="team"
+                :billing-enabled="!!features.billing"
+                :flow-blueprints-enabled="false"
+                @on-submit="changeInstanceDefinition"
+            />
+        </ff-loading-area>
     </div>
 </template>
 

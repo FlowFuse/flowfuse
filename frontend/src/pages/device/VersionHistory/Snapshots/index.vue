@@ -39,8 +39,9 @@
                 </template>
             </EmptyState>
         </div>
-        <div v-else class="space-y-6 flex-1 flex flex-col overflow-auto">
-            <ff-loading v-if="loading" message="Loading Snapshots..." />
+        <!-- the loader, its timing and the hiding of the content come from the loading area (components/loader/LoadingArea.vue) -->
+        <ff-loading-area v-else class="overflow-auto" :loading="firstLoad" :reloading="reloading" message="Loading Snapshots">
+            <template v-if="firstLoad" />
             <template v-else-if="features.deviceEditor && snapshots.length > 0">
                 <ff-data-table
                     data-el="snapshots"
@@ -61,7 +62,7 @@
                     </template>
                 </ff-data-table>
             </template>
-            <template v-else-if="!loading">
+            <template v-else-if="!firstLoad">
                 <EmptyState :feature-unavailable="!features.deviceEditor" :feature-unavailable-message="'This requires Developer Mode on Devices, which is a FlowFuse Enterprise Feature'">
                     <template #img>
                         <img src="../../../../images/empty-states/instance-snapshots.png">
@@ -99,7 +100,7 @@
                     </template>
                 </EmptyState>
             </template>
-        </div>
+        </ff-loading-area>
     </div>
 </template>
 
@@ -122,6 +123,7 @@ import DaysSince from '../../../application/Snapshots/components/cells/DaysSince
 import SnapshotName from '../../../application/Snapshots/components/cells/SnapshotName.vue'
 import SnapshotSource from '../../../application/Snapshots/components/cells/SnapshotSource.vue'
 
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
 
@@ -136,6 +138,7 @@ export default {
         PlusSmallIcon,
         ArrowUpTrayIcon
     },
+    mixins: [firstLoadMixin],
     inheritAttrs: false,
     props: {
         device: {

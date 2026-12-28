@@ -1,5 +1,6 @@
 <template>
-    <ff-page>
+    <!-- the loader is for the first load: "Load more" adds rows to a table that stays on screen -->
+    <ff-page :loading="loading && !templates.length" loading-message="Loading Templates">
         <template #header>
             <ff-page-header title="Templates">
                 <template #tools>
@@ -12,12 +13,7 @@
                 </template>
             </ff-page-header>
         </template>
-        <div v-if="loading" class="space-y-6">
-            <ff-loading message="Loading Templates..." />
-        </div>
-        <ff-loading v-if="loading" message="Loading Templates..." />
         <ff-data-table
-            v-if="!loading"
             :columns="columns"
             data-el="templates"
             :rows="templates"
@@ -34,6 +30,7 @@
         </ff-data-table>
         <div v-if="nextCursor">
             <a v-if="!loading" class="forge-button-inline" @click.stop="loadItems">Load more...</a>
+            <div v-else class="text-gray-500">Loading...</div>
         </div>
     </ff-page>
 </template>

@@ -1,10 +1,8 @@
 <template>
-    <ff-loading v-if="loading.deleting" message="Deleting Instance..." />
-    <main v-else-if="!instance?.id">
-        <ff-loading message="Loading Instance..." />
-    </main>
-    <ff-page v-else>
-        <template #header>
+    <!-- the page layout is there from the start so it can show the page loader while the instance
+         is fetched or deleted (see pageLoaderMessage); the header and content wait for the instance -->
+    <ff-page>
+        <template v-if="instance?.id" #header>
             <ff-page-header :title="instance.name" :tabs="navigation">
                 <template #breadcrumbs>
                     <ff-nav-breadcrumb :to="{name: 'team-hosted-instances', params: {team_slug: team.slug}}">Instances</ff-nav-breadcrumb>
@@ -55,31 +53,33 @@
                 </template>
             </ff-page-header>
         </template>
-        <ConfirmInstanceDeleteDialog ref="confirmInstanceDeleteDialog" :instance="instance" @confirm="onInstanceDelete" />
-        <Teleport v-if="mounted" to="#platform-banner">
-            <div v-if="isVisitingAdmin" class="ff-banner" data-el="banner-project-as-admin">You are viewing this instance as an Administrator</div>
-            <SubscriptionExpiredBanner :team="team" />
-            <TeamTrialBanner v-if="team.billing?.trial" :team="team" />
-            <TeamBanner :team="team" />
-        </Teleport>
-        <div class="flex flex-col flex-1 overflow-auto">
-            <router-view
-                :instance="instance"
-                :is-visiting-admin="isVisitingAdmin"
-                @instance-updated="loadInstance"
-                @instance-confirm-delete="showConfirmDeleteDialog"
-                @instance-confirm-suspend="showConfirmSuspendDialog"
-            />
-        </div>
+        <template v-if="instance?.id">
+            <ConfirmInstanceDeleteDialog ref="confirmInstanceDeleteDialog" :instance="instance" @confirm="onInstanceDelete" />
+            <Teleport v-if="mounted" to="#platform-banner">
+                <div v-if="isVisitingAdmin" class="ff-banner" data-el="banner-project-as-admin">You are viewing this instance as an Administrator</div>
+                <SubscriptionExpiredBanner :team="team" />
+                <TeamTrialBanner v-if="team.billing?.trial" :team="team" />
+                <TeamBanner :team="team" />
+            </Teleport>
+            <div class="flex flex-col flex-1 overflow-auto">
+                <router-view
+                    :instance="instance"
+                    :is-visiting-admin="isVisitingAdmin"
+                    @instance-updated="loadInstance"
+                    @instance-confirm-delete="showConfirmDeleteDialog"
+                    @instance-confirm-suspend="showConfirmSuspendDialog"
+                />
+            </div>
 
-        <InstanceStatusPolling v-if="!statusChannelLive" :instance="instance" @instance-updated="instanceUpdated" />
+            <InstanceStatusPolling v-if="!statusChannelLive" :instance="instance" @instance-updated="instanceUpdated" />
+        </template>
     </ff-page>
 </template>
 
 <script>
 import { ChevronLeftIcon } from '@heroicons/vue/20/solid'
 import { LockClosedIcon } from '@heroicons/vue/24/outline'
-import { mapState } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 
 import InstanceStatusPolling from '../../components/InstanceStatusPolling.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
@@ -98,6 +98,7 @@ import InstanceStatusBadge from './components/InstanceStatusBadge.vue'
 
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
 export default {
     name: 'InstancePage',
@@ -160,6 +161,13 @@ export default {
                 { label: 'Settings', to: { name: 'instance-settings', params: { id: this.instance.id } }, tag: 'instance-settings' }
             ]
         },
+        // what the page loader should say, or null when the page is ready. No id yet means the
+        // instance is still being fetched; deleting covers the page until the delete has answered
+        pageLoaderMessage () {
+            if (this.loading.deleting) return 'Deleting Instance'
+            if (!this.instance?.id) return 'Loading Instance'
+            return null
+        },
         isLoading: function () {
             return this.loading.deleting || this.loading.suspend
         },
@@ -180,8 +188,23 @@ export default {
             return null
         }
     },
+    watch: {
+        pageLoaderMessage: {
+            handler (message) {
+                this.setPageLoader(!!message, message)
+            },
+            immediate: true
+        }
+    },
     mounted () {
         this.mounted = true
+    },
+    beforeUnmount () {
+        // the flag is shared by every page, so a page leaving mid-load must not leave it on
+        this.setPageLoader(false)
+    },
+    methods: {
+        ...mapActions(useUxLoadingStore, ['setPageLoader'])
     }
 }
 </script>

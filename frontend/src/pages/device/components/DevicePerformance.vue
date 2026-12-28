@@ -22,9 +22,9 @@
                 </template>
             </empty-state>
         </template>
-        <template v-else>
-            <ff-loading v-if="loading" />
-            <section v-else class="mt-4 flex flex-col gap-4 flex-1">
+        <!-- the loader, its timing and the hiding of the content come from the loading area (components/loader/LoadingArea.vue) -->
+        <ff-loading-area v-else :loading="loading" message="Loading Performance">
+            <section v-if="!loading" class="mt-4 flex flex-col gap-4 flex-1">
                 <section class="ff-chart-section flex-1">
                     <information-well>
                         <SectionTopMenu>
@@ -53,7 +53,7 @@
                     </information-well>
                 </section>
             </section>
-        </template>
+        </ff-loading-area>
     </div>
 </template>
 
@@ -64,7 +64,6 @@ import SemVer from 'semver'
 
 import deviceApi from '../../../api/devices.js'
 import EmptyState from '../../../components/EmptyState.vue'
-import FfLoading from '../../../components/Loading.vue'
 import SectionTopMenu from '../../../components/SectionTopMenu.vue'
 import FeatureUnavailable from '../../../components/banners/FeatureUnavailable.vue'
 import FeatureUnavailableToTeam from '../../../components/banners/FeatureUnavailableToTeam.vue'
@@ -86,7 +85,6 @@ export default {
         InformationWell,
         CpuChart,
         MemoryChart,
-        FfLoading,
         EmptyState,
         SectionTopMenu,
         CpuChipIcon,

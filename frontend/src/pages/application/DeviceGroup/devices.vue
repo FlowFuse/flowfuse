@@ -1,97 +1,97 @@
 <template>
-    <main v-if="!deviceGroup?.id">
-        <ff-loading message="Loading Device Group..." />
-    </main>
-    <div v-else class="w-full" data-el="device-group-devices">
-        <div class="mb-3">
-            <SectionTopMenu hero="Device Group Membership" info="">
-                <template #tools>
-                    <div v-if="!editMode && !hasChanges" class="flex flex-wrap justify-end items-end gap-x-2 gap-y-2 mt-0 mb-1">
+    <ff-loading-area :loading="!deviceGroup?.id" message="Loading Device Group">
+        <template v-if="!deviceGroup?.id" />
+        <div v-else class="w-full" data-el="device-group-devices">
+            <div class="mb-3">
+                <SectionTopMenu hero="Device Group Membership" info="">
+                    <template #tools>
+                        <div v-if="!editMode && !hasChanges" class="flex flex-wrap justify-end items-end gap-x-2 gap-y-2 mt-0 mb-1">
+                            <ff-button
+                                :disabled="!hasPermission('application:device-group:update', {application})"
+                                data-action="edit-device-group"
+                                kind="primary" size="small" class="w-24 whitespace-nowrap" @click="editMode = true"
+                            >
+                                Edit
+                            </ff-button>
+                        </div>
+                        <div v-else class="flex flex-wrap justify-end items-end gap-x-2 gap-y-2 mt-0 mb-1">
+                            <ff-button kind="secondary" size="small" class="w-24 whitespace-nowrap" @click="cancelChanges">Cancel</ff-button>
+                            <ff-button kind="primary" size="small" :disabled="!hasChanges" class="w-24 whitespace-nowrap" @click="saveChanges">Save Changes</ff-button>
+                        </div>
+                    </template>
+                </SectionTopMenu>
+            </div>
+
+            <div class="flex flex-col sm:flex-row">
+                <div v-if="editMode" class="w-full sm:w-1/2 order-3 sm:order-1">
+                    <div class="flex justify-between items-center mb-1">
+                        <h3 class="text-gray-800 block text-sm font-medium mb-1 min-w-0 truncate">Available remote instances</h3>
                         <ff-button
-                            :disabled="!hasPermission('application:device-group:update', {application})"
-                            data-action="edit-device-group"
-                            kind="primary" size="small" class="w-24 whitespace-nowrap" @click="editMode = true"
+                            size="small" class="w-28 whitespace-nowrap mb-1"
+                            :disabled="!selectedAvailableDevices.length || !hasPermission('application:device-group:create', {application})"
+                            @click="addDevicesToGroup()"
                         >
-                            Edit
+                            Add Devices
                         </ff-button>
                     </div>
-                    <div v-else class="flex flex-wrap justify-end items-end gap-x-2 gap-y-2 mt-0 mb-1">
-                        <ff-button kind="secondary" size="small" class="w-24 whitespace-nowrap" @click="cancelChanges">Cancel</ff-button>
-                        <ff-button kind="primary" size="small" :disabled="!hasChanges" class="w-24 whitespace-nowrap" @click="saveChanges">Save Changes</ff-button>
-                    </div>
-                </template>
-            </SectionTopMenu>
-        </div>
-
-        <div class="flex flex-col sm:flex-row">
-            <div v-if="editMode" class="w-full sm:w-1/2 order-3 sm:order-1">
-                <div class="flex justify-between items-center mb-1">
-                    <h3 class="text-gray-800 block text-sm font-medium mb-1 min-w-0 truncate">Available remote instances</h3>
-                    <ff-button
-                        size="small" class="w-28 whitespace-nowrap mb-1"
-                        :disabled="!selectedAvailableDevices.length || !hasPermission('application:device-group:create', {application})"
-                        @click="addDevicesToGroup()"
+                    <ff-data-table
+                        :columns="tableColsRW"
+                        :show-search="true"
+                        search-placeholder="Search..."
+                        no-data-message="No Devices available"
+                        @update:search="updateAvailableDeviceListDebounced"
+                        @update:sort="updateAvailableDevicesSort"
                     >
-                        Add Devices
-                    </ff-button>
+                        <template #rows>
+                            <ff-data-table-row v-for="device in availableDevices" :key="device">
+                                <ff-data-table-cell>
+                                    <ff-checkbox v-model="device.selected" />
+                                </ff-data-table-cell>
+                                <ff-data-table-cell>
+                                    <router-link :to="{name: 'device-overview', params: {id: device.id}}">{{ device.name }}</router-link>
+                                </ff-data-table-cell>
+                                <ff-data-table-cell>{{ device.type }}</ff-data-table-cell>
+                            </ff-data-table-row>
+                        </template>
+                    </ff-data-table>
                 </div>
-                <ff-data-table
-                    :columns="tableColsRW"
-                    :show-search="true"
-                    search-placeholder="Search..."
-                    no-data-message="No Devices available"
-                    @update:search="updateAvailableDeviceListDebounced"
-                    @update:sort="updateAvailableDevicesSort"
-                >
-                    <template #rows>
-                        <ff-data-table-row v-for="device in availableDevices" :key="device">
-                            <ff-data-table-cell>
-                                <ff-checkbox v-model="device.selected" />
-                            </ff-data-table-cell>
-                            <ff-data-table-cell>
-                                <router-link :to="{name: 'device-overview', params: {id: device.id}}">{{ device.name }}</router-link>
-                            </ff-data-table-cell>
-                            <ff-data-table-cell>{{ device.type }}</ff-data-table-cell>
-                        </ff-data-table-row>
-                    </template>
-                </ff-data-table>
-            </div>
-            <div v-if="editMode" class="w-1 border-l border-gray-300 pl-4 ml-4 hidden sm:block order-2" />
-            <div v-if="editMode" class="w-full border-t border-gray-300 pb-4 mt-4 sm:hidden order-2" />
-            <div :class="editMode ? 'w-full sm:w-1/2 order-1 sm:order-3' : 'w-full'">
-                <div v-if="editMode" class="flex justify-between items-center mb-1">
-                    <!-- <h2 class="text-xl font-bold min-w-0 truncate">{{ deviceGroup.name }}</h2> -->
-                    <h3 class="text-gray-800 block text-sm font-medium mb-1 min-w-0 truncate">Group Members</h3>
-                    <ff-button size="small" class="w-28 whitespace-nowrap mb-1" :disabled="!selectedMemberDevices.length" @click="removeDevicesFromGroup()">Remove Devices</ff-button>
-                </div>
+                <div v-if="editMode" class="w-1 border-l border-gray-300 pl-4 ml-4 hidden sm:block order-2" />
+                <div v-if="editMode" class="w-full border-t border-gray-300 pb-4 mt-4 sm:hidden order-2" />
+                <div :class="editMode ? 'w-full sm:w-1/2 order-1 sm:order-3' : 'w-full'">
+                    <div v-if="editMode" class="flex justify-between items-center mb-1">
+                        <!-- <h2 class="text-xl font-bold min-w-0 truncate">{{ deviceGroup.name }}</h2> -->
+                        <h3 class="text-gray-800 block text-sm font-medium mb-1 min-w-0 truncate">Group Members</h3>
+                        <ff-button size="small" class="w-28 whitespace-nowrap mb-1" :disabled="!selectedMemberDevices.length" @click="removeDevicesFromGroup()">Remove Devices</ff-button>
+                    </div>
 
-                <ff-data-table
-                    :columns="editMode ? tableColsRW : tableColsRO"
-                    :show-search="true"
-                    search-placeholder="Search..."
-                    :no-data-message="localMemberDevices?.length ? 'No Devices found, try another search term' : 'No Devices assigned to this group'"
-                    data-el="device-group-members"
-                    @update:search="updateMemberDevicesListDebounced"
-                    @update:sort="updateMemberDevicesSort"
-                >
-                    <template #rows>
-                        <ff-data-table-row v-for="device in memberDevices" :key="device">
-                            <ff-data-table-cell v-if="editMode">
-                                <ff-checkbox v-model="device.selected" class="inline" />
-                            </ff-data-table-cell>
-                            <ff-data-table-cell class="w-1/3">
-                                <router-link :to="{name: 'device-overview', params: {id: device.id}}">{{ device.name }}</router-link>
-                            </ff-data-table-cell>
-                            <ff-data-table-cell class="w-1/3">{{ device.name }}</ff-data-table-cell>
-                            <ff-data-table-cell v-if="!editMode" class="w-1/3">
-                                <ActiveSnapshotCell :activeSnapshot="getDeviceActiveSnapshot(device)" :targetSnapshot="targetSnapshot" />
-                            </ff-data-table-cell>
-                        </ff-data-table-row>
-                    </template>
-                </ff-data-table>
+                    <ff-data-table
+                        :columns="editMode ? tableColsRW : tableColsRO"
+                        :show-search="true"
+                        search-placeholder="Search..."
+                        :no-data-message="localMemberDevices?.length ? 'No Devices found, try another search term' : 'No Devices assigned to this group'"
+                        data-el="device-group-members"
+                        @update:search="updateMemberDevicesListDebounced"
+                        @update:sort="updateMemberDevicesSort"
+                    >
+                        <template #rows>
+                            <ff-data-table-row v-for="device in memberDevices" :key="device">
+                                <ff-data-table-cell v-if="editMode">
+                                    <ff-checkbox v-model="device.selected" class="inline" />
+                                </ff-data-table-cell>
+                                <ff-data-table-cell class="w-1/3">
+                                    <router-link :to="{name: 'device-overview', params: {id: device.id}}">{{ device.name }}</router-link>
+                                </ff-data-table-cell>
+                                <ff-data-table-cell class="w-1/3">{{ device.name }}</ff-data-table-cell>
+                                <ff-data-table-cell v-if="!editMode" class="w-1/3">
+                                    <ActiveSnapshotCell :activeSnapshot="getDeviceActiveSnapshot(device)" :targetSnapshot="targetSnapshot" />
+                                </ff-data-table-cell>
+                            </ff-data-table-row>
+                        </template>
+                    </ff-data-table>
+                </div>
             </div>
         </div>
-    </div>
+    </ff-loading-area>
 </template>
 
 <script>

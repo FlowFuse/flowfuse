@@ -1,5 +1,5 @@
 <template>
-    <ff-page>
+    <ff-page :loading="loading || redirecting" :loading-message="redirecting ? 'Redirecting to Stripe' : 'Creating Team'">
         <template #header>
             <ff-page-header title="Create New Team">
                 <template #context>
@@ -7,8 +7,7 @@
                 </template>
             </ff-page-header>
         </template>
-        <ff-loading v-if="redirecting" message="Redirecting to Stripe..." />
-        <ff-loading v-else-if="loading" message="Creating Team..." />
+        <template v-if="loading || redirecting" />
         <div v-else :class="presetTeamType ? 'flex flex-col gap-4 sm:gap-0' : 'flex flex-col space-y-6 mb-5'">
             <div v-if="presetTeamType" class="w-full">
                 <team-type-tile class="m-auto" :team-type="presetTeamType" :enableCTA="false" :billing-interval="$route.query.interval" />

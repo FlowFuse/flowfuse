@@ -34,8 +34,8 @@
                 </div>
             </div>
 
-            <transition name="fade" mode="out-in">
-                <Loading v-if="loading" size="small" />
+            <ff-loading-area :loading="loading" message="Loading Instance Types">
+                <template v-if="loading" />
 
                 <div v-else class="flex flex-col gap-4">
                     <div class="instance-types ff-input-wrapper flex flex-wrap items-stretch" data-group="instance-types">
@@ -110,7 +110,7 @@
                         </template>
                     </div>
                 </div>
-            </transition>
+            </ff-loading-area>
             <!-- Billing details -->
             <div v-if="features.billing" class="my-5 text-left">
                 <InstanceChargesTable
@@ -143,7 +143,6 @@ import FfListbox from '../../../../ui-components/components/form/ListBox.vue'
 import FfTextInput from '../../../../ui-components/components/form/TextInput.vue'
 import { debounce } from '../../../../utils/eventHandling.js'
 import NameGenerator from '../../../../utils/name-generator/index.js'
-import Loading from '../../../Loading.vue'
 import FeatureUnavailableToTeam from '../../../banners/FeatureUnavailableToTeam.vue'
 
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
@@ -156,7 +155,6 @@ export default {
         FeatureUnavailableToTeam,
         ArrowPathIcon,
         CheckCircleIcon,
-        Loading,
         InstanceCreditBanner,
         FfListbox,
         FfTextInput

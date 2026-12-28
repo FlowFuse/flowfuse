@@ -213,6 +213,7 @@ import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
 import { useDataFarmHostedInstancesStore } from '@/stores/data-farm-hosted-instances'
 import { useLiveStatusStore } from '@/stores/live-status'
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 import PopoverItem from '@/ui-components/components/PopoverItem.vue'
 
 export default {
@@ -238,6 +239,8 @@ export default {
     data () {
         return {
             loading: true,
+            // the first fetch loads the page, later ones (search, sort, paging) only reload the table
+            firstLoad: true,
             abortController: null,
             page: 1,
             pageSize: 25,
@@ -322,11 +325,27 @@ export default {
             if (this.selectedStatusGroups.length === 0) return null
             return this.selectedStatusGroups.flatMap(group => this.statesMap[group] || [])
         },
+        // Only the first fetch is a page load, shown by the page layout (layouts/Page.vue). Searching,
+        // sorting and paging keep the page in place and use the table's own skeleton rows
+        pageLoading () {
+            return this.loading && this.firstLoad
+        },
         hasFilter () {
             return this.searchTerm !== null || this.selectedStatusGroups.length > 0
         }
     },
     watch: {
+        loading (loading) {
+            if (!loading) {
+                this.firstLoad = false
+            }
+        },
+        pageLoading: {
+            handler (pageLoading) {
+                this.setPageLoader(pageLoading, 'Loading Instances')
+            },
+            immediate: true
+        },
         team: 'fullReload',
         liveInstanceMetadata: { handler: 'applyLiveStatus', deep: true }
     },
@@ -342,9 +361,12 @@ export default {
         this.fullReload()
     },
     beforeUnmount () {
+        // the flag is shared by every page, so a page leaving mid-load must not leave it on
+        this.setPageLoader(false)
         this.abortController?.abort()
     },
     methods: {
+        ...mapActions(useUxLoadingStore, ['setPageLoader']),
         ...mapActions(useDataFarmHostedInstancesStore, [
             'fetchTeamInstancesPage',
             'applyLiveStatus',

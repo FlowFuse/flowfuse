@@ -20,7 +20,6 @@ async function submitTeam (error) {
             stubs: {
                 'ff-page': { template: '<div><slot /></div>' },
                 'ff-page-header': true,
-                'ff-loading': true,
                 'ff-tile-selection': true,
                 'ff-tile-selection-option': true,
                 'ff-toggle-switch': true,

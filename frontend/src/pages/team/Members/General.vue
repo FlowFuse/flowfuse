@@ -1,42 +1,44 @@
 <template>
     <FeatureUnavailableToTeam v-if="teamUserLimitReached" fullMessage="You have reached the user limit for this team." class="mt-0" />
-    <ff-loading v-if="loading" message="Loading Team..." />
-    <form v-else>
-        <div class="text-right" />
-        <ff-data-table
-            data-el="members-table"
-            :columns="columns"
-            :rows="users"
-            :show-search="true" search-placeholder="Search Team Members..."
-            :search-fields="['name', 'username', 'role']"
-            :collapsible-row="collapsibleRow"
-        >
-            <template v-if="hasPermission('team:user:invite')" #actions>
-                <ff-button data-action="member-invite-button" :disabled="teamUserLimitReached" kind="primary" @click="inviteMember">
-                    <template #icon-left><UserPlusIcon class="w-4" /></template>
-                    Invite Members
-                </ff-button>
-            </template>
-            <template v-if="canEditUser" #context-menu="{row}">
-                <ff-kebab-item
-                    v-if="((hasPermission('team:user:change-role') && !requiresBilling) || isAdminUser) && !ssoManaged({row})"
-                    data-action="member-change-role"
-                    label="Change Role" @click="changeRoleDialog(row)"
-                />
-                <ff-kebab-item
-                    v-if="(hasPermission('team:user:remove') || isAdminUser) && !ssoManaged({row})"
-                    data-action="member-remove-from-team"
-                    label="Remove From Team"
-                    kind="danger"
-                    @click="removeUserDialog(row)"
-                />
-                <ff-kebab-item
-                    v-if="ssoManaged({row})"
-                    label="User role is SSO Managed"
-                />
-            </template>
-        </ff-data-table>
-    </form>
+    <ff-loading-area :loading="firstLoad" :reloading="reloading" message="Loading Members">
+        <template v-if="firstLoad" />
+        <form v-else>
+            <div class="text-right" />
+            <ff-data-table
+                data-el="members-table"
+                :columns="columns"
+                :rows="users"
+                :show-search="true" search-placeholder="Search Team Members..."
+                :search-fields="['name', 'username', 'role']"
+                :collapsible-row="collapsibleRow"
+            >
+                <template v-if="hasPermission('team:user:invite')" #actions>
+                    <ff-button data-action="member-invite-button" :disabled="teamUserLimitReached" kind="primary" @click="inviteMember">
+                        <template #icon-left><UserPlusIcon class="w-4" /></template>
+                        Invite Members
+                    </ff-button>
+                </template>
+                <template v-if="canEditUser" #context-menu="{row}">
+                    <ff-kebab-item
+                        v-if="((hasPermission('team:user:change-role') && !requiresBilling) || isAdminUser) && !ssoManaged({row})"
+                        data-action="member-change-role"
+                        label="Change Role" @click="changeRoleDialog(row)"
+                    />
+                    <ff-kebab-item
+                        v-if="(hasPermission('team:user:remove') || isAdminUser) && !ssoManaged({row})"
+                        data-action="member-remove-from-team"
+                        label="Remove From Team"
+                        kind="danger"
+                        @click="removeUserDialog(row)"
+                    />
+                    <ff-kebab-item
+                        v-if="ssoManaged({row})"
+                        label="User role is SSO Managed"
+                    />
+                </template>
+            </ff-data-table>
+        </form>
+    </ff-loading-area>
 
     <ChangeTeamRoleDialog ref="changeTeamRoleDialog" @role-updated="roleUpdated" />
     <ConfirmTeamUserRemoveDialog ref="confirmTeamUserRemoveDialog" @user-removed="userRemoved" />
@@ -73,6 +75,7 @@ import ApplicationPermissionOverride from './components/ApplicationPermissionOve
 
 import ApplicationPermissionRow from './components/ApplicationPermissionsRow.vue'
 
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useAccountAuthStore } from '@/stores/account-auth.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
@@ -87,6 +90,7 @@ export default {
         UserPlusIcon,
         InviteMemberDialog
     },
+    mixins: [firstLoadMixin],
     props: {
         inviteCount: {
             type: Number,

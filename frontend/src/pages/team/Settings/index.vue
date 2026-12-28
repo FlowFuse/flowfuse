@@ -7,8 +7,8 @@
                 </template>
             </ff-page-header>
         </template>
-        <div class="flex flex-col sm:flex-row">
-            <div class="grow pt-4">
+        <div class="flex flex-col sm:flex-row flex-1">
+            <div class="grow pt-4 flex flex-col">
                 <router-view />
             </div>
         </div>

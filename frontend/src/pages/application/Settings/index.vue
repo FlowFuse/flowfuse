@@ -2,14 +2,17 @@
     <SectionTopMenu hero="Application Settings" />
     <div class="flex flex-col sm:flex-row mt-9 ml-6" data-el="application-settings">
         <SectionSideMenu :options="sideNavigation" />
-        <router-view v-slot="{ Component }">
-            <component
-                :is="Component"
-                :application="application"
-                @application-updated="$emit('application-updated')"
-                @application-delete="$emit('application-delete')"
-            />
-        </router-view>
+        <!-- the form pane: changing the side menu loads here and the menu stays (see LoadingArea.vue) -->
+        <ff-loading-area follow-route>
+            <router-view v-slot="{ Component }">
+                <component
+                    :is="Component"
+                    :application="application"
+                    @application-updated="$emit('application-updated')"
+                    @application-delete="$emit('application-delete')"
+                />
+            </router-view>
+        </ff-loading-area>
     </div>
 </template>
 

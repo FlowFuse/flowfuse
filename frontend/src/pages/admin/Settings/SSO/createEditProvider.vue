@@ -1,8 +1,7 @@
 <template>
-    <ff-page>
+    <ff-page :loading="loading" :loading-message="isCreate ? 'Creating SSO Configuration' : 'Loading SSO Configuration'">
         <div class="max-w-2xl m-auto">
-            <ff-loading v-if="loading && !isCreate" message="Loading SSO Configuration..." />
-            <ff-loading v-if="loading && isCreate" message="Creating SSO Configuration..." />
+            <template v-if="loading" />
             <form v-else class="space-y-6">
                 <FormHeading>{{ pageTitle }}</FormHeading>
                 <FormRow v-model="input.name" :error="errors.name">

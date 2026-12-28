@@ -1,5 +1,5 @@
 <template>
-    <ff-page>
+    <ff-page :loading="isLoading" loading-message="Loading">
         <template #header>
             <ff-page-header title="Add a new Instance">
                 <template #context>
@@ -27,7 +27,7 @@
             </ff-page-header>
         </template>
 
-        <ff-loading v-if="isLoading" />
+        <template v-if="isLoading" />
 
         <MultiStepInstanceForm
             v-else-if="application"

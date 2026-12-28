@@ -7,7 +7,7 @@
                 </template>
             </ff-page-header>
         </template>
-        <div class="grow">
+        <div class="grow flex flex-col">
             <router-view :inviteCount="inviteCount" @invites-updated="checkAccess()" />
         </div>
     </ff-page>

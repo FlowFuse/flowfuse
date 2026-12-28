@@ -1,13 +1,14 @@
 <template>
-    <ff-page>
+    <!-- the page is loading until the instance to duplicate is known; the form's first step then carries on under the same loader -->
+    <ff-page :loading="!instance || !team" loading-message="Loading Instance">
         <template #header>
             <ff-page-header>
                 <template #breadcrumbs>
                     <ff-nav-breadcrumb v-if="team" class="whitespace-nowrap" :to="{name: 'team-hosted-instances', params: {team_slug: team.slug}}">
                         Instances
                     </ff-nav-breadcrumb>
-                    <ff-nav-breadcrumb class="whitespace-nowrap" :to="{name: 'instance-settings', params: {team_slug: team.slug, id: instance.id}}">
-                        {{ instance.name }}
+                    <ff-nav-breadcrumb class="whitespace-nowrap" :to="{name: 'instance-settings', params: {team_slug: team?.slug, id: instance?.id}}">
+                        {{ instance?.name }}
                     </ff-nav-breadcrumb>
                     <ff-nav-breadcrumb class="whitespace-nowrap">
                         Duplicate

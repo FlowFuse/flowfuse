@@ -16,17 +16,29 @@
                 </template>
             </ff-page-header>
         </template>
-        <DevicesBrowser />
+        <!-- the browser is the whole page here, so its first load is the page load (layouts/Page.vue) -->
+        <DevicesBrowser @loading="setPageLoader($event, 'Loading Remote Instances')" />
     </ff-page>
 </template>
 
 <script>
+import { mapActions } from 'pinia'
+
 import DevicesBrowser from '../../../components/DevicesBrowser.vue'
+
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
 export default {
     name: 'TeamDevices',
     components: {
         DevicesBrowser
+    },
+    beforeUnmount () {
+        // the flag is shared by every page, so a page leaving mid-load must not leave it on
+        this.setPageLoader(false)
+    },
+    methods: {
+        ...mapActions(useUxLoadingStore, ['setPageLoader'])
     }
 }
 </script>

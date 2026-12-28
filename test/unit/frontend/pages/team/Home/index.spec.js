@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     settingsStore: { featuresCheck: {} },
     accountStore: { pendingTeamChange: false },
     toursStore: { tours: {} },
+    loadingStore: { setPageLoader: () => {} },
     teamAPI: {
         getTeamInstanceCounts: vi.fn().mockResolvedValue({}),
         getTeamAuditLog: vi.fn().mockResolvedValue({ log: [] })
@@ -19,6 +20,7 @@ vi.mock('@/stores/context.js', () => ({ useContextStore: () => mocks.contextStor
 vi.mock('@/stores/account-settings.js', () => ({ useAccountSettingsStore: () => mocks.settingsStore }))
 vi.mock('@/stores/account.js', () => ({ useAccountStore: () => mocks.accountStore }))
 vi.mock('@/stores/ux-tours.js', () => ({ useUxToursStore: () => mocks.toursStore }))
+vi.mock('@/stores/ux-loading.js', () => ({ useUxLoadingStore: () => mocks.loadingStore }))
 vi.mock('@/api/team.js', () => ({ default: mocks.teamAPI }))
 
 vi.mock('@/pages/team/Home/Expert/index.vue', () => ({
@@ -38,7 +40,6 @@ async function mountHome ({ expert = false } = {}) {
                 'ff-page': { template: '<div><slot name="header" /><slot /></div>' },
                 'ff-page-header': { template: '<div><slot name="breadcrumbs" /></div>' },
                 'ff-nav-breadcrumb': true,
-                'ff-loading': true,
                 'ff-button': true,
                 DashboardSection: { template: '<div data-stub="dashboard-section"><slot /></div>' },
                 RecentlyModifiedInstances: true,

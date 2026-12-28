@@ -4,7 +4,7 @@
         <div class="ff-toggle-switch-slider" @click="toggle">
             <div class="ff-toggle-switch-button">
                 <slot v-if="!loading" />
-                <ff-spinner v-else />
+                <ff-loader v-else size="inline" />
             </div>
         </div>
     </label>

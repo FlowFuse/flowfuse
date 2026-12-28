@@ -1,37 +1,40 @@
 <template>
     <div class="ff--immersive-editor-wrapper dashboards-viewer" :class="{ resizing: isResizing }" data-el="dashboards-viewer">
         <DashboardDrawer :home-route="homeRoute" @resizing="v => isResizing = v">
-            <ff-loading v-if="loading && instances.length === 0" message="Loading Dashboards..." />
-            <template v-else-if="instances.length">
-                <div class="dashboards-viewer--search">
-                    <ff-text-input
-                        v-model="searchTerm"
-                        class="ff-data-table--search"
-                        data-form="search-dashboards"
-                        placeholder="Search dashboards..."
-                    >
-                        <template #icon>
-                            <MagnifyingGlassIcon />
-                        </template>
-                    </ff-text-input>
-                </div>
-                <ul ref="listRef" class="dashboards-viewer--list">
-                    <li
-                        v-for="instance in visibleInstances"
-                        :key="instance.id"
-                        class="dashboards-viewer--list-item"
-                        :class="{ selected: instance.id === selectedId }"
-                        data-el="dashboard-list-item"
-                        @click="selectDashboard(instance.id)"
-                    >
-                        <span class="dashboards-viewer--list-item-name">{{ instance.name }}</span>
-                        <InstanceStatusBadge :status="instance.status" :instanceId="instance.id" instanceType="instance" />
-                    </li>
-                    <li v-if="visibleInstances.length === 0" class="dashboards-viewer--list-empty">
-                        No dashboards match "{{ searchTerm }}".
-                    </li>
-                </ul>
-            </template>
+            <!-- the drawer is a section of its own: the loader, its timing and the hiding of the list come from the loading area -->
+            <ff-loading-area :loading="loading && instances.length === 0" message="Loading Dashboards">
+                <template v-if="loading && instances.length === 0" />
+                <template v-else-if="instances.length">
+                    <div class="dashboards-viewer--search">
+                        <ff-text-input
+                            v-model="searchTerm"
+                            class="ff-data-table--search"
+                            data-form="search-dashboards"
+                            placeholder="Search dashboards..."
+                        >
+                            <template #icon>
+                                <MagnifyingGlassIcon />
+                            </template>
+                        </ff-text-input>
+                    </div>
+                    <ul ref="listRef" class="dashboards-viewer--list">
+                        <li
+                            v-for="instance in visibleInstances"
+                            :key="instance.id"
+                            class="dashboards-viewer--list-item"
+                            :class="{ selected: instance.id === selectedId }"
+                            data-el="dashboard-list-item"
+                            @click="selectDashboard(instance.id)"
+                        >
+                            <span class="dashboards-viewer--list-item-name">{{ instance.name }}</span>
+                            <InstanceStatusBadge :status="instance.status" :instanceId="instance.id" instanceType="instance" />
+                        </li>
+                        <li v-if="visibleInstances.length === 0" class="dashboards-viewer--list-empty">
+                            No dashboards match "{{ searchTerm }}".
+                        </li>
+                    </ul>
+                </template>
+            </ff-loading-area>
         </DashboardDrawer>
 
         <div class="ff-layout--immersive--content dashboards-viewer--content">

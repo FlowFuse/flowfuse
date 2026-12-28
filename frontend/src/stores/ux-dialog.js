@@ -1,5 +1,12 @@
 import { defineStore } from 'pinia'
 
+import { createLoaderGate } from '@/components/loader/gate.js'
+
+// turns "the dialog is busy" into "show its loader", see components/loader/gate.js
+let loaderGate = null
+// callers waiting for the loader to finish its minimum time on screen
+let loaderWaiters = []
+
 export const useUxDialogStore = defineStore('ux-dialog', {
     state: () => ({
         dialog: {
@@ -14,6 +21,9 @@ export const useUxDialogStore = defineStore('ux-dialog', {
             html: null,
             is: null,
             kind: null,
+            loading: false,
+            loadingMessage: null,
+            loadingVisible: false,
             onCancel: null,
             onConfirm: null,
             subHeader: null,
@@ -27,6 +37,9 @@ export const useUxDialogStore = defineStore('ux-dialog', {
             if (cancelled) {
                 this.dialog.onCancel?.()
             }
+            loaderGate?.reset()
+            loaderWaiters.forEach(resolve => resolve())
+            loaderWaiters = []
             this.$reset()
         },
         showDialogHandlers ({ payload, onConfirm, onCancel }) {
@@ -58,6 +71,30 @@ export const useUxDialogStore = defineStore('ux-dialog', {
         },
         setDisablePrimary (value) {
             this.dialog.disablePrimary = value
+        },
+        // shows a loader in place of the dialog's body, e.g. while a confirmed action runs
+        setLoading (value, message = null) {
+            this.dialog.loading = value
+            if (value) {
+                this.dialog.loadingMessage = message
+            }
+            loaderGate = loaderGate || createLoaderGate(visible => {
+                this.dialog.loadingVisible = visible
+                if (!visible) {
+                    this.dialog.loadingMessage = null
+                    loaderWaiters.forEach(resolve => resolve())
+                    loaderWaiters = []
+                }
+            })
+            loaderGate(value)
+        },
+        // ends loading and resolves once the loader is off screen, so a dialog does not close mid-animation
+        finishLoading () {
+            this.setLoading(false)
+            if (!this.dialog.loadingVisible) {
+                return Promise.resolve()
+            }
+            return new Promise(resolve => loaderWaiters.push(resolve))
         },
         // changes the props of the component the dialog is showing, e.g. to hand it an error from the server
         updateDialogPayload (payload) {

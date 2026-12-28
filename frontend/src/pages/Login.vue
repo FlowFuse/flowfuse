@@ -1,8 +1,14 @@
 <template>
-    <ff-layout-box class="ff-login">
+    <!-- the layout shows the loader between the steps and keeps the logo still while it does,
+         see layouts/Box.vue. The step is changed while the loader is up -->
+    <ff-layout-box
+        class="ff-login"
+        :loading="loggingIn && !appLoader"
+        :loading-message="passwordRequired || mfaRequired ? 'Logging in' : 'Checking your account'"
+        @shown="focusCurrentStep"
+    >
         <div v-if="!appLoader" data-form="login">
-            <ff-loading v-if="loggingIn" message="Logging in..." />
-            <template v-else-if="!mfaRequired">
+            <div v-if="!mfaRequired">
                 <label>Username / E-Mail</label>
                 <ff-text-input
                     ref="login-username"
@@ -31,9 +37,7 @@
                 <div class="ff-actions">
                     <ff-button data-action="login" :disabled="loggingIn || tooManyRequests" @click="login()">
                         <span>Login</span>
-                        <span v-if="loggingIn || tooManyRequests" class="w-4">
-                            <SpinnerIcon class="ff-icon ml-3 w-3.5!" />
-                        </span>
+                        <ff-loader v-if="loggingIn || tooManyRequests" size="inline" class="ml-3" />
                     </ff-button>
                     <ff-button v-if="settings['user:signup']" kind="tertiary" to="/account/create" data-action="sign-up">Sign Up</ff-button>
                     <ff-button v-if="passwordRequired && settings['user:reset-password']" kind="tertiary" :to="{'name': 'forgot-password'}" data-action="forgot-password">Forgot your password?</ff-button>
@@ -49,19 +53,17 @@
                         </ul>
                     </template>
                 </div>
-            </template>
-            <template v-else>
+            </div>
+            <div v-else>
                 <label>Enter the 6-digit security code from your authenticator app</label>
                 <ff-text-input ref="login-mfa-token" v-model="input.token" maxlength="6" label="token" @enter="submitMFAToken" />
                 <div class="ff-actions">
                     <ff-button data-action="submit-token" :disabled="loggingIn || tokenInvalid" @click="submitMFAToken()">
                         <span>Continue</span>
-                        <span class="w-4">
-                            <SpinnerIcon v-if="loggingIn" class="ff-icon ml-3 w-3.5!" />
-                        </span>
+                        <ff-loader v-if="loggingIn" size="inline" class="ml-3" />
                     </ff-button>
                 </div>
-            </template>
+            </div>
         </div>
         <div v-else>
             <div class="flex justify-center">
@@ -76,7 +78,6 @@ import { mapState } from 'pinia'
 
 import GoogleLoginButton from '../components/GoogleLoginButton.vue'
 import Logo from '../components/Logo.vue'
-import SpinnerIcon from '../components/icons/Spinner.js'
 
 import FFLayoutBox from '../layouts/Box.vue'
 
@@ -84,17 +85,21 @@ import { useAccountAuthStore } from '@/stores/account-auth.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
+// how long the loader stays between the username and the password step, in ms
+const STEP_LOADER_MINIMUM = 2000
+
 export default {
     name: 'LoginPage',
     components: {
         GoogleLoginButton,
         Logo,
-        SpinnerIcon,
         'ff-layout-box': FFLayoutBox
     },
     data () {
         return {
             loggingIn: false,
+            // when the form was last submitted, for the minimum loader time between steps
+            submittedAt: 0,
             mfaRequired: false,
             passwordRequired: false,
             tooManyRequests: false,
@@ -130,6 +135,12 @@ export default {
             this.errors.password = ''
             this.input.password = ''
             if (newError.code === 'password_required') {
+                // POC: the username check comes back almost instantly, so the loader between the
+                // username and password steps is held for STEP_LOADER_MINIMUM or it would only flash
+                const remaining = STEP_LOADER_MINIMUM - (Date.now() - this.submittedAt)
+                if (remaining > 0) {
+                    await new Promise(resolve => setTimeout(resolve, remaining))
+                }
                 this.loggingIn = false
                 this.passwordRequired = true
                 await this.$nextTick()
@@ -206,6 +217,7 @@ export default {
             }
             if (valid) {
                 this.loggingIn = true
+                this.submittedAt = Date.now()
                 useAccountAuthStore().loginWithCredentials({
                     username: this.input.username,
                     password: this.input.password
@@ -218,14 +230,26 @@ export default {
                 token: this.input.token
             })
         },
+        // The step only exists once the loader has faded out, which is after the watcher that asked
+        // for focus has run, so the layout says when the step is back (its `shown` event)
+        focusCurrentStep () {
+            if (this.loggingIn) return
+            if (this.mfaRequired) {
+                this.focusToken()
+            } else if (this.passwordRequired) {
+                this.focusPassword()
+            } else {
+                this.focusUsername()
+            }
+        },
         focusUsername () {
-            this.$refs['login-username'].focus()
+            this.$refs['login-username']?.focus()
         },
         focusPassword () {
-            this.$refs['login-password'].focus()
+            this.$refs['login-password']?.focus()
         },
         focusToken () {
-            this.$refs['login-mfa-token'].focus()
+            this.$refs['login-mfa-token']?.focus()
         },
         async directSSO (id) {
             const matched = this.redirectUrlAfterLogin?.match(/^\/account\/request\/([a-zA-Z0-9\-_]+)(\/editor)?$/)

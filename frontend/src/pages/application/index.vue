@@ -179,7 +179,7 @@ export default {
         },
         shouldShowPageLoader: {
             handler (show) {
-                this.setPageLoader(show, 'Loading Application...')
+                this.setPageLoader(show, 'Loading Application')
             },
             immediate: true
         },
@@ -228,7 +228,7 @@ export default {
                 })
         },
         async deleteApplication () {
-            this.setPageLoader(true, 'Deleting Application...')
+            this.setPageLoader(true, 'Deleting Application')
             try {
                 await this.deleteApplicationEntity(this.application.id, this.team.id)
                 await useContextStore().refreshTeam()

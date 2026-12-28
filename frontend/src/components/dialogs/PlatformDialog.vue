@@ -3,7 +3,9 @@
         ref="dialogEl" data-el="platform-dialog"
         :header="dialog.header"
         :kind="dialog.kind"
-        :disable-primary="dialog.disablePrimary"
+        :disable-primary="dialog.disablePrimary || dialog.loading"
+        :loading="dialog.loadingVisible"
+        :loading-message="dialog.loadingMessage"
         :confirm-label="dialog.confirmLabel"
         :cancel-label="dialog.cancelLabel"
         :canBeCanceled="dialog.canBeCanceled"
@@ -48,6 +50,6 @@ const dialogEl = ref(null)
 onMounted(() => {
     dialogService.bind(dialogEl.value, (msg, onConfirm, onCancel) => {
         return dialogStore.showDialogHandlers({ payload: msg, onConfirm, onCancel })
-    }, () => dialogStore.clearDialog())
+    }, () => dialogStore.clearDialog(), () => dialogStore.finishLoading())
 })
 </script>

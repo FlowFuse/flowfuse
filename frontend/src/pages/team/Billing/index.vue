@@ -1,5 +1,6 @@
 <template>
-    <div>
+    <!-- fills the page like every other page root, so the page loader gets the whole area to centre in -->
+    <div class="flex flex-col flex-1 min-h-0">
         <div
             v-if="subscription?.customer?.balance < 0"
             class="ff-banner ff-banner-info mb-3"
@@ -14,7 +15,7 @@
         >
             You owe {{ formatCurrency(Math.abs(subscription.customer.balance)) }} that will be applied to the next invoice.
         </div>
-        <ff-page>
+        <ff-page :loading="loading" loading-message="Loading Billing">
             <template #header>
                 <ff-page-header title="Team Billing">
                     <template #context>
@@ -34,7 +35,7 @@
                     </template>
                 </ff-page-header>
             </template>
-            <Loading v-if="loading" size="small" />
+            <template v-if="loading" />
             <div v-else-if="billingSetUp">
                 <FormHeading v-if="trialMode" class="mb-6">Trial Ends:  <span class="font-normal">{{ formatDate(team.billing.trialEndsAt) }}</span></FormHeading>
                 <FormHeading class="mb-6">Next Payment: <span v-if="subscription && !subscriptionExpired" class="font-normal">{{ formatDate(subscription.next_billing_date) }}</span></FormHeading>
@@ -122,7 +123,6 @@ import billingApi from '../../../api/billing.js'
 
 import EmptyState from '../../../components/EmptyState.vue'
 import FormHeading from '../../../components/FormHeading.vue'
-import Loading from '../../../components/Loading.vue'
 import usePermissions from '../../../composables/Permissions.js'
 import formatCurrency from '../../../mixins/Currency.js'
 import formatDateMixin from '../../../mixins/DateTime.js'
@@ -160,7 +160,6 @@ export default {
     name: 'TeamBilling',
     components: {
         UsageOverview,
-        Loading,
         FormHeading,
         ArrowTopRightOnSquareIcon,
         EmptyState

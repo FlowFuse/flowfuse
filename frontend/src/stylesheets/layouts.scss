@@ -210,6 +210,68 @@ $nav_height: 60px;
 }
 
 /*
+    The one column box (login, password reset and the other sign in pages).
+
+    The logo must stay where it is while the content under it changes. A card that is centred in the
+    window cannot do that: every change of height moves its top, and the logo with it. So the card is
+    placed from its top instead. The top is where a card of $box_reference_height would sit if it
+    were centred, which is worked out from the window alone and so never changes with the content.
+    A card that needs more room grows downward, and the page scrolls when the window is too short.
+
+    Nothing here is tied to a screen size: on a tall window the card sits around the middle, on a
+    short one (a phone, a small laptop) the gap above it shrinks down to $box_gap.
+
+    Sign up keeps its two columns and its own rules, it is not touched by this.
+*/
+// the height of the shortest card, the first step of the login form
+$box_reference_height: 430px;
+// the least room around the card
+$box_gap: 24px;
+
+.ff-layout--box.ff-layout--box--single {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+    min-height: 0;
+    overflow: auto;
+
+    .ff-layout--box--wrapper {
+        display: block;
+        flex-shrink: 0;
+        height: auto;
+        min-height: 0;
+        margin-top: max(#{$box_gap}, calc((100vh - #{$box_reference_height}) / 2));
+        margin-top: max(#{$box_gap}, calc((100dvh - #{$box_reference_height}) / 2));
+        margin-bottom: $box_gap;
+    }
+
+    .ff-layout--box--right {
+        display: block;
+        height: auto;
+        padding: 0;
+
+        // a column, so what sits under the logo (the page or the loader) takes the room that is left
+        // and a loader ends up centred where the form was
+        .ff-layout--box--content {
+            display: flex;
+            flex-direction: column;
+            min-height: $box_reference_height;
+            margin: 0 auto;
+            // the height itself is set by layouts/Box.vue when the content is swapped
+            transition: height 0.2s ease;
+
+            @media (prefers-reduced-motion: reduce) {
+                transition: none;
+            }
+        }
+    }
+
+    .ff-layout--box--body {
+        flex: 1 1 auto;
+    }
+}
+
+/*
     Layout - Platform / Plain
         used in all other pages
 */

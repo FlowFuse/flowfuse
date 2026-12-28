@@ -1,9 +1,7 @@
 <template>
     <div id="add-database">
-        <transition name="page-fade" mode="out-in">
-            <ff-loading v-if="loading" message="Loading..." />
-
-            <div v-else class="create-database flex flex-col gap-9" data-el="choose-database">
+        <ff-loading-area :loading="loading" message="Creating Database">
+            <div class="create-database flex flex-col gap-9" data-el="choose-database">
                 <section class="flex gap-6 justify-center relative z-10 flex-wrap">
                     <h2>Choose which Database you'd like to get started with:</h2>
                 </section>
@@ -57,7 +55,7 @@
                     </ff-button>
                 </section>
             </div>
-        </transition>
+        </ff-loading-area>
     </div>
 </template>
 

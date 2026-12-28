@@ -11,118 +11,114 @@
         </template>
 
         <div id="team-dashboard" class="page-wrapper overflow-auto" :data-team="team.slug">
-            <transition name="fade" mode="out-in">
-                <ff-loading v-if="loading || pendingTeamChange" message="Loading Dashboard..." />
-
-                <div v-else class="ff-team-dashboard">
-                    <section class="instances-section flex gap-3 mb-3 flex-wrap">
-                        <DashboardSection title="Hosted Instances" type="hosted">
-                            <template #icon>
-                                <ProjectsIcon class="ff-icon-lg" />
-                            </template>
-
-                            <div class="stats flex gap-2 mb-5">
-                                <InstanceStat
-                                    :counter="instanceStats.running"
-                                    state="running" type="hosted" @clicked="onStatClick"
-                                />
-                                <InstanceStat
-                                    :counter="instanceStats.error"
-                                    state="error" type="hosted" @clicked="onStatClick"
-                                />
-                                <InstanceStat
-                                    :counter="instanceStats.stopped"
-                                    state="stopped" type="hosted" @clicked="onStatClick"
-                                />
-                            </div>
-
-                            <template #actions>
-                                <div class="flex gap-2">
-                                    <ExpertBuildButton v-if="hasPermission('project:create')" target="instance" />
-                                    <ff-button
-                                        v-ff-tooltip:left="!hasPermissionInAnyApplication('project:create') && 'Your role does not allow creating new instances. Contact a team admin to change your role.'"
-                                        v-ff-track="'ff-instance-create-clicked'"
-                                        data-action="create-project"
-                                        kind="secondary"
-                                        :to="{name: 'team-instance-create'}"
-                                        :disabled="!hasPermissionInAnyApplication('project:create')"
-                                    >
-                                        <template #icon-left>
-                                            <PlusIcon class="ff-icon" />
-                                        </template>
-                                        Add Instance
-                                    </ff-button>
-                                </div>
-                            </template>
-
-                            <RecentlyModifiedInstances :total-instances="totalInstances" @delete-instance="openDeleteInstanceForm" />
-                        </DashboardSection>
-
-                        <DashboardSection title="Remote Instances" type="remote">
-                            <template #icon>
-                                <CpuChipIcon class="ff-icon-lg" />
-                            </template>
-                            <template v-if="featuresCheck.isRemoteInstanceFeatureEnabledForPlatform">
-                                <div class="stats flex gap-2 mb-5">
-                                    <InstanceStat
-                                        :counter="deviceStats.running"
-                                        state="running" type="remote" @clicked="onStatClick"
-                                    />
-                                    <InstanceStat
-                                        :counter="deviceStats.error"
-                                        state="error" type="remote" @clicked="onStatClick"
-                                    />
-                                    <InstanceStat
-                                        :counter="deviceStats.stopped"
-                                        state="stopped" type="remote" @clicked="onStatClick"
-                                    />
-                                </div>
-                                <RecentlyModifiedDevices :total-devices="totalDevices" />
-                            </template>
-                            <EmptyState v-else>
-                                <template #img>
-                                    <img class="w-24" src="../../../images/empty-states/team-devices.png">
-                                </template>
-                                <template #message>
-                                    Remote Instances are not available to your team.
-                                </template>
-                            </EmptyState>
-                            <template #actions>
-                                <div v-if="featuresCheck.isRemoteInstanceFeatureEnabledForPlatform" class="flex gap-2">
-                                    <ExpertBuildButton v-if="hasPermission('device:create')" target="device" />
-                                    <ff-button
-                                        v-ff-tooltip:left="!hasPermission('device:create') && 'Your role does not allow creating new remote instances. Contact a team admin to change your role.'"
-                                        v-ff-track="'ff-device-create-clicked'"
-                                        data-action="create-project"
-                                        kind="secondary"
-                                        :disabled="!hasPermission('device:create') || teamDeviceLimitReached"
-                                        @click="showCreateDeviceDialog"
-                                    >
-                                        <template #icon-left>
-                                            <PlusIcon class="ff-icon" />
-                                        </template>
-                                        Add Instance
-                                    </ff-button>
-                                </div>
-                            </template>
-                        </DashboardSection>
-                    </section>
-
-                    <DashboardSection title="Recent Activity" class="overflow-auto" type="audit">
+            <div v-if="!loading" class="ff-team-dashboard">
+                <section class="instances-section flex gap-3 mb-3 flex-wrap">
+                    <DashboardSection title="Hosted Instances" type="hosted">
                         <template #icon>
-                            <CircleStackIcon class="ff-icon-lg" />
+                            <ProjectsIcon class="ff-icon-lg" />
                         </template>
 
-                        <AuditLog :entries="logEntries" />
+                        <div class="stats flex gap-2 mb-5">
+                            <InstanceStat
+                                :counter="instanceStats.running"
+                                state="running" type="hosted" @clicked="onStatClick"
+                            />
+                            <InstanceStat
+                                :counter="instanceStats.error"
+                                state="error" type="hosted" @clicked="onStatClick"
+                            />
+                            <InstanceStat
+                                :counter="instanceStats.stopped"
+                                state="stopped" type="hosted" @clicked="onStatClick"
+                            />
+                        </div>
+
+                        <template #actions>
+                            <div class="flex gap-2">
+                                <ExpertBuildButton v-if="hasPermission('project:create')" target="instance" />
+                                <ff-button
+                                    v-ff-tooltip:left="!hasPermissionInAnyApplication('project:create') && 'Your role does not allow creating new instances. Contact a team admin to change your role.'"
+                                    v-ff-track="'ff-instance-create-clicked'"
+                                    data-action="create-project"
+                                    kind="secondary"
+                                    :to="{name: 'team-instance-create'}"
+                                    :disabled="!hasPermissionInAnyApplication('project:create')"
+                                >
+                                    <template #icon-left>
+                                        <PlusIcon class="ff-icon" />
+                                    </template>
+                                    Add Instance
+                                </ff-button>
+                            </div>
+                        </template>
+
+                        <RecentlyModifiedInstances :total-instances="totalInstances" @delete-instance="openDeleteInstanceForm" />
                     </DashboardSection>
 
-                    <ConfirmInstanceDeleteDialog
-                        v-if="isDeleteInstanceDialogOpen" ref="confirmInstanceDeleteDialog"
-                        @cancel="isDeleteInstanceDialogOpen = false"
-                        @confirm="onInstanceDeleted"
-                    />
-                </div>
-            </transition>
+                    <DashboardSection title="Remote Instances" type="remote">
+                        <template #icon>
+                            <CpuChipIcon class="ff-icon-lg" />
+                        </template>
+                        <template v-if="featuresCheck.isRemoteInstanceFeatureEnabledForPlatform">
+                            <div class="stats flex gap-2 mb-5">
+                                <InstanceStat
+                                    :counter="deviceStats.running"
+                                    state="running" type="remote" @clicked="onStatClick"
+                                />
+                                <InstanceStat
+                                    :counter="deviceStats.error"
+                                    state="error" type="remote" @clicked="onStatClick"
+                                />
+                                <InstanceStat
+                                    :counter="deviceStats.stopped"
+                                    state="stopped" type="remote" @clicked="onStatClick"
+                                />
+                            </div>
+                            <RecentlyModifiedDevices :total-devices="totalDevices" />
+                        </template>
+                        <EmptyState v-else>
+                            <template #img>
+                                <img class="w-24" src="../../../images/empty-states/team-devices.png">
+                            </template>
+                            <template #message>
+                                Remote Instances are not available to your team.
+                            </template>
+                        </EmptyState>
+                        <template #actions>
+                            <div v-if="featuresCheck.isRemoteInstanceFeatureEnabledForPlatform" class="flex gap-2">
+                                <ExpertBuildButton v-if="hasPermission('device:create')" target="device" />
+                                <ff-button
+                                    v-ff-tooltip:left="!hasPermission('device:create') && 'Your role does not allow creating new remote instances. Contact a team admin to change your role.'"
+                                    v-ff-track="'ff-device-create-clicked'"
+                                    data-action="create-project"
+                                    kind="secondary"
+                                    :disabled="!hasPermission('device:create') || teamDeviceLimitReached"
+                                    @click="showCreateDeviceDialog"
+                                >
+                                    <template #icon-left>
+                                        <PlusIcon class="ff-icon" />
+                                    </template>
+                                    Add Instance
+                                </ff-button>
+                            </div>
+                        </template>
+                    </DashboardSection>
+                </section>
+
+                <DashboardSection title="Recent Activity" class="overflow-auto" type="audit">
+                    <template #icon>
+                        <CircleStackIcon class="ff-icon-lg" />
+                    </template>
+
+                    <AuditLog :entries="logEntries" />
+                </DashboardSection>
+
+                <ConfirmInstanceDeleteDialog
+                    v-if="isDeleteInstanceDialogOpen" ref="confirmInstanceDeleteDialog"
+                    @cancel="isDeleteInstanceDialogOpen = false"
+                    @confirm="onInstanceDeleted"
+                />
+            </div>
         </div>
     </ff-page>
     <TeamDeviceCreateDialog
@@ -148,7 +144,7 @@
 <script>
 import { CircleStackIcon, CpuChipIcon, PlusIcon } from '@heroicons/vue/24/outline'
 
-import { mapState } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 
 import TeamAPI from '../../../api/team.js'
 import AuditLog from '../../../components/audit-log/AuditLog.vue'
@@ -171,8 +167,8 @@ import EmptyState from '@/components/EmptyState.vue'
 import ExpertBuildButton from '@/components/expert/ExpertBuildButton.vue'
 
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
-import { useAccountStore } from '@/stores/account.js'
 import { useContextStore } from '@/stores/context.js'
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 import { useUxToursStore } from '@/stores/ux-tours.js'
 import sumCounts from '@/utils/sumCounts'
 
@@ -224,8 +220,10 @@ export default {
         isExpertHome () {
             return !!this.featuresCheck?.isExpertAssistantFeatureEnabled
         },
+        pageLoading () {
+            return !this.isExpertHome && this.loading
+        },
         ...mapState(useContextStore, ['team']),
-        ...mapState(useAccountStore, ['pendingTeamChange']),
         ...mapState(useAccountSettingsStore, ['featuresCheck']),
         instanceStats () {
             return this.groupBySimplifiedStates(this.instanceStateCounts)
@@ -249,6 +247,13 @@ export default {
         }
     },
     watch: {
+        // the classic home's own loading; the Expert home (Expert/index.vue) sets the same flag for itself
+        pageLoading: {
+            handler (pageLoading) {
+                this.setPageLoader(pageLoading, 'Loading Dashboard')
+            },
+            immediate: true
+        },
         isExpertHome (expert) {
             if (!expert && this.loading) {
                 this.loadDashboard()
@@ -262,7 +267,12 @@ export default {
 
         this.loadDashboard()
     },
+    beforeUnmount () {
+        // the flag is shared by every page, so a page leaving mid-load must not leave it on
+        this.setPageLoader(false)
+    },
     methods: {
+        ...mapActions(useUxLoadingStore, ['setPageLoader']),
         loadDashboard () {
             if ('billing_session' in this.$route.query) {
                 this.$nextTick(() => {

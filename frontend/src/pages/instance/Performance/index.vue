@@ -23,9 +23,9 @@
             </empty-state>
         </template>
 
-        <template v-else>
-            <ff-loading v-if="loading" />
-
+        <!-- the loader, its timing and the hiding of the content come from the loading area (components/loader/LoadingArea.vue) -->
+        <ff-loading-area v-else :loading="loading" message="Loading Performance">
+            <template v-if="loading" />
             <template v-else-if="!error">
                 <section class="ff-chart-section">
                     <information-well>
@@ -96,7 +96,7 @@
                     <p>{{ error }}</p>
                 </template>
             </empty-state>
-        </template>
+        </ff-loading-area>
     </div>
 </template>
 
@@ -107,7 +107,6 @@ import SemVer from 'semver'
 
 import instancesApi from '../../../api/instances.js'
 import EmptyState from '../../../components/EmptyState.vue'
-import FfLoading from '../../../components/Loading.vue'
 import SectionTopMenu from '../../../components/SectionTopMenu.vue'
 import FeatureUnavailable from '../../../components/banners/FeatureUnavailable.vue'
 import FeatureUnavailableToTeam from '../../../components/banners/FeatureUnavailableToTeam.vue'
@@ -126,7 +125,6 @@ export default {
         MemoryChart,
         CpuChart,
         EmptyState,
-        FfLoading,
         SectionTopMenu,
         CpuChipIcon,
         ArrowPathIcon,

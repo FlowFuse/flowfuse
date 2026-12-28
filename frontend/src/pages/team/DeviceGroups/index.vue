@@ -32,9 +32,7 @@
 
         <template v-else>
             <div id="team-device-groups" class="space-y-6 overflow-auto flex flex-col flex-1" data-page="team-device-groups">
-                <ff-loading v-if="loading" message="Loading Groups..." />
-
-                <template v-else>
+                <template v-if="!firstLoad">
                     <section v-if="deviceGroups.length > 0" class="pipelines overflow-auto flex flex-col flex-1">
                         <ff-data-table
                             v-model:search="tableSearch"
@@ -116,7 +114,7 @@
 
 <script>
 import { PlusSmallIcon } from '@heroicons/vue/24/outline'
-import { mapState } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 import { markRaw } from 'vue'
 
 import ApplicationAPI from '../../../api/application.js'
@@ -131,8 +129,10 @@ import FfButton from '../../../ui-components/components/Button.vue'
 import FfListbox from '../../../ui-components/components/form/ListBox.vue'
 import TargetSnapshotCell from '../../application/components/cells/TargetSnapshot.vue'
 
+import firstLoadMixin from '@/mixins/FirstLoad.js'
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
 export default {
     name: 'DeviceGroups',
@@ -143,13 +143,16 @@ export default {
         FfButton,
         EmptyState
     },
+    mixins: [firstLoadMixin],
     setup () {
         const { hasPermission } = usePermissions()
         return { hasPermission }
     },
     data () {
         return {
-            loading: false,
+            // starts as loading: the first render would otherwise show the empty state for a moment,
+            // before mounted() gets to start the fetch
+            loading: true,
             tableSearch: '',
             deviceGroups: [],
             applications: [],
@@ -202,6 +205,15 @@ export default {
                 .map(app => ({ label: app.name, value: app.id }))
         }
     },
+    watch: {
+        // hands this page's loading state to the page layout, which shows the loader (layouts/Page.vue)
+        firstLoad: {
+            handler (loading) {
+                this.setPageLoader(loading, 'Loading Groups')
+            },
+            immediate: true
+        }
+    },
     mounted () {
         if (this.hasPermission('team:device-group:list')) {
             this.loadTeamDeviceGroups()
@@ -209,7 +221,12 @@ export default {
             this.$router.replace({ name: 'home' })
         }
     },
+    beforeUnmount () {
+        // the flag is shared by every page, so a page leaving mid-load must not leave it on
+        this.setPageLoader(false)
+    },
     methods: {
+        ...mapActions(useUxLoadingStore, ['setPageLoader']),
         async showCreateDeviceGroupDialog () {
             this.getApplications()
                 .then(() => this.$refs['create-dialog'].show())
@@ -223,11 +240,15 @@ export default {
                 .catch(e => e)
         },
         async loadTeamDeviceGroups () {
+            this.loading = true
             return teamApi.getTeamDeviceGroups(this.team.id)
                 .then(res => {
                     this.deviceGroups = res.groups
                 })
                 .catch(e => e)
+                .finally(() => {
+                    this.loading = false
+                })
         },
         async createDeviceGroup () {
             if (!this.input.name) {

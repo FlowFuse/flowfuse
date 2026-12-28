@@ -10,46 +10,45 @@
         @confirm="confirm()"
     >
         <template #default>
-            <ff-loading
-                v-if="loading"
-                message="Loading Snapshots..."
-            />
-            <form
-                v-else
-                class="space-y-6 mt-2"
-                @submit.prevent="confirm()"
-            >
-                <p>Please select the Snapshot that you wish to deploy to all of your devices assigned to this instance.</p>
-                <FormRow
-                    data-form="snapshot"
-                    containerClass="w-full"
+            <ff-loading-area :loading="loading" kind="dialog" message="Loading Snapshots">
+                <template v-if="loading" />
+                <form
+                    v-else
+                    class="space-y-6 mt-2"
+                    @submit.prevent="confirm()"
                 >
-                    Target Snapshot
-                    <template #input>
-                        <ff-dropdown
-                            v-if="snapshots.length > 0"
-                            v-model="selectedSnapshotId"
-                            placeholder="Select a snapshot"
-                            data-form="snapshot-select"
-                            class="w-full"
-                        >
-                            <ff-dropdown-option
-                                v-for="snapshot in snapshotOptions"
-                                :key="snapshot.value"
-                                :label="snapshot.label"
-                                :value="snapshot.value"
-                            />
-                        </ff-dropdown>
-                        <div v-else>
-                            There are no snapshots to choose from for this instance yet!<br>
-                            Snapshots can be managed on the
-                            <router-link :to="{ name: 'instance-snapshots', params: { id: instance.id }}">
-                                Instance Snapshots
-                            </router-link> page.
-                        </div>
-                    </template>
-                </FormRow>
-            </form>
+                    <p>Please select the Snapshot that you wish to deploy to all of your devices assigned to this instance.</p>
+                    <FormRow
+                        data-form="snapshot"
+                        containerClass="w-full"
+                    >
+                        Target Snapshot
+                        <template #input>
+                            <ff-dropdown
+                                v-if="snapshots.length > 0"
+                                v-model="selectedSnapshotId"
+                                placeholder="Select a snapshot"
+                                data-form="snapshot-select"
+                                class="w-full"
+                            >
+                                <ff-dropdown-option
+                                    v-for="snapshot in snapshotOptions"
+                                    :key="snapshot.value"
+                                    :label="snapshot.label"
+                                    :value="snapshot.value"
+                                />
+                            </ff-dropdown>
+                            <div v-else>
+                                There are no snapshots to choose from for this instance yet!<br>
+                                Snapshots can be managed on the
+                                <router-link :to="{ name: 'instance-snapshots', params: { id: instance.id }}">
+                                    Instance Snapshots
+                                </router-link> page.
+                            </div>
+                        </template>
+                    </FormRow>
+                </form>
+            </ff-loading-area>
         </template>
     </ff-dialog>
 </template>

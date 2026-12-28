@@ -1,5 +1,5 @@
 <template>
-    <ff-page>
+    <ff-page :loading="loading" loading-message="Loading Brokers">
         <template #header>
             <ff-page-header :title="pageTitle.title" :tabs="tabs">
                 <template #context>
@@ -51,7 +51,7 @@
             </ff-page-header>
         </template>
 
-        <ff-loading v-if="loading" message="Loading Brokers..." />
+        <template v-if="loading" />
 
         <EmptyState
             v-else-if="!featuresCheck.isMqttBrokerFeatureEnabled"
@@ -82,7 +82,6 @@ import { mapActions, mapState } from 'pinia'
 import brokerAPI from '../../../api/broker.js'
 
 import EmptyState from '../../../components/EmptyState.vue'
-import FfLoading from '../../../components/Loading.vue'
 
 import usePermissions from '../../../composables/Permissions.js'
 import alerts from '../../../services/alerts.js'
@@ -101,7 +100,7 @@ const STARTING_TIMEOUT = 60000
 
 export default {
     name: 'TeamBrokers',
-    components: { BrokerStatusBadge, FfLoading, EmptyState, PlusIcon },
+    components: { BrokerStatusBadge, EmptyState, PlusIcon },
     beforeRouteLeave (to, from, next) {
         next()
         // clears uns data with a delay to avoid redirection to creation page

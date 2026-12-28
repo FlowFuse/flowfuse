@@ -18,21 +18,24 @@
                 </template>
             </FeatureUnavailable>
         </div>
-        <FolderBreadcrumbs
-            :breadcrumbs="breadcrumbs"
-            :instance="instance"
-            @go-back="goBack"
-            @selected-visibility="onVisibilitySelected"
-        />
-        <FileBrowser
-            :breadcrumbs="breadcrumbs"
-            :items="sortedFiles"
-            :instance="instance"
-            :disabled="!isFeatureEnabled"
-            :no-data-message="!isInstanceRunning ? instanceSuspendedMessage : ''"
-            @items-updated="loadContents"
-            @change-directory="changeDirectory"
-        />
+        <!-- only the first listing uses the loader; moving between folders keeps the table on screen -->
+        <ff-loading-area :loading="loading" message="Loading Assets">
+            <FolderBreadcrumbs
+                :breadcrumbs="breadcrumbs"
+                :instance="instance"
+                @go-back="goBack"
+                @selected-visibility="onVisibilitySelected"
+            />
+            <FileBrowser
+                :breadcrumbs="breadcrumbs"
+                :items="sortedFiles"
+                :instance="instance"
+                :disabled="!isFeatureEnabled"
+                :no-data-message="!isInstanceRunning ? instanceSuspendedMessage : ''"
+                @items-updated="loadContents"
+                @change-directory="changeDirectory"
+            />
+        </ff-loading-area>
     </div>
 </template>
 
@@ -78,6 +81,8 @@ export default {
         return {
             breadcrumbs: [],
             files: [],
+            // true until the first listing has answered (or turned out not to be needed)
+            loading: true,
             launcherVersionMessage: 'You are using an incompatible Launcher Version. You need to upgrade to => 2.8.0 in order to use this feature.',
             instanceSuspendedMessage: 'The instance must be running to access its assets.'
         }
@@ -154,7 +159,10 @@ export default {
         }
     },
     mounted () {
-        this.loadContents()
+        // loadContents returns nothing when the feature is off, hence the wrapping
+        Promise.resolve(this.loadContents())
+            .catch(e => e)
+            .finally(() => { this.loading = false })
     },
     methods: {
         loadContents (breadcrumbs = [], reloadDirectory = false) {

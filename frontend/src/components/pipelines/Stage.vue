@@ -47,7 +47,7 @@
                         class="ff-icon ff-clickable"
                     />
                 </span>
-                <SpinnerIcon v-if="deploying" class="ff-icon" />
+                <ff-loader v-if="deploying" size="inline" />
             </div>
         </div>
         <div v-if="stage.instance || stage.device || stage.deviceGroup || stage.gitRepo" class="py-3">
@@ -226,8 +226,6 @@ import IconDeviceSolid from '../icons/DeviceSolid.js'
 import IconGit from '../icons/Git.js'
 import IconNodeRedSolid from '../icons/NodeRedSolid.js'
 
-import SpinnerIcon from '../icons/Spinner.js'
-
 import DeployStageDialog from './DeployStageDialog.vue'
 
 export default {
@@ -243,7 +241,6 @@ export default {
         PencilSquareIcon,
         PlayIcon,
         PlusCircleIcon,
-        SpinnerIcon,
         StatusBadge,
         TrashIcon,
         ExclamationTriangleIcon

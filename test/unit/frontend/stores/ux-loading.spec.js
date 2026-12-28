@@ -56,12 +56,12 @@ describe('ux-loading store', () => {
             expect(store.pageLoaderMessage).toBe('Loading Applications...')
         })
 
-        it('setPageLoader with false clears the loader and message', () => {
+        it('setPageLoader with false clears the loader but keeps the message for the pose it is finishing', () => {
             const store = useUxLoadingStore()
             store.setPageLoader(true, 'Loading Applications...')
             store.setPageLoader(false)
             expect(store.pageLoader).toBe(false)
-            expect(store.pageLoaderMessage).toBeNull()
+            expect(store.pageLoaderMessage).toBe('Loading Applications...')
         })
 
         it('setPageLoader with true and no message clears a previously-set message', () => {

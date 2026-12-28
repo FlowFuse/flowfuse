@@ -36,7 +36,7 @@
             </template>
 
             <template v-else>
-                <ff-loading v-if="loading" message="Loading Dependencies..." />
+                <template v-if="loading" />
 
                 <div v-else-if="hasInstances">
                     <ff-text-input
@@ -72,7 +72,7 @@
 
 <script>
 import { MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
-import { mapState } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 
 import teamApi from '../../../api/team.js'
 
@@ -84,6 +84,7 @@ import usePermissions from '../../../composables/Permissions.js'
 
 import { useAccountSettingsStore } from '@/stores/account-settings.js'
 import { useContextStore } from '@/stores/context.js'
+import { useUxLoadingStore } from '@/stores/ux-loading.js'
 
 export default {
     name: 'TeamBOM',
@@ -103,7 +104,9 @@ export default {
     data () {
         return {
             intermediaryPayload: [],
-            loading: false,
+            // starts as loading: the first render would otherwise show the empty state for a moment,
+            // before mounted() gets to start the fetch
+            loading: true,
             searchTerm: ''
         }
     },
@@ -126,15 +129,32 @@ export default {
             return !(!this.payload || this.payload.children.length === 0)
         }
     },
+    watch: {
+        // hands this page's loading state to the page layout, which shows the loader (layouts/Page.vue)
+        loading: {
+            handler (loading) {
+                this.setPageLoader(loading, 'Loading Bill Of Materials')
+            },
+            immediate: true
+        }
+    },
     mounted () {
         if (!this.hasPermission('team:bom')) {
             this.$router.push({ name: 'home' })
         }
         if (this.featuresCheck.isBOMFeatureEnabled) {
             this.getTeamDependencies()
+        } else {
+            // nothing to fetch, show the feature unavailable state
+            this.loading = false
         }
     },
+    beforeUnmount () {
+        // the flag is shared by every page, so a page leaving mid-load must not leave it on
+        this.setPageLoader(false)
+    },
     methods: {
+        ...mapActions(useUxLoadingStore, ['setPageLoader']),
         getTeamDependencies () {
             this.loading = true
             teamApi.getDependencies(this.team.id)

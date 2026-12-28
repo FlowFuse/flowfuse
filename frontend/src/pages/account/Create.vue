@@ -47,9 +47,7 @@
             <div class="ff-actions pt-2">
                 <ff-button type="submit" :disabled="!formValid || busy || tooManyRequests" data-action="sign-up">
                     <span>Sign Up</span>
-                    <span class="w-4">
-                        <SpinnerIcon v-if="busy || tooManyRequests" class="ff-icon ml-3 w-3.5!" />
-                    </span>
+                    <ff-loader v-if="busy || tooManyRequests" size="inline" class="ml-3" />
                 </ff-button>
                 <GoogleLoginButton v-if="googleSignUpEnabled" label="Sign up with Google" :disabled="busy" />
                 <p class="flex text-gray-400 font-light mt-6 gap-2 w-full justify-center">
@@ -72,7 +70,6 @@ import { useRoute } from 'vue-router'
 import userApi from '../../api/user.js'
 
 import GoogleLoginButton from '../../components/GoogleLoginButton.vue'
-import SpinnerIcon from '../../components/icons/Spinner.js'
 import { sanitize } from '../../composables/strings/String.js'
 import FFLayoutBox from '../../layouts/Box.vue'
 import { handoffFromPopup, isPopupContext } from '../../utils/popupContext.js'
@@ -87,7 +84,6 @@ export default {
     components: {
         'ff-layout-box': FFLayoutBox,
         GoogleLoginButton,
-        SpinnerIcon
     },
     data () {
         return {

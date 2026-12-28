@@ -8,6 +8,25 @@
   opacity: 0;
 }
 
+// swapping an area between its loader and its content
+.ff-area-reveal-enter-active {
+    transition: opacity 0.18s ease;
+}
+
+.ff-area-reveal-enter-from {
+    opacity: 0;
+}
+
+.ff-area-swap-enter-active,
+.ff-area-swap-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.ff-area-swap-enter-from,
+.ff-area-swap-leave-to {
+  opacity: 0;
+}
+
 
 .mobile-menu-fade-enter-active,
 .mobile-menu-fade-leave-active {

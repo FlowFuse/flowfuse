@@ -1,12 +1,4 @@
 <template>
-    <ff-loading
-        v-if="loading.create"
-        message="Creating Pipeline Stage..."
-    />
-    <ff-loading
-        v-else-if="loading.update"
-        message="Updating Pipeline Stage..."
-    />
     <form
         class="space-y-6"
         @submit.prevent="submit"
