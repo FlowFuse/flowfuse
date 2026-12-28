@@ -13,11 +13,26 @@
         </template>
     </SectionTopMenu>
     <ff-loading
-        v-if="loading"
+        v-if="loading && !hasDeviceGroups && !tableSearch"
         message="Loading Device Groups..."
     />
-    <div v-else-if="deviceGroups?.length > 0" class="pt-4 space-y-6" data-el="device-group-list">
-        <ff-data-table v-model:search="tableSearch" :columns="tableColumns" :rows="deviceGroups" :show-search="true" search-placeholder="Filter..." data-el="device-groups-table" :rows-selectable="true" @row-selected="editDeviceGroup">
+    <div v-else-if="hasDeviceGroups || tableSearch" class="pt-4 space-y-6" data-el="device-group-list">
+        <ff-data-table
+            v-model:search="tableSearch"
+            :columns="tableColumns"
+            :rows="deviceGroups"
+            :show-search="true"
+            :server-side-search="true"
+            search-placeholder="Search Device Groups..."
+            :show-load-more="!!nextCursor && !loading"
+            :loading="loading"
+            loading-message="Loading Device Groups..."
+            no-data-message="No Device Groups Found"
+            data-el="device-groups-table"
+            :rows-selectable="true"
+            @row-selected="editDeviceGroup"
+            @load-more="loadDeviceGroups(false)"
+        >
             <template #actions>
                 <ff-button
                     data-action="create-device-group"
@@ -119,6 +134,10 @@ export default {
         return {
             loading: false,
             deviceGroups: [],
+            hasDeviceGroups: false,
+            nextCursor: null,
+            requestId: 0,
+            pendingSearch: null,
             input: {
                 name: '',
                 description: ''
@@ -167,6 +186,18 @@ export default {
         }
     },
     watch: {
+        tableSearch (search) {
+            clearTimeout(this.pendingSearch)
+            // discard any response still in flight for the previous search term
+            this.requestId++
+            this.loading = true
+            this.nextCursor = null
+            if (!search) {
+                this.loadDeviceGroups()
+            } else {
+                this.pendingSearch = setTimeout(() => this.loadDeviceGroups(), 300)
+            }
+        },
         featureEnabled: function (v) {
             this.loadDeviceGroups()
         },
@@ -178,6 +209,9 @@ export default {
             },
             immediate: true
         }
+    },
+    beforeUnmount () {
+        clearTimeout(this.pendingSearch)
     },
     mounted () {
         if (this.featureEnabled) {
@@ -215,24 +249,38 @@ export default {
             }
             this.$router.push(route)
         },
-        async loadDeviceGroups () {
-            if (this.hasPermission('application:device-group:list', { application: this.application })) {
+        async loadDeviceGroups (reload = true) {
+            if (!this.hasPermission('application:device-group:list', { application: this.application })) {
+                return
+            }
+            const requestId = ++this.requestId
+            const query = this.tableSearch
+            if (reload) {
+                clearTimeout(this.pendingSearch)
                 this.loading = true
-                ApplicationAPI.getDeviceGroups(this.application.id)
-                    .then((groups) => {
-                        this.deviceGroups = groups.groups
-                        if (this.deviceGroups?.length > 0) {
-                        // if there is no target snapshot set, set it to an empty object so that the `markRaw` function renders _something_ in the table cell
-                            this.deviceGroups.forEach((group) => {
-                                group.targetSnapshot = group.targetSnapshot || {}
-                            })
-                        }
-                    })
-                    .catch((err) => {
-                        console.error(err)
-                    }).finally(() => {
-                        this.loading = false
-                    })
+                this.nextCursor = null
+                this.deviceGroups = []
+            }
+            try {
+                const page = await ApplicationAPI.getDeviceGroups(this.application.id, this.nextCursor, 30, query)
+                if (requestId !== this.requestId) {
+                    return
+                }
+                // Use an empty object so markRaw can render the snapshot cell when no snapshot is set.
+                page.groups.forEach((group) => {
+                    group.targetSnapshot = group.targetSnapshot || {}
+                })
+                this.deviceGroups = reload ? page.groups : [...this.deviceGroups, ...page.groups]
+                this.nextCursor = page.meta?.next_cursor
+                if (!query) {
+                    this.hasDeviceGroups = this.deviceGroups.length > 0
+                }
+            } catch (err) {
+                console.error(err)
+            } finally {
+                if (requestId === this.requestId) {
+                    this.loading = false
+                }
             }
         }
     }
