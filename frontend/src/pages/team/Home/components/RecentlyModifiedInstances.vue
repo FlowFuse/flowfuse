@@ -148,6 +148,7 @@ export default {
 
             .details {
                 flex: 1;
+                min-width: 0;
 
                 .detail-wrapper {
                     .name {
@@ -157,6 +158,14 @@ export default {
                     &.detail {
                         font-size: $ff-funit-sm;
                         color: var(--ff-color-text-subtle);
+                    }
+                }
+
+                .ff-text-copier {
+                    max-width: 100%;
+
+                    > span {
+                        @include truncate;
                     }
                 }
             }
